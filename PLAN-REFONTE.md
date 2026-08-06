@@ -894,7 +894,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
 | FN-01 | Commentaires live | Déclenchés < 1s après événement | < 2s |
-| FN-02 | Mode magique obligatoire | Toujours activé | 100% |
+| FN-02 | Mode magique non désactivable en Fun | Toujours activé, pas de toggle off | 100% |
 | FN-03 | Effets plus fréquents en Fun | ≥ 1.5x vs normal | ≥ 1.2x |
 | FN-04 | Sourire déclenché | ≥ 50% des sessions ont ≥ 1 sourire | ≥ 30% |
 
@@ -941,7 +941,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | **Performance** | 6 |
 | **TOTAL** | **156 critères détaillés** |
 
-### 15.7 Niveaux de qualité (grading)
+### 15.22 Niveaux de qualité (grading)
 
 | Grade | Critères PASS | Signification |
 |---|---|---|
@@ -1178,7 +1178,7 @@ Point 23-27 (bassin)   → Effets de tronc
 |---|---|
 | Pas de synchronisation entre appareils | Pas de compte |
 | Pas de multijoueur | Pas de mode en ligne |
-| Pas de galerie communautaire | Sessions privées uniquement |
+| Pas de galerie communautaire | Sessions privées uniquelles — pas de partage communautaire |
 | Pas d'import vidéo | Pas de re-comptage post-session |
 | Pas de mode spectateur | Sessions strictement privées |
 | Pas de goals personnalisables | Seulement suggestions de l'app |
