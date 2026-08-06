@@ -163,6 +163,34 @@
     </div>
   </section>
 
+  <!-- ==================== CONFIG FUN ==================== -->
+  <section id="screen-fun-config" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="fun-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title" id="fun-mode-title">Fun</span>
+        <span class="config-record" id="fun-record">—</span>
+      </div>
+    </header>
+
+    <div class="config-scroll">
+      <div class="config-section">
+        <label class="config-label">Durée</label>
+        <div class="pill-group" id="fun-duration"></div>
+      </div>
+
+      <div class="config-note">
+        <p>🎭 <strong>Danse libre</strong> — pas de comptage de fa’arapu.</p>
+        <p>✨ Mode Magique <strong>toujours actif</strong> (effets ×2).</p>
+        <p>🏆 Accumule des <strong>points Fun</strong> : complexité × vitesse × variété.</p>
+      </div>
+    </div>
+
+    <div class="config-footer">
+      <button class="btn-primary" id="fun-cta">Lancer</button>
+    </div>
+  </section>
+
   <!-- ==================== CALIBRATION ==================== -->
   <section id="screen-calibration" class="screen">
     <div class="cal-host" id="cal-video-host"></div>
@@ -200,7 +228,8 @@
         <canvas id="run-wave-canvas"></canvas>
       </div>
       <div class="run-score" id="run-score">0</div>
-      <div class="run-label">FA'ARAPU</div>
+      <div class="run-label" id="run-label">FA'ARAPU</div>
+      <button class="magic-live hidden" id="magic-live" role="switch" aria-checked="false" aria-label="Mode Magique">✨</button>
       <div class="run-timer" id="run-timer">15.0s</div>
       <div class="run-controls">
         <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra">🔄</button>

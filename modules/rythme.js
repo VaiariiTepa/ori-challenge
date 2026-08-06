@@ -16,6 +16,7 @@ import {
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
+import { magic } from './magic.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon
@@ -309,6 +310,11 @@ function startRythmeRun() {
   playTrack(trackId, { start, end, rate: 1 });
   earcon('go');
 
+  // Mode Magique : activable en Rythmé (défaut ON, bouton live visible)
+  setupMagicLive();
+  magic.setEnabled(rythme.magic);
+  magic.setFunBoost(false);
+
   // Éléments BPM
   rythme.rateEl = $('#run-bpm');
   if (rythme.rateEl) {
@@ -351,14 +357,24 @@ function tickRythme(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
+  let hit = false;
+  let p2p = 0;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks);
-    counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+    const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+    hit = out.hit;
+    p2p = out.p2p;
   }
 
   // Score
   const count = counter.count;
   $('#run-score').textContent = String(count);
+
+  // Mode Magique : spawn sur roulement (intensité cadence)
+  if (magic.enabled && lm && hit) {
+    const intensity = Math.min(5, Math.max(1, Math.round(p2p / (counter.calAmp || 0.05))));
+    magic.trigger(lm[23], intensity);
+  }
 
   // Timer
   const remain = Math.max(0, rythme.duration - (Date.now() - rythme.startAt));
@@ -387,12 +403,35 @@ function tickRythme(t) {
 
 /* ---------- Fin / Résultat ---------- */
 
+function setupMagicLive() {
+  const btn = $('#magic-live');
+  if (!btn) return;
+  btn.classList.remove('hidden');
+  btn.setAttribute('aria-checked', String(rythme.magic));
+
+  let canvas = $('#magic-canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'magic-canvas';
+    const stage = $('#run-stage');
+    if (stage) stage.appendChild(canvas);
+  }
+  magic.attach(canvas);
+}
+
 async function finishRythme() {
   stopRythmeLoop();
   const m = counter.metrics(Date.now());
   const blob = await stopRec();
   fadeOut(1.5);
   earcon('fin');
+
+  // Mode Magique : explosion finale + désactivation
+  if (magic.enabled && window.__lastLm) {
+    magic.explosionAtNormalized(window.__lastLm[23], 20);
+    setTimeout(() => magic.setEnabled(false), 800);
+  }
+  $('#magic-live')?.classList.add('hidden');
 
   const rec = getRecord('rythme');
   const isRecord = m.count > rec;
@@ -510,6 +549,11 @@ function initRythme() {
     finishRythme();
   }));
   $('#run-flip')?.addEventListener('click', guarded(() => nextCamera()));
+  $('#magic-live')?.addEventListener('click', guarded(() => {
+    rythme.magic = !rythme.magic;
+    magic.setEnabled(rythme.magic);
+    $('#magic-live').setAttribute('aria-checked', String(rythme.magic));
+  }));
   $('#result-home')?.addEventListener('click', guarded(() => {
     closeCamera();
     stopPlayback();

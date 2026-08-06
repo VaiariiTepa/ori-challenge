@@ -9,6 +9,7 @@ import { router } from './router.js';
 import { getSettings, getRecord } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
+import { initFun, renderFunConfig } from './fun.js';
 
 const VERSION = '0.2.0';
 const SPLASH_MS = 2400;
@@ -64,7 +65,9 @@ function onSelectMode(modeId) {
     renderRythmeConfig();
     router.show('rythme-config', { transition: 'forward' });
   } else {
-    showToast('Fun — à venir (Feature 4)');
+    document.getElementById('fun-mode-title').textContent = MODES.fun.name;
+    renderFunConfig();
+    router.show('fun-config', { transition: 'forward' });
   }
 }
 
@@ -126,6 +129,7 @@ function init() {
   bindActions();
   initChallenge();
   initRythme();
+  initFun();
 
   setTimeout(goToHome, SPLASH_MS);
 }

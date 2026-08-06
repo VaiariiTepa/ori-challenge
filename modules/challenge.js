@@ -14,6 +14,7 @@ import {
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
+import { magic } from './magic.js';
 
 /* ---------- État de session ---------- */
 
@@ -316,8 +317,30 @@ function startRun() {
   const cal = getCalibration();
   if (cal?.calAmp) counter.setCalibration(cal.calAmp);
 
+  // Mode Magique : activable en Challenge (défaut OFF, bouton live visible)
+  setupMagicLive();
+  magic.setEnabled(session.magic);
+  magic.setFunBoost(false);
+
   startRec();
   startRunLoop();
+}
+
+function setupMagicLive() {
+  const btn = $('#magic-live');
+  if (!btn) return;
+  btn.classList.remove('hidden');
+  btn.setAttribute('aria-checked', String(session.magic));
+
+  // Canvas magique sur le stage du run
+  let canvas = $('#magic-canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'magic-canvas';
+    const stage = $('#run-stage');
+    if (stage) stage.appendChild(canvas);
+  }
+  magic.attach(canvas);
 }
 
 function startRunLoop() {
@@ -342,13 +365,23 @@ function tickRun(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
+  let hit = false;
+  let p2p = 0;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks);
-    counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+    const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+    hit = out.hit;
+    p2p = out.p2p;
   }
 
   const count = counter.count;
   $('#run-score').textContent = String(count);
+
+  // Mode Magique : spawn sur roulement depuis les hanches (intensité cadence)
+  if (magic.enabled && lm && hit) {
+    const intensity = Math.min(5, Math.max(1, Math.round(p2p / (counter.calAmp || 0.05))));
+    magic.trigger(lm[23], intensity);
+  }
 
   const elapsed = Date.now() - session.startAt;
   const remain = Math.max(0, session.duration - elapsed);
@@ -366,6 +399,13 @@ async function finishRun() {
   stopRunLoop();
   const m = counter.metrics(Date.now());
   const blob = await stopRec();
+
+  // Mode Magique : explosion finale + désactivation
+  if (magic.enabled && window.__lastLm) {
+    magic.explosionAtNormalized(window.__lastLm[23], 20);
+    setTimeout(() => magic.setEnabled(false), 800);
+  }
+  $('#magic-live')?.classList.add('hidden');
 
   session.result = {
     mode: 'challenge',
@@ -518,6 +558,11 @@ function initChallenge() {
   // Run
   $('#run-stop')?.addEventListener('click', guarded(onStopRun));
   $('#run-flip')?.addEventListener('click', guarded(onFlipCamera));
+  $('#magic-live')?.addEventListener('click', guarded(() => {
+    session.magic = !session.magic;
+    magic.setEnabled(session.magic);
+    $('#magic-live').setAttribute('aria-checked', String(session.magic));
+  }));
 
   // Résultat
   $('#result-retry')?.addEventListener('click', guarded(() => {
