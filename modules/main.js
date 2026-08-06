@@ -8,6 +8,7 @@ import { state, MODES } from './state.js';
 import { router } from './router.js';
 import { getSettings, getRecord } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
+import { initRythme, renderRythmeConfig } from './rythme.js';
 
 const VERSION = '0.2.0';
 const SPLASH_MS = 2400;
@@ -54,15 +55,16 @@ function renderDaily() {
 
 function onSelectMode(modeId) {
   state.selectMode(modeId);
-  // Feature 2 : seul Challenge fonctionne. Fun/Rythmé → à venir.
   if (modeId === 'challenge') {
     document.getElementById('config-mode-title').textContent = MODES.challenge.name;
     renderConfig();
     router.show('config', { transition: 'forward' });
+  } else if (modeId === 'rythme') {
+    document.getElementById('rythme-mode-title').textContent = MODES.rythme.name;
+    renderRythmeConfig();
+    router.show('rythme-config', { transition: 'forward' });
   } else {
-    showToast(modeId === 'fun'
-      ? 'Fun — à venir (Feature 4)'
-      : 'Rythmé — à venir (Feature 3)');
+    showToast('Fun — à venir (Feature 4)');
   }
 }
 
@@ -123,6 +125,7 @@ function init() {
   renderDaily();
   bindActions();
   initChallenge();
+  initRythme();
 
   setTimeout(goToHome, SPLASH_MS);
 }

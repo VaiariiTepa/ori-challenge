@@ -477,49 +477,55 @@ function onReplayToggle() {
 /* ---------- Initialisation ---------- */
 
 function initChallenge() {
+  // Garde de mode : ces handlers ne s'exécutent que si le mode actif est Challenge
+  const guarded = (fn) => (...a) => {
+    if (state.get().selectedMode !== 'challenge') return;
+    fn(...a);
+  };
+
   // Config
-  $('#config-cta')?.addEventListener('click', onLancer);
-  $('#config-back')?.addEventListener('click', () => router.back());
-  $('#config-magic')?.addEventListener('click', () => {
+  $('#config-cta')?.addEventListener('click', guarded(onLancer));
+  $('#config-back')?.addEventListener('click', guarded(() => router.back()));
+  $('#config-magic')?.addEventListener('click', guarded(() => {
     session.magic = !session.magic;
     renderMagicToggle();
-  });
+  }));
 
   // Launch sheet
-  $('#launch-direct')?.addEventListener('click', () => {
+  $('#launch-direct')?.addEventListener('click', guarded(() => {
     closeLaunchSheet();
     startCountdown();
-  });
-  $('#launch-recal')?.addEventListener('click', () => {
+  }));
+  $('#launch-recal')?.addEventListener('click', guarded(() => {
     closeLaunchSheet();
     enterCalibration();
-  });
-  $('#sheet-overlay')?.addEventListener('click', closeLaunchSheet);
+  }));
+  $('#sheet-overlay')?.addEventListener('click', guarded(closeLaunchSheet));
 
   // Calibration
-  $('#cal-retry')?.addEventListener('click', onRetry);
-  $('#cal-skip')?.addEventListener('click', () => {
+  $('#cal-retry')?.addEventListener('click', guarded(onRetry));
+  $('#cal-skip')?.addEventListener('click', guarded(() => {
     if (getCalibration()) {
       stopCalLoop();
       startCountdown();
     } else {
       setStatus('Calibration requise au premier lancement.', true);
     }
-  });
-  $('#cal-flip')?.addEventListener('click', onFlipCamera);
-  $('#cal-back')?.addEventListener('click', onBackFromCal);
+  }));
+  $('#cal-flip')?.addEventListener('click', guarded(onFlipCamera));
+  $('#cal-back')?.addEventListener('click', guarded(onBackFromCal));
 
   // Run
-  $('#run-stop')?.addEventListener('click', onStopRun);
-  $('#run-flip')?.addEventListener('click', onFlipCamera);
+  $('#run-stop')?.addEventListener('click', guarded(onStopRun));
+  $('#run-flip')?.addEventListener('click', guarded(onFlipCamera));
 
   // Résultat
-  $('#result-retry')?.addEventListener('click', () => {
+  $('#result-retry')?.addEventListener('click', guarded(() => {
     closeCamera();
     enterCalibration();
-  });
-  $('#result-home')?.addEventListener('click', onGoHome);
-  $('#replay-play')?.addEventListener('click', onReplayToggle);
+  }));
+  $('#result-home')?.addEventListener('click', guarded(onGoHome));
+  $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
 }
 
 export { initChallenge, renderConfig, enterCalibration, onGoHome, session };

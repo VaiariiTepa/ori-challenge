@@ -120,6 +120,49 @@
     </div>
   </section>
 
+  <!-- ==================== CONFIG RYTHMÉ ==================== -->
+  <section id="screen-rythme-config" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="rythme-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title" id="rythme-mode-title">Rythmé</span>
+        <span class="config-record" id="rythme-record">—</span>
+      </div>
+    </header>
+
+    <div class="config-scroll">
+      <div class="config-section">
+        <label class="config-label">Piste</label>
+        <div class="pill-group" id="rythme-track"></div>
+        <input type="file" id="rythme-file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4" style="display:none" aria-label="Importer une musique">
+        <p class="config-hint" id="rythme-file-msg">3 pistes par défaut ou importe ta propre musique.</p>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Passage</label>
+        <div class="config-loop" id="rythme-loop"></div>
+        <p class="config-hint" id="rythme-loop-info">Lecture de la piste en entier.</p>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Durée</label>
+        <div class="pill-group" id="rythme-duration"></div>
+      </div>
+
+      <div class="config-row">
+        <div class="config-row-text">
+          <span class="config-row-title">Mode Magique</span>
+          <span class="config-row-sub">Effets visuels pendant le run</span>
+        </div>
+        <button class="toggle" id="rythme-magic" role="switch" aria-checked="true" aria-label="Mode Magique"></button>
+      </div>
+    </div>
+
+    <div class="config-footer">
+      <button class="btn-primary" id="rythme-cta">Lancer</button>
+    </div>
+  </section>
+
   <!-- ==================== CALIBRATION ==================== -->
   <section id="screen-calibration" class="screen">
     <div class="cal-host" id="cal-video-host"></div>
@@ -152,6 +195,10 @@
   <!-- ==================== RUN ==================== -->
   <section id="screen-run" class="screen">
     <div class="run-stage" id="run-stage">
+      <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
+      <div class="run-wave hidden" id="run-wave" aria-hidden="true">
+        <canvas id="run-wave-canvas"></canvas>
+      </div>
       <div class="run-score" id="run-score">0</div>
       <div class="run-label">FA'ARAPU</div>
       <div class="run-timer" id="run-timer">15.0s</div>

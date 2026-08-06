@@ -1,0 +1,388 @@
+/* ============================================================
+   ORI-CHALLENGE — AUDIO (Feature 3)
+   Source : ROADMAP Feature 3, PLAN-REFONTE §6.3/§6.6
+   AudioContext lazy, 3 pistes synthétisées (Pahu 120 / Ukulélé
+   100 / Ambiance 80), import utilisateur, mapping cadence→BPM
+   (piecewise linear, 0.7×–1.5×), fade out, earcons.
+   ============================================================ */
+
+let ctx = null;
+let masterGain = null;
+
+/* ---------- Context (lazy, user gesture requis) ---------- */
+
+function ensureCtx() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    masterGain = ctx.createGain();
+    masterGain.gain.value = 0.9;
+    masterGain.connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
+}
+
+function isReady() {
+  return !!ctx && ctx.state === 'running';
+}
+
+/* ---------- Mapping cadence → playbackRate (CDC §6.6) ---------- */
+
+function cadenceToRate(cadence) {
+  // piecewise linear, plafonné 0.7–1.5
+  let rate;
+  if (cadence <= 3) rate = 0.7 + (cadence - 1) * 0.15;
+  else rate = 1.0 + (cadence - 3) * 0.25;
+  return Math.max(0.7, Math.min(1.5, rate));
+}
+
+function rateToBpm(baseBpm, rate) {
+  return Math.round(baseBpm * rate);
+}
+
+/* ---------- Synthèse de pistes (boucles libres de droits) ---------- */
+
+// Petites utilitaires de synthèse
+function synthNote(dest, t0, freq, dur, { type = 'sine', vol = 0.25, attack = 0.005 } = {}) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(vol, t0 + attack);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+  o.connect(g).connect(dest);
+  o.start(t0);
+  o.stop(t0 + dur + 0.05);
+}
+
+function synthKick(dest, t0, vol = 0.6) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(150, t0);
+  o.frequency.exponentialRampToValueAtTime(45, t0 + 0.12);
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+  o.connect(g).connect(dest);
+  o.start(t0);
+  o.stop(t0 + 0.2);
+}
+
+function synthShaker(dest, t0, vol = 0.12) {
+  const dur = 0.06;
+  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 4000;
+  src.connect(hp).connect(g).connect(dest);
+  src.start(t0);
+}
+
+function synthWave(dest, t0, dur, vol = 0.15) {
+  // bruit basse fréquence filtré (vagues)
+  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.sin(i / 220) * 0.5;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const lp = ctx.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 400;
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  src.connect(lp).connect(g).connect(dest);
+  src.start(t0);
+  return src;
+}
+
+// Pahu : tambour traditionnel (kick pattern 4/4, 120 BPM)
+function buildPahu(seconds) {
+  const bpm = 120;
+  const beat = 60 / bpm;
+  const total = seconds * ctx.sampleRate;
+  const buf = ctx.createBuffer(1, total, ctx.sampleRate);
+  const bus = ctx.createGain();
+  bus.gain.value = 1;
+  // On "rend" dans le buffer via un offline-like : on joue dans un gain
+  // branché sur un BufferDestination simulé — plus simple : pattern temps réel.
+  // Pour un buffer réutilisable, on génère les échantillons directement.
+  const data = buf.getChannelData(0);
+  const t0 = ctx.currentTime; // repère fictif — on génère en mémoire
+  // kick sur les temps 1 et 3, tom léger sur 2 et 4
+  for (let t = 0; t < seconds; t += beat) {
+    const idx = Math.round(t * ctx.sampleRate);
+    const isMain = Math.round((t / beat) % 2) === 0;
+    const amp = isMain ? 0.55 : 0.3;
+    const f0 = isMain ? 150 : 110;
+    for (let i = 0; i < 0.18 * ctx.sampleRate && idx + i < data.length; i++) {
+      const env = Math.exp(-i / (0.06 * ctx.sampleRate));
+      const f = f0 * Math.exp(-i / (0.05 * ctx.sampleRate)) + 40;
+      data[idx + i] += amp * env * Math.sin(2 * Math.PI * f * (i / ctx.sampleRate));
+    }
+    // shaker sur les contretemps
+    const off = t + beat / 2;
+    if (off < seconds) {
+      const oidx = Math.round(off * ctx.sampleRate);
+      for (let i = 0; i < 0.04 * ctx.sampleRate && oidx + i < data.length; i++) {
+        data[oidx + i] += 0.06 * (Math.random() * 2 - 1) * (1 - i / (0.04 * ctx.sampleRate));
+      }
+    }
+  }
+  void t0;
+  void bus;
+  return buf;
+}
+
+// Ukulélé : arpège doux (100 BPM), progression I–V–vi–IV simplifiée
+function buildUkulele(seconds) {
+  const bpm = 100;
+  const beat = 60 / bpm;
+  const buf = ctx.createBuffer(1, seconds * ctx.sampleRate, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  // notes (fréquences) — C Am F G en arpège
+  const chords = [
+    [261.63, 329.63, 392.0],   // C
+    [220.0, 261.63, 329.63],   // Am
+    [174.61, 220.0, 261.63],   // F
+    [196.0, 246.94, 293.66]    // G
+  ];
+  let chordIdx = 0;
+  const beatsPerChord = 4;
+  let beatCount = 0;
+  for (let t = 0; t < seconds; t += beat / 2) {
+    // note toutes les croches
+    const chord = chords[chordIdx];
+    const note = chord[Math.floor(beatCount % 4) % chord.length];
+    const idx = Math.round(t * ctx.sampleRate);
+    const dur = 0.35 * ctx.sampleRate;
+    for (let i = 0; i < dur && idx + i < data.length; i++) {
+      const env = Math.exp(-i / (0.08 * ctx.sampleRate));
+      data[idx + i] += 0.12 * env * Math.sin(2 * Math.PI * note * (i / ctx.sampleRate));
+    }
+    beatCount++;
+    if (beatCount >= beatsPerChord * 2) {
+      beatCount = 0;
+      chordIdx = (chordIdx + 1) % chords.length;
+    }
+  }
+  return buf;
+}
+
+// Ambiance : vagues + percussions douces (80 BPM)
+function buildAmbiance(seconds) {
+  const bpm = 80;
+  const beat = 60 / bpm;
+  const buf = ctx.createBuffer(1, seconds * ctx.sampleRate, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  // vagues continues
+  for (let i = 0; i < data.length; i++) {
+    data[i] += 0.1 * (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i / (0.8 * ctx.sampleRate)));
+  }
+  // percussions douces (tous les 2 temps)
+  for (let t = 0; t < seconds; t += beat * 2) {
+    const idx = Math.round(t * ctx.sampleRate);
+    for (let i = 0; i < 0.08 * ctx.sampleRate && idx + i < data.length; i++) {
+      data[idx + i] += 0.1 * (Math.random() * 2 - 1) * (1 - i / (0.08 * ctx.sampleRate));
+    }
+  }
+  return buf;
+}
+
+/* ---------- Piste manager ---------- */
+
+const TRACKS = {
+  pahu: { id: 'pahu', label: 'Pahu', bpm: 120, build: buildPahu },
+  ukulele: { id: 'ukulele', label: 'Ukulélé', bpm: 100, build: buildUkulele },
+  ambiance: { id: 'ambiance', label: 'Ambiance', bpm: 80, build: buildAmbiance }
+};
+
+const playback = {
+  source: null,
+  buffer: null,
+  gain: null,
+  trackId: null,
+  baseBpm: 120,
+  rate: 1,
+  startOffset: 0,
+  startCtxTime: 0,
+  playing: false,
+  loopStart: 0,
+  loopEnd: 0,
+  userTrack: null // { name, buffer }
+};
+
+function getBufferForTrack(trackId) {
+  const tr = TRACKS[trackId];
+  if (!tr) return null;
+  return tr.build(16); // boucle de 16s
+}
+
+function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
+  const c = ensureCtx();
+  if (!c) return false;
+
+  stopPlayback();
+
+  let buffer;
+  let baseBpm = TRACKS[trackId]?.bpm || 120;
+  if (trackId === 'user' && playback.userTrack) {
+    buffer = playback.userTrack.buffer;
+    baseBpm = playback.userTrack.bpm || 100;
+  } else {
+    buffer = getBufferForTrack(trackId);
+  }
+  if (!buffer) return false;
+
+  playback.buffer = buffer;
+  playback.trackId = trackId;
+  playback.baseBpm = baseBpm;
+  playback.rate = rate;
+  playback.loopStart = start;
+  playback.loopEnd = end > 0 ? Math.min(end, buffer.duration) : buffer.duration;
+  playback.startOffset = playback.loopStart;
+
+  playback.source = c.createBufferSource();
+  playback.source.buffer = buffer;
+  playback.source.playbackRate.value = rate;
+  playback.source.loop = true;
+
+  playback.gain = c.createGain();
+  playback.gain.gain.value = 0.0;
+  playback.gain.connect(masterGain);
+
+  playback.source.connect(playback.gain);
+  playback.startCtxTime = c.currentTime;
+  playback.source.start(0, playback.loopStart);
+  playback.source.stop(c.currentTime + 9999); // garde en vie
+
+  // fade in 300ms
+  playback.gain.gain.linearRampToValueAtTime(0.8, c.currentTime + 0.3);
+  playback.playing = true;
+  return true;
+}
+
+function setRate(rate, { smooth = 0.15 } = {}) {
+  const c = ensureCtx();
+  playback.rate = Math.max(0.7, Math.min(1.5, rate));
+  if (playback.source && c) {
+    playback.source.playbackRate.setTargetAtTime(playback.rate, c.currentTime, smooth);
+  }
+}
+
+function fadeOut(dur = 1.5) {
+  const c = ensureCtx();
+  if (!c || !playback.gain) return;
+  playback.gain.gain.cancelScheduledValues(c.currentTime);
+  playback.gain.gain.setValueAtTime(playback.gain.gain.value, c.currentTime);
+  playback.gain.gain.linearRampToValueAtTime(0.0, c.currentTime + dur);
+  playback.playing = false;
+}
+
+function stopPlayback() {
+  const c = ensureCtx();
+  if (playback.source) {
+    try { playback.source.stop(); } catch { /* déjà arrêté */ }
+    try { playback.source.disconnect(); } catch { /* ignore */ }
+    playback.source = null;
+  }
+  if (playback.gain) {
+    try { playback.gain.disconnect(); } catch { /* ignore */ }
+    playback.gain = null;
+  }
+  playback.playing = false;
+  void c;
+}
+
+function getCurrentRate() {
+  return playback.rate;
+}
+
+/* ---------- Import utilisateur ---------- */
+
+async function importUserTrack(file) {
+  const c = ensureCtx();
+  if (!c) return null;
+  const arrayBuffer = await file.arrayBuffer();
+  const buffer = await c.decodeAudioData(arrayBuffer);
+  playback.userTrack = {
+    name: file.name.replace(/\.(mp3|wav|ogg|m4a)$/i, ''),
+    buffer,
+    bpm: 100 // estimé par défaut (pas d'analyse BPM en v1)
+  };
+  return playback.userTrack;
+}
+
+/* ---------- Earcons (sons d'interaction, CDC §11.2) ---------- */
+
+function earcon(kind) {
+  const c = ensureCtx();
+  if (!c) return;
+  const t0 = c.currentTime;
+  const g = c.createGain();
+  g.gain.value = 0.5;
+  g.connect(masterGain);
+
+  switch (kind) {
+    case 'tick':      // roulement — 760 Hz
+      synthNote(g, t0, 760, 0.08, { type: 'sine', vol: 0.3 });
+      break;
+    case 'dizaine':   // 1046 Hz
+      synthNote(g, t0, 1046, 0.2, { type: 'sine', vol: 0.4 });
+      break;
+    case 'record':    // fanfare 880→1320
+      synthNote(g, t0, 880, 0.12, { type: 'triangle', vol: 0.4 });
+      synthNote(g, t0 + 0.12, 1108, 0.12, { type: 'triangle', vol: 0.4 });
+      synthNote(g, t0 + 0.24, 1320, 0.2, { type: 'triangle', vol: 0.4 });
+      break;
+    case 'go':        // 660 Hz percussif
+      synthKick(g, t0, 0.5);
+      synthNote(g, t0, 660, 0.15, { type: 'square', vol: 0.15 });
+      break;
+    case 'fin':       // 660→440 descendant
+      synthNote(g, t0, 660, 0.25, { type: 'sine', vol: 0.35 });
+      synthNote(g, t0 + 0.2, 440, 0.3, { type: 'sine', vol: 0.35 });
+      break;
+    case 'ok':        // 880 Hz
+      synthNote(g, t0, 880, 0.15, { type: 'sine', vol: 0.3 });
+      break;
+    case 'error':     // 220 Hz grave
+      synthNote(g, t0, 220, 0.25, { type: 'sawtooth', vol: 0.2 });
+      break;
+    case 'tada':      // 523→784→1046
+      synthNote(g, t0, 523, 0.12, { type: 'triangle', vol: 0.35 });
+      synthNote(g, t0 + 0.1, 784, 0.12, { type: 'triangle', vol: 0.35 });
+      synthNote(g, t0 + 0.2, 1046, 0.2, { type: 'triangle', vol: 0.35 });
+      break;
+    case 'click':     // 1800 Hz subtil
+      synthNote(g, t0, 1800, 0.04, { type: 'sine', vol: 0.12 });
+      break;
+    default:
+      break;
+  }
+  // libération du gain
+  g.gain.setValueAtTime(g.gain.value, t0 + 0.4);
+  g.gain.linearRampToValueAtTime(0.001, t0 + 0.6);
+  setTimeout(() => { try { g.disconnect(); } catch { /* ignore */ } }, 800);
+}
+
+function getUserTrack() {
+  return playback.userTrack;
+}
+
+export {
+  ensureCtx, isReady, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
+  cadenceToRate, rateToBpm, importUserTrack, earcon, getCurrentRate,
+  getUserTrack
+};
