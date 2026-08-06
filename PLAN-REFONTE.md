@@ -1014,7 +1014,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | FN-03 | Effets plus fréquents en Fun | ≥ 2x vs normal | ≥ 1.5x |
 | FN-04 | Défis surprises | ≥ 1 défi par session | ≥ 50% des sessions |
 
-**Note** : Le partage effectué (ancien FN-05) est un KPI produit, pas un critère de qualité — voir section Rétention (RT-06).
+**Note** : Le partage effectué est un KPI produit mesuré dans les paramètres, pas un critère de qualité de code — voir section Rétention (RT-06).
 
 ### 15.3 Mode Rythmé
 
