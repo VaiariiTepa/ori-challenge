@@ -65,11 +65,11 @@
 - Jauge de rythme verticale
 - Cercles de progression style Apple Watch
 
-### Piste 3 : "Start at the Punchline" — Coach IA Taquin
-- Commentaires live créatifs ("Le pahu s'emballe !", "Même ma grand-mère fait mieux !")
+### Piste 3 : "Start at the Punchline" — Expérience Fun
 - Défis surprises ("Double ta cadence !", "Fais-en 5 de plus !")
 - Succès originaux ("Le robot" si régularité > 95%, "J'ai dansé sous la pluie" si météo pluvieuse)
 - Carte de partage stylisée (PNG)
+- Points Fun : chaque mouvement déclenche des effets et des points
 
 ---
 
@@ -88,9 +88,9 @@
 
 | Mode | Concept | Durée | Particularité |
 |---|---|---|---|
-| **Ori Challenge** | Défie-toi, bats tes records | 15s/30s/60s | Scores, records, progression, replay |
-| **Fun** | Commentaires live, défis surprise | Libre | Vocaux, défis, carte de partage stylisée |
-| **Rythmé** | La musique suit ton rythme | Libre (auto) | Web Audio API, BPM mappé sur cadence |
+| **Ori Challenge** | Défie-toi, bats tes records | 15s/30s/60s | Compte uniquement le nombre de fa'arapu (roulement du bassin), comptage précis, records, progression |
+| **Fun** | Mouvement libre, pas de comptage de fa'arapu | 15s/30s/60s | Mode Magique toujours actif, **points Fun** (effets, défis), carte de partage stylisée |
+| **Rythmé** | Compte le nombre de fa'arapu | 15s/30s/60s | Musique contrôlée par la cadence |
 
 **Mode "Pour toi"** : recommandation basée sur score le plus bas + mode le plus utilisé.
 
@@ -101,10 +101,10 @@ cadence mesurée (cycles/s) → mappée en BPM → ajustement playbackRate
 ```
 
 **Comportement :**
-- L'utilisateur choisit le rythme en fonction de la rapidité de ses mouvements
+- Le danseur choisit le rythme en fonction de la rapidité de ses mouvements
 - Tu danses vite (3+ tours/s) → musique accélère (jusqu'à 1.5×)
 - Tu ralentis → musique ralentit (jusqu'à 0.7×)
-- Tu t'arrêts → musique s'estompe en 2s (fade out)
+- Tu t'arrêtes → musique s'estompe en 2s (fade out)
 
 **3 pistes musicales intégrées** (libres de droits) :
 - Pahu — tambour traditionnel 'Ori Tahiti (120 BPM)
@@ -142,7 +142,7 @@ cadence mesurée (cycles/s) → mappée en BPM → ajustement playbackRate
 │  └─────────────────────────────┘    │
 │  ┌─────────────────────────────┐    │
 │  │ 😂  FUN                     │    │
-│  │  Commentaires live, défis   │    │
+│  │  Défis, effets, points Fun  │    │
 │  └─────────────────────────────┘    │
 │  ┌─────────────────────────────┐    │
 │  │ 🎵  RYTHMÉ                  │    │
@@ -177,7 +177,7 @@ Accueil → [Défi du jour ?] → Durée → Vitesse → [Calibration?] → Cam�
 **Mode "Fun"** :
 
 ```
-Accueil → FUN → Caméra → Setup → Danse libre → Commentaires live + défis → Arrêt manuel → Résultat
+Accueil → FUN → Durée → Caméra → Setup → Danse libre → Défis + points Fun → Arrêt manuel → Résultat
 ```
 
 **Mode "Rythmé"** :
@@ -269,7 +269,7 @@ Résultat
 
 | # | Fonctionnalité | Description |
 |---|---|---|
-| 3.1 | Commentaires live créatifs | "Le pahu s'emballe !", "Même ma grand-mère fait mieux !" |
+| 3.1 | **Points Fun** | Système de points basé sur l'énergie du mouvement (pas de comptage) — voir section 6.10 |
 | 3.2 | Défis surprises | Apparition aléatoire : "Fais 5 de plus !", "Double la cadence !" |
 | 3.3 | Carte de partage PNG | Générée au clic → Canvas → image stylisée |
 | 3.4 | Succès originaux | "Le robot", "J'ai dansé sous la pluie", "Rythme de machine à laver" |
@@ -290,7 +290,7 @@ Résultat
 | # | Fonctionnalité | Description |
 |---|---|---|
 | 5.1 | Streaks | Série de jours consécutifs |
-| 5.2 | Succès débloqués | 13 succès originaux visibles dans historique et résultats |
+| 5.2 | Succès débloqués | 16 succès originaux visibles dans historique et résultats |
 | 5.3 | Défis du jour | Objectif aléatoire pertinent et fun |
 | 5.4 | Niveaux de maîtrise | Débutant → Confirmé → Expert |
 | 5.5 | Goals proposés | L'application suggère des objectifs (pas de personnalisation par l'utilisateur) |
@@ -316,11 +316,16 @@ Résultat
 
 - **HTML minimal** (structure, chargement des modules ES) — pas de framework
 - **Modules JS séparés** (maintenabilité) :
-  - `audio.js` : AudioContext, playback, mixage
-  - `modes.js` : Modes Challenge/Fun/Rythmé, logique de scoring
-  - `ui.js` : Transitions, shape morphing, micro-interactions
-  - `storage.js` : localStorage, IndexedDB, sauvegarde sessions
-  - `video.js` : MediaRecorder, overlay, replay
+  - `router.js` : Navigation entre écrans (forward/back)
+  - `state.js` : État global (mode, calibration, session, écran)
+  - `storage.js` : localStorage (records, calibration, paramètres) + IndexedDB (vidéos, sessions)
+  - `video.js` : Camera, MediaRecorder, overlay, replay
+  - `audio.js` : AudioContext, playback, mixage, BPM mapping
+  - `modes.js` : MediaPipe, calibration, comptage, scoring (Challenge/Fun/Rythmé)
+  - `magic.js` : Mode Magique, effets visuels, packs d'emojis
+  - `stats.js` : Records, progression, streak, succès
+  - `settings.js` : Paramètres app (son, vidéo, accessibilité)
+  - `pwa.js` : Service worker, installation, offline
 - **MediaPipe** : PoseLandmarker via CDN (téléchargement au premier démarrage pour usage offline)
 - **Web Audio API** : AudioContext + AudioBufferSourceNode + GainNode
 - **MediaRecorder** : Enregistrement canvas + audio
@@ -335,7 +340,7 @@ Résultat
 | **Codec** | VP9 (webm) ou H.264 (mp4 selon support) |
 | **Bitrate** | 3.5 Mbps |
 | **Frame rate** | 30 fps |
-| **Durée max** | 60s (mode Challenge) / illimité (modes Fun/Rhythmé) |
+| **Durée max** | 60s (tous modes — 15s/30s/60s) |
 | **Persistance** | 5 dernières vidéos en IndexedDB (métadonnées + blob) |
 | **Taille estimée** | ~26 MB par vidéo 60s |
 | **Total IndexedDB** | ~130 MB (5 vidéos) |
@@ -347,7 +352,7 @@ Résultat
 | **Format** | MP3/OGG (libres de droits) |
 | **Durée pistes** | bouclables (30s minimum) |
 | **Base BPM** | Pahu 120, Ukulélé 100, Ambiance 80 |
-| **Mapping cadence → BPM** | Voir section 6.7 |
+| **Mapping cadence → BPM** | Voir section 6.6 |
 | **Import utilisateur** | Fichiers locaux (MP3, WAV, OGG), sélection de passages |
 
 ### 6.4 Calibration
@@ -443,10 +448,53 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 
 ---
 
+### 6.10 Points Fun (Mode Fun)
+
+Le mode Fun ne compte pas les fa'arapu. Il attribue des **points Fun** basés sur l'énergie du mouvement (amplitude × cadence), pas sur un compteur.
+
+#### Principe
+```
+énergie = amplitude normalisée × cadence mesurée (cycles/s)
+points Fun += f(énergie) × multiplicateur de défi
+```
+
+#### Grille de points
+
+| Niveau d'énergie | Description | Points par tick |
+|---|---|---|
+| **Faible** | Danse calme (cadence < 1/s) | 1 |
+| **Modéré** | Danse normale (cadence 1-3/s) | 2 |
+| **Fort** | Danse intense (cadence > 3/s) | 3 |
+
+#### Bonus
+
+| Événement | Bonus |
+|---|---|
+| **Défi surprise réussi** | +50 |
+| **Effet déclenché (dizaine)** | +10 |
+| **Séquence soutenue (5s intensité forte)** | +25 |
+| **Succès débloqué** | +100 |
+
+#### Multiplicateur de défi
+
+| Défi | Multiplicateur |
+|---|---|
+| Aucun défi actif | ×1 |
+| Défi simple ("Danse 30s") | ×1.5 |
+| Défi difficile ("Triple ton rythme !") | ×2 |
+
+#### Règle
+- Les points Fun sont calculés en temps réel pendant le run
+- Affichés via le Mode Magique (effets + compteur de points)
+- Enregistrés dans l'historique avec la session
+- Déclenchent les succès spéciaux (voir section 10.6)
+
+---
+
 ## 7. RÈGLES DE DESIGN (révisé)
 
-- **Palette** : `--ink:oklch(.19 .018 42)`, `--paper:oklch(.96 .014 82)`, `--hib:oklch(.57 .198 29)`, `--night:oklch(.155 .014 42)`, `--gold:oklch(.75 .13 74)`, `--green:oklch(.57 .13 152)`
-- **Typo** : Archivo (variable, wdth/wght)
+- **Palette** : Référence complète dans `DESIGN-SYSTEM.md` — mode sombre par défaut (`#0A0A0A` fond, `#E11D48` primaire, `#FAFAFA` texte), mode clair pour accueil/stats
+- **Typo** : Archivo (variable, wdth/wght) + JetBrains Mono (timer, données numériques)
 - **Coins** : border-radius 14px (boutons), 99px (pills), 12px (cartes)
 - **Spacing** : 16px base, gap 8-12px
 - **Top bar** : marque + indicateur qualité conditionnel + réglages
@@ -467,12 +515,12 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 | **Phase 3** | Tableau de bord stats + courbe de progression + records | Stats complètes |
 | **Phase 4** | Calibration persistée + retry si échec + "Départ direct" | Ergonomie améliorée |
 | **Phase 5** | Mode Rythmé (audio + mapping + import musique + sélection passages) | 3 pistes, musique sync |
-| **Phase 6** | Mode Fun (commentaires + défis + carte PNG + confettis) | Vocaux, succès, partage |
-| **Phase 7** | Mode Magique (effets + combinaisons + packs + personnalisation) | 16 déclencheurs, 8 packs |
+| **Phase 6** | Mode Fun (points Fun + défis + carte PNG + confettis) | Points, succès, partage |
+| **Phase 7** | Mode Magique (effets + combinaisons + packs + personnalisation) | 20 déclencheurs, 9 packs |
 | **Phase 8** | Streaks + succès + défis du jour + niveaux | Gamification complète |
 | **Phase 9** | PWA (manifest + service worker + offline + splashscreen) | Installation offline |
 | **Phase 10** | HTTPS guide + modèle local + sauvegarde session | Robustesse |
-| **Phase 11** | Tests + optimisation + 156 critères qualité (TEST-PLAN.md) | 0 erreur, perf ≥60fps |
+| **Phase 11** | Tests + optimisation + 155 critères qualité (TEST-PLAN.md) | 0 erreur, perf ≥60fps |
 
 ---
 
@@ -486,7 +534,7 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 | **Organique** | Les formes s'inspirent de la nature : courbes douces, pas d'angles brusques, croissance végétale. | Cards qui "poussent", boutons qui s'étirent |
 | **Ergonomie** | L'information essentielle est toujours visible. Le regard ne se perd pas. | Score toujours visible pendant l'effort |
 | **Texture** | L'interface a de la profondeur : grain, dégradés subtils, ombres douces. | Fond papier, ombres portées, bruit de fond |
-| **Fun** | Chaque interaction est une surprise. L'apprentissage par le jeu. | Commentaires, confettis, succès inattendus |
+| **Fun** | Chaque interaction est une surprise. L'apprentissage par le jeu. | Défis, points Fun, confettis, succès inattendus |
 
 ### 9.2 Source d'inspiration : M3 Expressive (Material Design 3)
 
@@ -523,10 +571,10 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 | Technique | CSS | Effet |
 |---|---|---|
 | **Grain de papier** | `background-image: url("data:image/svg+xml,...")` (bruit SVG) | Fond légèrement texturé |
-| **Ombre portée douce** | `box-shadow: 0 4px 20px oklch(0 0 0 / 0.08)` | Profondure sans dureté |
-| **Dégradé subtil** | `background: linear-gradient(135deg, var(--paper), var(--soft))` | Chaleur visuelle |
+| **Ombre portée douce** | `box-shadow: 0 4px 20px rgba(0,0,0,0.08)` | Profondure sans dureté |
+| **Dégradé subtil** | `background: linear-gradient(135deg, var(--surface-solid), var(--surface))` | Chaleur visuelle |
 | **Backdrop blur** | `backdrop-filter: blur(20px) saturate(180%)` | Effet verre dépoli |
-| **Bordure lumineuse** | `border: 1px solid oklch(1 0 0 / 0.15)` | Halo sur les surfaces |
+| **Bordure lumineuse** | `border: 1px solid var(--border)` | Halo sur les surfaces |
 
 ### 9.6 Tokens d'animation
 
@@ -647,21 +695,28 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 
 ### 10.6 Succès originaux
 
-| Succès | Condition | Icône |
-|---|---|---|
-| Premier 10 | Atteindre 10 roulements | 🌟 |
-| Le pahu s'emballe | Cadence > 4 tours/s | 🥁 |
-| Le robot | Régularité > 95% | 🤖 |
-| Rythme de machine à laver | Régularité > 90% ET cadence stable | 🌀 |
-| J'ai dansé sous la pluie | Session un jour de pluie | 🌧️ |
-| Marathonien | > 100 roulements en 60s | 🏃 |
-| Feu de camp | 5 sessions en 5 jours (streak) | 🔥 |
-| Danseur du dimanche | Session un dimanche | ☀️ |
-| Oiseau matinal | Session avant 8h | 🌙 |
-| Noceur | Session après minuit | 🌃 |
-| Perfectionniste | 3 sessions consécutives sans correction manuelle | ✨ |
-| Exploreur | Essayer les 3 modes | 🗺️ |
-| Partageur | Partager 3 sessions | 📤 |
+> Les succès liés au **comptage** (Premier 10, Le pahu s'emballe, Le robot, Rythme de machine à laver, Marathonien) se débloquent en **mode Challenge** (comptage de roulements).
+> Les succès liés aux **points Fun** (voir ci-dessous) se débloquent en **mode Fun** (énergie du mouvement, pas de comptage).
+> Les succès transversaux (streak, journée, heure, correction, modes, partage) se débloquent dans **tous les modes**.
+
+| Succès | Condition | Icône | Mode |
+|---|---|---|---|
+| Premier 10 | Atteindre 10 roulements | 🌟 | Challenge |
+| Le pahu s'emballe | Cadence > 4 tours/s | 🥁 | Challenge |
+| Le robot | Régularité > 95% | 🤖 | Challenge |
+| Rythme de machine à laver | Régularité > 90% ET cadence stable | 🌀 | Challenge |
+| J'ai dansé sous la pluie | Session un jour de pluie | 🌧️ | Tous |
+| Marathonien | > 100 roulements en 60s | 🏃 | Challenge |
+| Feu de camp | 5 sessions en 5 jours (streak) | 🔥 | Tous |
+| Danseur du dimanche | Session un dimanche | ☀️ | Tous |
+| Oiseau matinal | Session avant 8h | 🌙 | Tous |
+| Noceur | Session après minuit | 🌃 | Tous |
+| Perfectionniste | 3 sessions consécutives sans correction manuelle | ✨ | Tous |
+| Exploreur | Essayer les 3 modes | 🗺️ | Tous |
+| Partageur | Partager 3 sessions | 📤 | Tous |
+| **Roi du Fun** | Atteindre 500 points Fun en une session | 👑 | Fun |
+| **Machine à Fun** | Atteindre 1000 points Fun cumulés | 🤩 | Fun |
+| **Défi relevé** | Réussir 5 défis surprises | 🎯 | Fun |
 
 ---
 
@@ -711,9 +766,9 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 
 | Critère | Niveau | Implémentation |
 |---|---|---|
-| Contraste texte/fond | ≥ 4.5:1 | `--ink` sur `--paper` = 12.6:1 ✅ |
+| Contraste texte/fond | ≥ 4.5:1 | `--text` sur `--bg` = 18:1 ✅ |
 | Taille tactile minimale | 44×44px | Boutons ≥ 54px ✅ |
-| Focus visible | Oui | `outline: 3px solid var(--gold)` ✅ |
+| Focus visible | Oui | `outline: 3px solid var(--primary)` ✅ |
 | Réduction des animations | Oui | `@media (prefers-reduced-motion)` ✅ |
 | Navigation clavier | Oui | `tabindex`, `role="switch"` ✅ |
 
@@ -760,13 +815,15 @@ Mouvement détecté → Type de mouvement → Pack d'emojis assigné → Dispers
 
 > Le **Mode Magique** est un **add-on** qui s'applique sur les modes existants — ce n'est PAS un mode à part.
 > 
-> **Exception :** En mode Fun, le Mode Magique est **obligatoire** (non désactivable) car l'essence du Fun repose sur les effets visuels et les surprises.
+> **Règles :**
+> - **Fun** : Mode Magique **non désactivable** (toujours actif, pas de bouton)
+> - **Challenge / Rythmé** : Mode Magique **activable** — bouton ON/OFF toujours visible pendant le live
 
 | Mode | Mode Magique (add-on) | Avis vitesse ("trop long/rapide") |
 |---|---|---|
-| **Ori Challenge** | Optionnel (défaut OFF) — add-on configurable | Activé par défaut, auto-désactivé si magique ON |
-| **Fun** | **Obligatoire** (non désactivable) — intégré au mode | Jamais (casse l'immersion) |
-| **Rythmé** | Activé par défaut (désactivable) | Jamais (musique gère le rythme) |
+| **Ori Challenge** | Activable (défaut OFF) — bouton ON/OFF visible pendant le live | Activé par défaut, auto-désactivé si magique ON |
+| **Fun** | **Non désactivable** (toujours actif, pas de bouton) | Jamais (casse l'immersion) |
+| **Rythmé** | Activable (défaut ON) — bouton ON/OFF visible pendant le live | Jamais (musique gère le rythme) |
 
 ### 13.3 Mapping mouvements → effets (par défaut)
 
@@ -872,7 +929,7 @@ Point 23-27 (bassin)   → Effets de tronc
 
 ## 15. CONTRÔLE QUALITÉ — CRITÈRES & MESURES
 
-> 156 critères mesurables pour juger la qualité de l'application.
+> 155 critères mesurables pour juger la qualité de l'application.
 
 ### 15.1 Mode Challenge
 
@@ -893,10 +950,12 @@ Point 23-27 (bassin)   → Effets de tronc
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
-| FN-01 | Commentaires live | Déclenchés < 1s après événement | < 2s |
-| FN-02 | Mode magique non désactivable en Fun | Toujours activé, pas de toggle off | 100% |
+| FN-01 | Points Fun calculés | Calcul en temps réel selon l'énergie du mouvement | 100% |
+| FN-02 | Mode magique non désactivable en Fun | Toujours actif, pas de bouton OFF | 100% |
 | FN-03 | Effets plus fréquents en Fun | ≥ 1.5x vs normal | ≥ 1.2x |
-| FN-04 | Sourire déclenché | ≥ 50% des sessions ont ≥ 1 sourire | ≥ 30% |
+| FN-04 | Défis surprises | ≥ 1 défi par session | ≥ 0.5 |
+
+**Note** : Le partage effectué (ancien FN-05) est un KPI produit, pas un critère de qualité — voir section Rétention (RT-06).
 
 ### 15.3 Mode Rythmé
 
@@ -935,25 +994,27 @@ Point 23-27 (bassin)   → Effets de tronc
 | Domaine | Critères |
 |---|---|
 | **Mode Challenge** | 10 |
-| **Mode Fun** | 5 |
+| **Mode Fun** | 4 |
 | **Mode Rythmé** | 5 |
 | **Mode Magique** | 6 |
 | **Performance** | 6 |
-| **TOTAL** | **156 critères détaillés** |
+| **Sous-total (principaux)** | 31 |
+| **Critères détaillés (15.7-15.21)** | 124 |
+| **TOTAL** | **155 critères détaillés** |
 
 ### 15.22 Niveaux de qualité (grading)
 
 | Grade | Critères PASS | Signification |
 |---|---|---|
-| **A+** | 156/156 (100%) | Parfait, livrable |
-| **A** | 148-155 (95-99%) | Excellent, livrable |
-| **B** | 133-147 (85-94%) | Bon, livrable avec réserves |
-| **C** | 117-132 (75-85%) | Acceptable, améliorations nécessaires |
-| **D** | < 117 (< 75%) | Insuffisant, ne pas livrer |
+| **A+** | 155/155 (100%) | Parfait, livrable |
+| **A** | 147-154 (95-99%) | Excellent, livrable |
+| **B** | 132-146 (85-94%) | Bon, livrable avec réserves |
+| **C** | 116-131 (75-85%) | Acceptable, améliorations nécessaires |
+| **D** | < 116 (< 75%) | Insuffisant, ne pas livrer |
 
 ---
 
-### 15.6.1 Critères Earcons (EC)
+### 15.7 Critères Earcons (EC)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -970,7 +1031,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | EC-11 | Import musique utilisateur | Fonctionne | 100% | Test fichiers |
 | EC-12 | Sélection passages musique | Ergonomique | 100% | Test utilisateur |
 
-### 15.6.2 Critères Accessibilité (AX)
+### 15.8 Critères Accessibilité (AX)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -983,7 +1044,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | AX-07 | Screen reader compatible | Texte alternatif | ≥ 90% | VoiceOver/TalkBack |
 | AX-08 | Indicateur FPS non-bloquant | Ne gêne pas la danseur | 100% | Observation |
 
-### 15.6.3 Critères Historique (HT)
+### 15.9 Critères Historique (HT)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -998,7 +1059,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | HT-09 | Miniatures vidéos | Visibles | 100% | Test |
 | HT-10 | Détail session complet | Stats + replay | 100% | Test |
 
-### 15.6.4 Critères Partage (SH)
+### 15.10 Critères Partage (SH)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1012,7 +1073,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | SH-08 | Partage vidéo réseaux sociaux | Fonctionne | 100% | Test |
 | SH-09 | PNG stylisée (score + date + mode) | Complet | 100% | Vérification |
 
-### 15.6.5 Critères Onboarding (OB)
+### 15.11 Critères Onboarding (OB)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1025,7 +1086,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | OB-07 | Démonstration calibration | Fonctionne | 100% | Test |
 | OB-08 | Démonstration résultat | Fonctionne | 100% | Test |
 
-### 15.6.6 Critères Compatibilité (CP)
+### 15.12 Critères Compatibilité (CP)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1040,7 +1101,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | CP-09 | PWA installable | Fonctionne | 100% | Test |
 | CP-10 | Service worker offline | Fonctionne | 100% | Test |
 
-### 15.6.7 Critères Rétention (RT)
+### 15.13 Critères Rétention (RT)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1055,12 +1116,12 @@ Point 23-27 (bassin)   → Effets de tronc
 | RT-09 | Notification quotidienne | Reçue | 100% | Test |
 | RT-10 | Streak visible | Affiché | 100% | Test |
 
-### 15.6.8 Critères Gamification (GA)
+### 15.14 Critères Gamification (GA)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
 | GA-01 | Streaks | Compteur de jours | 100% | Test |
-| GA-02 | Succès débloqués | Les 13 succès sont implémentés et débloquables | 100% | Check-list |
+| GA-02 | Succès débloqués | Les 16 succès sont implémentés et débloquables | 100% | Check-list |
 | GA-03 | Défis du jour | Objectif aléatoire | 100% | Test |
 | GA-04 | Niveaux de maîtrise | 3 niveaux | 100% | Test |
 | GA-05 | Goals proposés | Suggestion pertinente | 100% | Test |
@@ -1068,7 +1129,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | GA-07 | Animation déblocage succès | Fonctionne | 100% | Test |
 | GA-08 | Progression niveaux | Visible | 100% | Test |
 
-### 15.6.9 Critères Vidéo & Replay (VI)
+### 15.15 Critères Vidéo & Replay (VI)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1081,18 +1142,18 @@ Point 23-27 (bassin)   → Effets de tronc
 | VI-07 | Migration vidéos | Ancien → nouveau format | 100% | Test |
 | VI-08 | Vidéo + audio synchronisés | Sync correcte | 100% | Test |
 
-### 15.6.10 Critères Fun & Commentaires (CM)
+### 15.16 Critères Fun Détaillés (FD)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
-| CM-01 | Commentaires live créatifs | Déclenchés < 1s | < 2s | Chronomètre |
-| CM-02 | Commentaires contextuels | Pertinents | ≥ 80% | Test utilisateur |
-| CM-03 | Défis surprises | Apparition aléatoire | ≤ 1/15s | Observation |
-| CM-04 | Vocaux synthèse vocale | Audibles | 100% | Test |
-| CM-05 | Commentaires variés | ≥ 10 variations | ≥ 5 | Vérification code |
-| CM-06 | Timing commentaires | Non-bloquants | 100% | Test |
+| FD-01 | Points Fun calculés en temps réel | Énergie du mouvement mappée en points | 100% | Test unitaire |
+| FD-02 | Points Fun enregistrés dans l'historique | Présents dans la session | 100% | Vérification |
+| FD-03 | Défis surprises | Apparition aléatoire | ≤ 1/15s | Observation |
+| FD-04 | Effets 2x plus fréquents | ≥ 2x vs normal | ≥ 1.5x | Observation |
+| FD-05 | Succès débloqués en Fun | Débloquables | 100% | Test |
+| FD-06 | Timing défis | Non-bloquants | 100% | Test |
 
-### 15.6.11 Critères Stats & Tableau de bord (ST)
+### 15.17 Critères Stats & Tableau de bord (ST)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1105,7 +1166,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | ST-07 | Temps total dansé | Affiché | 100% | Test |
 | ST-08 | Moyenne par mode | Affichée | 100% | Test |
 
-### 15.6.12 Critères Design & Ergonomie (DE)
+### 15.18 Critères Design & Ergonomie (DE)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1120,7 +1181,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | DE-09 | Calibration persistée | localStorage | 100% | Test |
 | DE-10 | FPS conditionnel | < 60 uniquement | 100% | Test |
 
-### 15.6.13 Critères Sauvegarde & Session (SV)
+### 15.19 Critères Sauvegarde & Session (SV)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1130,7 +1191,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | SV-04 | Animation mise à jour | Étoiles + version | 100% | Test |
 | SV-05 | Version visible | Splashscreen + réglages | 100% | Test |
 
-### 15.6.14 Critères Événements saisonniers (EV)
+### 15.20 Critères Événements saisonniers (EV)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
@@ -1140,7 +1201,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | EV-04 | Noël pack | Fonctionne | 100% | Test |
 | EV-05 | Halloween pack | Fonctionne | 100% | Test |
 
-### 15.6.15 Critères PWA & Offline (PW)
+### 15.21 Critères PWA & Offline (PW)
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
