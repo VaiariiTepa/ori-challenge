@@ -723,7 +723,7 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 
 ## 13. MODE "MAGIQUE" — EFFETS VISUELS RÉACTIFS
 
-### 15.1 Principe
+### 13.1 Principe
 
 ```
 Mouvement détecté → Type de mouvement → Pack d'emojis assigné → Dispersion depuis le squelette → Animation CSS
@@ -735,15 +735,19 @@ Mouvement détecté → Type de mouvement → Pack d'emojis assigné → Dispers
 - L'utilisateur peut **personnaliser** les emojis et **activer/désactiver** le mode
 - **Nombre dynamique** : plus l'effort est fort, plus il y a d'emojis (1 à 5 selon intensité)
 
-### 15.2 Activation par mode & règles de cohérence
+### 13.2 Activation par mode & règles de cohérence
 
-| Mode | Mode Magique | Avis vitesse ("trop long/rapide") |
+> Le **Mode Magique** est un **add-on** qui s'applique sur les modes existants — ce n'est PAS un mode à part.
+> 
+> **Exception :** En mode Fun, le Mode Magique est **obligatoire** (non désactivable) car l'essence du Fun repose sur les effets visuels et les surprises.
+
+| Mode | Mode Magique (add-on) | Avis vitesse ("trop long/rapide") |
 |---|---|---|
-| **Ori Challenge** | Optionnel (défaut OFF) | Activé par défaut, auto-désactivé si magique ON |
-| **Fun** | Activé (non désactivable) | Jamais (casse l'immersion) |
-| **Rythmé** | Activé par défaut | Jamais (musique gère le rythme) |
+| **Ori Challenge** | Optionnel (défaut OFF) — add-on configurable | Activé par défaut, auto-désactivé si magique ON |
+| **Fun** | **Obligatoire** (non désactivable) — intégré au mode | Jamais (casse l'immersion) |
+| **Rythmé** | Activé par défaut (désactivable) | Jamais (musique gère le rythme) |
 
-### 15.3 Mapping mouvements → effets (par défaut)
+### 13.3 Mapping mouvements → effets (par défaut)
 
 #### Mouvements du fa'arapu (roulements de bassin)
 
@@ -785,7 +789,7 @@ Mouvement détecté → Type de mouvement → Pack d'emojis assigné → Dispers
 | **Erreur caméra** | ⚠️ | Shake | Problème détecté |
 | **Record de série** | 🔥 😎 🌟 | Pulse + glow | Streak battu |
 
-### 15.4 Nombre d'emojis dynamique
+### 13.4 Nombre d'emojis dynamique
 
 | Intensité | Nombre d'emojis simultanés | Conditions |
 |---|---|---|
@@ -793,7 +797,7 @@ Mouvement détecté → Type de mouvement → Pack d'emojis assigné → Dispers
 | **Modéré** (danse normale) | 2-3 | Cadence 1-3/s |
 | **Fort** (danse intense) | 4-5 | Cadence > 3/s |
 
-### 15.5 Packs d'effets (personnalisation)
+### 13.5 Packs d'effets (personnalisation)
 
 | Pack | Ambiance | Emojis |
 |---|---|---|
@@ -807,7 +811,7 @@ Mouvement détecté → Type de mouvement → Pack d'emojis assigné → Dispers
 | **🎄 Noël** | Festif hivernal | 🎄 ❄️ 🎁 ⭐ |
 | **💎 Premium** | Luxe élégant | 💎 👑 🏆 💰 |
 
-### 15.6 Mode Fun — Effets exagérés
+### 13.6 Mode Fun — Effets exagérés
 
 En mode Fun, les effets sont **2x plus fréquents** et **plus exagérés** :
 
@@ -822,7 +826,7 @@ En mode Fun, les effets sont **2x plus fréquents** et **plus exagérés** :
 
 ## 14. MODE MAGIQUE — COMBINAISONS & DÉCLENCHEURS SQUELETTIQUES
 
-### 16.1 Principe des combinaisons
+### 14.1 Principe des combinaisons
 
 Un seul mouvement = **pack de 2 à 5 emojis** qui apparaissent ensemble depuis le point du squelette.
 
@@ -833,7 +837,7 @@ Un seul mouvement = **pack de 2 à 5 emojis** qui apparaissent ensemble depuis l
 - Les smileys sont intégrés naturellement dans les packs
 - Les effets sont **cumulatifs** (plus tu bouges, plus ça explose)
 
-### 16.2 Déclencheurs squelettiques (points MediaPipe)
+### 14.2 Déclencheurs squelettiques (points MediaPipe)
 
 ```
 Point 23/24 (hanches)  → Effets de bassin
@@ -849,7 +853,7 @@ Point 23-27 (bassin)   → Effets de tronc
 
 > 156 critères mesurables pour juger la qualité de l'application.
 
-### 17.1 Mode Challenge
+### 15.1 Mode Challenge
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
@@ -864,7 +868,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | OC-09 | Pas de faux négatifs | < 1 roulement manqué/10 | < 2 |
 | OC-10 | Time to Interactive | < 2s | < 3s |
 
-### 17.2 Mode Fun
+### 15.2 Mode Fun
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
@@ -874,7 +878,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | FN-04 | Sourire déclenché | ≥ 1 sourire par session | ≥ 0.5 |
 | FN-05 | Partage effectué | ≥ 30% des sessions partagées | ≥ 15% |
 
-### 17.3 Mode Rythmé
+### 15.3 Mode Rythmé
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
@@ -884,7 +888,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | RY-04 | Sélection passages | Ergonomique | 100% |
 | RY-05 | Musique enregistrée | Présente dans le replay | 100% |
 
-### 17.4 Mode Magique
+### 15.4 Mode Magique
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
@@ -895,7 +899,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | MG-05 | Nettoyage automatique | 0 emoji orphelin | ≤ 2 |
 | MG-06 | Mode Fun exagéré | ≥ 2x emojis vs normal | ≥ 1.5x |
 
-### 17.5 Performance
+### 15.5 Performance
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
@@ -906,7 +910,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | PF-05 | Offline | Fonctionne | 100% |
 | PF-06 | PWA installable | Fonctionne | 100% |
 
-### 17.6 Couverture totale
+### 15.6 Couverture totale
 
 | Domaine | Critères |
 |---|---|
@@ -915,62 +919,19 @@ Point 23-27 (bassin)   → Effets de tronc
 | **Mode Rythmé** | 5 |
 | **Mode Magique** | 6 |
 | **Performance** | 6 |
-| **TOTAL** | **156 critères détaillés** (32 existants + 95 ajoutés) |
+| **TOTAL** | **156 critères détaillés** |
 
-### 17.7 Niveaux de qualité (grading)
+### 15.7 Niveaux de qualité (grading)
 
 | Grade | Critères PASS | Signification |
 |---|---|---|
 | **A+** | 156/156 (100%) | Parfait, livrable |
-| **A** | 120-126 (95-99%) | Excellent, livrable |
-| **B** | 110-119 (87-94%) | Bon, livrable avec réserves |
-| **C** | 95-109 (75-86%) | Acceptable, améliorations nécessaires |
-| **D** | < 95 (< 75%) | Insuffisant, ne pas livrer |
+| **A** | 148-155 (95-99%) | Excellent, livrable |
+| **B** | 133-147 (85-94%) | Bon, livrable avec réserves |
+| **C** | 117-132 (75-85%) | Acceptable, améliorations nécessaires |
+| **D** | < 117 (< 75%) | Insuffisant, ne pas livrer |
 
 ---
-
-## ANNEXES
-
-### Annexe A : Glossaire
-
-| Terme | Définition |
-|---|---|
-| **Fa'arapu** | Mouvement de rotation du bassin dans la danse tahitienne |
-| **Pa'oti** | Mouvement de ciseaux des jambes (danse masculine) |
-| **OneEuro** | Filtre de lissage pour réduire le bruit des détections |
-| **Calibration** | Processus d'adaptation des seuils de détection au corps de l'utilisateur |
-| **MediaPipe** | Framework Google de détection de pose (squelette 33 points) |
-| **Web Audio API** | API JavaScript pour la synthèse et manipulation audio |
-| **MediaRecorder** | API JavaScript pour l'enregistrement audio/vidéo |
-| **IndexedDB** | Base de données locale du navigateur (pour stockage vidéos) |
-| **PWA** | Progressive Web App (installable sur écran d'accueil) |
-| **Earcon** | Son bref qui communique une information |
-
-### Annexe B : Limitations connues
-
-| Limitation | Détail |
-|---|---|
-| Pas de synchronisation entre appareils | Pas de compte |
-| Pas de multijoueur | Pas de mode en ligne |
-| Pas de galerie communautaire | Sessions privées uniquement |
-| Pas d'import vidéo | Pas de re-comptage post-session |
-| Pas de mode spectateur | Sessions strictement privées |
-| Pas de goals personnalisables | Seulement suggestions de l'app |
-
-### Annexe C : Références techniques
-
-| Source | Usage |
-|---|---|
-| Apple HIG 2025 | Principes de design iOS |
-| Material 3 Expressive | Tokens d'animation, spring physics |
-| WCAG 2.1 AA | Critères d'accessibilité |
-| Web Audio API Spec | Synthèse sonore, earcons |
-| MediaPipe Pose Docs | Détection de squelette |
-| PWA Best Practices | Installation, offline |
-
----
-
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
 
 ### 15.6.1 Critères Earcons (EC)
 
@@ -1171,3 +1132,47 @@ Point 23-27 (bassin)   → Effets de tronc
 | PW-06 | Modèle MediaPipe local | Chargé au 1er start | 100% | Test |
 | PW-07 | Recharge sans cache | Force update | 100% | Test |
 
+---
+
+
+## ANNEXES
+
+### Annexe A : Glossaire
+
+| Terme | Définition |
+|---|---|
+| **Fa'arapu** | Mouvement de rotation du bassin dans la danse tahitienne |
+| **Pa'oti** | Mouvement de ciseaux des jambes (danse masculine) |
+| **OneEuro** | Filtre de lissage pour réduire le bruit des détections |
+| **Calibration** | Processus d'adaptation des seuils de détection au corps de l'utilisateur |
+| **MediaPipe** | Framework Google de détection de pose (squelette 33 points) |
+| **Web Audio API** | API JavaScript pour la synthèse et manipulation audio |
+| **MediaRecorder** | API JavaScript pour l'enregistrement audio/vidéo |
+| **IndexedDB** | Base de données locale du navigateur (pour stockage vidéos) |
+| **PWA** | Progressive Web App (installable sur écran d'accueil) |
+| **Earcon** | Son bref qui communique une information |
+
+### Annexe B : Limitations connues
+
+| Limitation | Détail |
+|---|---|
+| Pas de synchronisation entre appareils | Pas de compte |
+| Pas de multijoueur | Pas de mode en ligne |
+| Pas de galerie communautaire | Sessions privées uniquement |
+| Pas d'import vidéo | Pas de re-comptage post-session |
+| Pas de mode spectateur | Sessions strictement privées |
+| Pas de goals personnalisables | Seulement suggestions de l'app |
+
+### Annexe C : Références techniques
+
+| Source | Usage |
+|---|---|
+| Apple HIG 2025 | Principes de design iOS |
+| Material 3 Expressive | Tokens d'animation, spring physics |
+| WCAG 2.1 AA | Critères d'accessibilité |
+| Web Audio API Spec | Synthèse sonore, earcons |
+| MediaPipe Pose Docs | Détection de squelette |
+| PWA Best Practices | Installation, offline |
+
+
+*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
