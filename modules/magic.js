@@ -199,4 +199,4 @@ class MagicSystem {
 }
 
 export const magic = new MagicSystem();
-export { PACKS, MAX_PARTICLES };
+export { PACKS };

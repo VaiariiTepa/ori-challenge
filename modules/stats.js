@@ -198,7 +198,7 @@ function sessionsByMode(mode) {
 }
 
 export {
-  allSessions, records, streak, totalTime, avgPerMode, progression,
-  ACHIEVEMENTS, achievements, exportCSV, downloadCSV, sessionsByMode,
-  MODE_LABELS, masteryLevel, LEVELS
+  records, streak, totalTime, avgPerMode, progression,
+  achievements, downloadCSV, sessionsByMode,
+  MODE_LABELS, masteryLevel
 };

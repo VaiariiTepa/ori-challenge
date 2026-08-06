@@ -639,4 +639,4 @@ function initRythme() {
   }));
 }
 
-export { initRythme, renderRythmeConfig, rythme, stopPlayback };
+export { initRythme, renderRythmeConfig, stopPlayback };

@@ -474,12 +474,14 @@ function showResult() {
     wrap.classList.add('hidden');
   }
 
+  // NB : r = session.result (id/count/peak déjà posés par finishRun) —
+  // sessionId et m n'existent que dans le scope de finishRun.
   saveSession({
-    id: sessionId,
+    id: r.id,
     mode: r.mode,
     score: r.score,
-    count: m.count,
-    peak: m.peak,
+    count: r.count,
+    peak: r.peak,
     pointsFun: 0,
     cadence: r.avg,
     regularity: r.reg,
@@ -644,4 +646,4 @@ function initChallenge() {
   }));
 }
 
-export { initChallenge, renderConfig, enterCalibration, onGoHome, session };
+export { initChallenge, renderConfig };

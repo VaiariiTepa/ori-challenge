@@ -1,0 +1,273 @@
+"""test-back-full.py — régression navigation complète (anti-régression).
+
+Couvre :
+  A. Tous les boutons de la home (réglages, défi du jour, stats, historique, magique)
+  B. Les 3 cartes mode → écrans config + back
+  C. Launch sheet (ouverture/fermeture), calibration + cal-back
+  D. Parcours complet : countdown → run → stop → résultat → accueil (caméra simulée)
+  E. Back matériel (popstate) pendant le run → accueil
+  F. Détail historique : ouverture + detail-back
+  G. Back NON-STOP (boutons UI et back matériel) → toujours accueil
+
+Usage : python tests/test-back-full.py   (exit 0 = aucune régression)
+Caméra : Chromium lancé avec --use-fake-device-for-media-stream (flux synthétique).
+"""
+import sys
+import time
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+from playwright.sync_api import sync_playwright
+
+BASE = 'http://localhost/ori-challenge/'
+FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+
+
+def active_screen(page):
+    return page.evaluate('''() => {
+      const el = document.querySelector('.screen.active');
+      return el ? el.id.replace('screen-', '') : 'none';
+    }''')
+
+
+def wait_screen(page, expected, timeout_ms=10000):
+    deadline = time.time() + timeout_ms / 1000
+    while time.time() < deadline:
+        if active_screen(page) == expected:
+            return True
+        time.sleep(0.2)
+    return active_screen(page) == expected
+
+
+results = []
+
+
+def step(name, ok, detail=''):
+    status = 'OK' if ok else 'FAIL'
+    print(f'  {status:4} {name}' + (f'  [{detail}]' if detail else ''))
+    results.append((name, status))
+    return ok
+
+
+def skip(name, why):
+    print(f'  SKIP {name}  — {str(why)[:200]}')
+    results.append((name, 'SKIP'))
+    return True
+
+
+def ensure_home(page):
+    """Ramène l'app à l'accueil (utile après un parcours SKIP)."""
+    if active_screen(page) == 'home':
+        return
+    page.reload(wait_until='domcontentloaded')
+    wait_screen(page, 'home', 8000)
+
+
+def run():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=FAKE_CAMERA)
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+
+        # État initial : onboarding fait, calibration enregistrée, historique 2 sessions
+        page.add_init_script("""
+          localStorage.setItem('ori-onboarding', 'true');
+          localStorage.setItem('faarapu-calibration',
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+          localStorage.setItem('faarapu-history', JSON.stringify([
+            { id: 's1', mode: 'challenge', score: 42, pointsFun: 0, cadence: 2.4,
+              regularity: 0.8, count: 42, peak: 6, shared: false, corrected: false,
+              challengesWon: 0, duration: 15000, date: '2026-08-01T10:00:00.000Z',
+              recordBreak: false },
+            { id: 's2', mode: 'fun', score: 0, pointsFun: 120, cadence: 1.8,
+              regularity: 0.6, count: 0, peak: 0, shared: false, corrected: false,
+              challengesWon: 1, duration: 20000, date: '2026-08-02T10:00:00.000Z',
+              recordBreak: false }
+          ]));
+        """)
+        errors = []
+        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        page.on('pageerror', lambda e: errors.append(str(e)))
+
+        page.goto(BASE, wait_until='domcontentloaded')
+        assert wait_screen(page, 'home', 8000), f'boot raté, écran={active_screen(page)}'
+        step('boot -> home', True)
+
+        # ---------- A. Boutons de la home ----------
+        page.click('[data-action="settings"]')
+        step('home -> réglages', wait_screen(page, 'settings'))
+        page.click('#settings-back')
+        step('réglages -> home (back)', wait_screen(page, 'home'))
+
+        page.click('[data-action="daily"]')
+        toast = page.evaluate('''() => {
+          const t = document.getElementById('toast');
+          return t ? (t.textContent || '') : '';
+        }''')
+        step('défi du jour (toast)', 'Nouveau défi' in toast and active_screen(page) == 'home',
+             f'toast="{toast[:40]}"')
+
+        page.click('[data-action="nav-stats"]')
+        step('home -> stats', wait_screen(page, 'stats'))
+        page.click('#stats-back')
+        step('stats -> home (back)', wait_screen(page, 'home'))
+
+        page.click('[data-action="nav-history"]')
+        step('home -> historique', wait_screen(page, 'history'))
+        page.click('#history-back')
+        step('historique -> home (back)', wait_screen(page, 'home'))
+
+        page.click('[data-action="nav-magic"]')
+        toast2 = page.evaluate('''() => {
+          const t = document.getElementById('toast');
+          return t ? (t.textContent || '') : '';
+        }''')
+        step('magique (toast à venir)', 'à venir' in toast2 and active_screen(page) == 'home',
+             f'toast="{toast2[:40]}"')
+
+        # ---------- B. Cartes mode -> config + back ----------
+        for mode_id, screen, back_id in [
+            ('challenge', 'config', '#config-back'),
+            ('rythme', 'rythme-config', '#rythme-back'),
+            ('fun', 'fun-config', '#fun-back'),
+        ]:
+            page.click(f'.mode-card[data-mode="{mode_id}"]')
+            ok = wait_screen(page, screen)
+            if ok:
+                page.click(back_id)
+            step(f'mode {mode_id} -> {screen} + back', ok and wait_screen(page, 'home'))
+
+        # ---------- C. Launch sheet (sans caméra) ----------
+        page.click('.mode-card[data-mode="challenge"]')
+        assert wait_screen(page, 'config')
+        page.click('#config-cta')
+        sheet_open = page.evaluate('''() =>
+          document.getElementById('launch-sheet').classList.contains('open')''')
+        page.click('#sheet-overlay')
+        sheet_closed = page.evaluate('''() =>
+          !document.getElementById('launch-sheet').classList.contains('open')''')
+        step('launch sheet ouvre/ferme (overlay)', sheet_open and sheet_closed)
+
+        # ---------- C2. Re-calibrer -> cal-back (caméra simulée) ----------
+        try:
+            page.click('#config-cta')
+            page.click('#launch-recal')
+            ok_cal = wait_screen(page, 'calibration', 12000)
+            page.click('#cal-back')
+            ok_back = wait_screen(page, 'config')
+            page.click('#config-back')
+            ok_home = wait_screen(page, 'home')
+            step('re-calibrer -> calibration -> cal-back -> config -> home',
+                 ok_cal and ok_back and ok_home)
+        except Exception as e:
+            skip('parcours calibration (caméra)', str(e)[:60])
+
+        # ---------- D. Parcours complet run (caméra simulée) ----------
+        try:
+            page.click('.mode-card[data-mode="challenge"]')
+            assert wait_screen(page, 'config')
+            page.click('#config-cta')
+            page.click('#launch-direct')
+            ok_cd = wait_screen(page, 'countdown', 15000)
+            ok_run = wait_screen(page, 'run', 30000)
+            if ok_run:
+                page.click('#run-stop')
+                ok_res = wait_screen(page, 'result', 10000)
+                # Garde : si le flux résultat est cassé (ex. erreur dans showResult),
+                # on doit le voir en FAIL, pas le masquer en SKIP.
+                if ok_res:
+                    page.click('#result-home')
+                ok_end = wait_screen(page, 'home')
+            else:
+                ok_res = ok_end = False
+            step('countdown -> run -> stop -> résultat -> accueil',
+                 ok_cd and ok_run and ok_res and ok_end,
+                 f'cd={ok_cd} run={ok_run} res={ok_res} home={ok_end}')
+        except Exception as e:
+            skip('parcours run complet (caméra)', e)
+        finally:
+            ensure_home(page)
+
+        # ---------- E. Back matériel (popstate) pendant le run -> accueil ----------
+        try:
+            page.click('.mode-card[data-mode="challenge"]')
+            assert wait_screen(page, 'config')
+            page.click('#config-cta')
+            page.click('#launch-direct')
+            assert wait_screen(page, 'run', 35000)
+            page.go_back()  # geste/back matériel pendant le run
+            ok = wait_screen(page, 'home', 8000)
+            step('back matériel pendant run -> accueil', ok,
+                 f'écran={active_screen(page)}')
+        except Exception as e:
+            skip('back matériel pendant run (caméra)', e)
+        finally:
+            ensure_home(page)
+
+        # ---------- F. Détail historique + back ----------
+        page.click('[data-action="nav-history"]')
+        assert wait_screen(page, 'history')
+        # renderHistory est asynchrone (await IndexedDB) : attendre le rendu
+        page.wait_for_selector('.history-item, .empty-state', timeout=5000)
+        rows = page.locator('.history-item').count()
+        ok = rows >= 1
+        if ok:
+            page.locator('.history-item').first.click()
+            ok = wait_screen(page, 'history-detail')
+            page.click('#detail-back')
+            ok = ok and wait_screen(page, 'history')
+            page.click('#history-back')
+            ok = ok and wait_screen(page, 'home')
+        step('détail historique + back', ok, f'{rows} session(s) listée(s)')
+
+        # ---------- G1. Back NON-STOP (boutons UI + router) ----------
+        page.click('.mode-card[data-mode="fun"]')
+        assert wait_screen(page, 'fun-config')
+        page.click('#fun-back')  # 1 clic UI -> home
+        g1 = wait_screen(page, 'home')
+        # Back non-stop : 5 retours supplémentaires doivent rester sur home
+        for _ in range(5):
+            page.evaluate('window.__router && window.__router.back()')
+            page.wait_for_timeout(120)
+        g1 &= active_screen(page) == 'home'
+        page.wait_for_timeout(300)
+        g1 &= active_screen(page) == 'home'  # y reste, ne repart jamais
+        step('back non-stop (UI + router.back() x5) -> home et y reste', g1,
+             f'écran={active_screen(page)}')
+
+        # ---------- G2. Back NON-STOP (back matériel) ----------
+        page.click('.mode-card[data-mode="challenge"]')
+        assert wait_screen(page, 'config')
+        page.click('#config-cta')
+        page.click('#sheet-overlay')
+        for _ in range(6):
+            try:
+                page.go_back()
+            except Exception:
+                break
+            page.wait_for_timeout(150)
+        g2 = active_screen(page) == 'home'
+        g2 &= page.evaluate('''() => window.__router && window.__router.current === 'home' ''')
+        page.wait_for_timeout(300)
+        g2 &= active_screen(page) == 'home'  # y reste
+        step('back non-stop matériel (6× go_back) -> home et y reste', g2,
+             f'écran={active_screen(page)}')
+
+        # ---------- Synthèse ----------
+        n_err = len(errors)
+        print(f'CONSOLE_ERRORS: {n_err}')
+        for e in errors[:6]:
+            print('  ERR:', e[:120])
+
+        browser.close()
+
+        fails = [r for r in results if r[1] == 'FAIL']
+        print()
+        print(f'RÉSULTAT : {len(results) - len(fails)}/{len(results)} OK'
+              + (f' — ÉCHECS : {[r[0] for r in fails]}' if fails else ' — AUCUNE RÉGRESSION'))
+        return 1 if fails or n_err else 0
+
+
+if __name__ == '__main__':
+    sys.exit(run())

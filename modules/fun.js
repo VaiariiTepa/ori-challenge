@@ -638,4 +638,4 @@ function initFun() {
   }));
 }
 
-export { initFun, renderFunConfig, fun, CHALLENGES };
+export { initFun, renderFunConfig };

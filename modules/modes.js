@@ -237,15 +237,6 @@ function buildSignal(lm, wlm) {
   return { signalA, signalB, visMin, visAvg, inFrame, deg };
 }
 
-function getLastLandmarks() {
-  return lastLandmarks;
-}
-
-function isModelReady() {
-  return modelReady;
-}
-
 export {
-  loadModel, detect, buildSignal, lastLandmarks,
-  getLastLandmarks, isModelReady
+  loadModel, detect, buildSignal
 };

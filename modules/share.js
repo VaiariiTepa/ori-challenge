@@ -130,4 +130,4 @@ async function shareFiles(files) {
   return { ok: true, method: 'download' };
 }
 
-export { generateShareCard, shareCard, shareVideo, shareFiles };
+export { shareCard, shareVideo };

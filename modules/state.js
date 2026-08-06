@@ -35,12 +35,6 @@ const MODES = {
   }
 };
 
-const SPEED_PROFILES = {
-  normal: { id: 'normal', label: 'Standard', threshold: 110, minAmp: 0.52 },
-  rapide: { id: 'rapide', label: 'Rapide', threshold: 90, minAmp: 0.38 },
-  turbo:  { id: 'turbo', label: 'Turbo', threshold: 80, minAmp: 0.28 }
-};
-
 class StateManager {
   constructor() {
     this._listeners = new Map();
@@ -85,4 +79,4 @@ class StateManager {
 }
 
 export const state = new StateManager();
-export { MODES, SPEED_PROFILES };
+export { MODES };

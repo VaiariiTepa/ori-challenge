@@ -24,10 +24,6 @@ function ensureCtx() {
   return ctx;
 }
 
-function isReady() {
-  return !!ctx && ctx.state === 'running';
-}
-
 /* ---------- Mapping cadence → playbackRate (CDC §6.6) ---------- */
 
 function cadenceToRate(cadence) {
@@ -305,10 +301,6 @@ function stopPlayback() {
   void c;
 }
 
-function getCurrentRate() {
-  return playback.rate;
-}
-
 /* ---------- Import utilisateur ---------- */
 
 async function importUserTrack(file) {
@@ -377,12 +369,7 @@ function earcon(kind) {
   setTimeout(() => { try { g.disconnect(); } catch { /* ignore */ } }, 800);
 }
 
-function getUserTrack() {
-  return playback.userTrack;
-}
-
 export {
-  ensureCtx, isReady, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
-  cadenceToRate, rateToBpm, importUserTrack, earcon, getCurrentRate,
-  getUserTrack
+  ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
+  cadenceToRate, rateToBpm, importUserTrack, earcon
 };

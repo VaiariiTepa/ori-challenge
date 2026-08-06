@@ -230,7 +230,7 @@
 | DE-01 | Stable skeleton | ✅ |
 | DE-02 | Pas de layout shift | ✅ |
 | DE-03 | Animations fluides | ✅ |
-| DE-04 | Bouton retour universel | ✅ |
+| DE-04 | Bouton retour universel | ✅ (automatisé : `python tests/test-back-full.py` — tous les boutons, back sur toutes les pages, back non-stop → home, back matériel pendant le run, caméra simulée) |
 | DE-05 | Bouton Stop unique | ✅ |
 | DE-06 | Réglages enrichis | ✅ |
 | DE-07 | Sélection caméra | ✅ |
@@ -305,6 +305,11 @@
 - [ ] Dernier pass git : `git status` propre, commit de la feature courante effectué
 - [ ] Syntaxe ESM : `node --input-type=module --check` sur modules/*.js → OK
 - [ ] `node --check sw.js` → OK (worker script, pas module)
+- [ ] Tests automatisés permanents (serveur XAMPP actif) :
+  - [ ] `python tests/test-version.py` — version splash/réglages/fallback vs `settings.js` (SV-05)
+  - [ ] `python tests/test-back-full.py` — navigation complète : boutons, back partout, back non-stop → home, parcours run (caméra simulée) (DE-04)
+  - [ ] `python tests/check-boot.py` — boot + navigation settings/stats/history, 0 erreur console
+  - [ ] `python tests/audit-exports.py` — aucun export mort dans modules/*.js
 - [ ] Tests device (opératif) : 20 cas manuels (voir §E)
 
 ## E. TESTS MANUELS DEVICE (20 cas)
@@ -341,7 +346,7 @@ La version affichée a **une seule source de vérité** : `VERSION` dans `module
 
 3. **`sw.js`** — bumper le cache **dès qu'un fichier du SHELL change** (modules, CSS, index.html, manifest.json, icônes) :
    ```js
-   const CACHE = 'ori-challenge-v11';   // vN → vN+1
+   const CACHE = 'ori-challenge-v12';   // vN → vN+1
    ```
    → `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs reçoivent les fichiers à jour. Sans bump, le SW sert les anciens fichiers en cache-first.
 

@@ -290,21 +290,13 @@ function stopRec() {
   });
 }
 
-function setRecording(on) {
-  recording.on = on;
-}
-
 function setLastLandmarks(lm) {
   lastLandmarks = lm;
 }
 
-function getMirror() {
-  return mirror;
-}
-
 export {
   overlay, recording,
-  openCamera, closeCamera, nextCamera, listCameras,
-  cameraError, pickMime, startRec, paintRec, stopRec, setRecording,
-  setLastLandmarks, getMirror
+  openCamera, closeCamera, nextCamera,
+  cameraError, startRec, paintRec, stopRec,
+  setLastLandmarks
 };

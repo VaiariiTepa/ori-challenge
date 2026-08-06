@@ -219,13 +219,12 @@ async function trimVideos(max = 5) {
 }
 
 export {
-  KEYS, get, set, remove,
+  get, set,
   getHistory, saveSession, updateSession, deleteSession, clearHistory, getRecord,
   getCalibration, saveCalibration, clearCalibration,
   getSettings, saveSettings,
   isOnboardingDone, markOnboardingDone,
   getName, setName,
-  openDB, saveVideo, STORE_VIDEOS,
+  saveVideo,
   listVideos, deleteVideo, trimVideos
 };
-export { DEFAULT_SETTINGS };
