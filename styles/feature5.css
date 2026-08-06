@@ -1,0 +1,231 @@
+/* ============================================================
+   ORI-CHALLENGE — ÉCRANS Feature 5 (Stats + Historique + Détail)
+   ============================================================ */
+
+/* --- STATS --- */
+#screen-stats,
+#screen-history,
+#screen-history-detail {
+  background: var(--bg-grad);
+}
+
+.stats-scroll,
+.history-scroll,
+.history-detail-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-sm) var(--space-md) calc(var(--safe-bottom) + var(--space-lg));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.stats-overview {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-sm);
+}
+
+.stats-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stats-card.highlight {
+  background: var(--primary-grad);
+  border-color: transparent;
+  grid-column: 1 / -1;
+}
+
+.stats-card.highlight .stats-card-label,
+.stats-card.highlight .stats-card-value {
+  color: #fff;
+}
+
+.stats-card-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.stats-card-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-card-unit {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.stats-chart {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: var(--space-sm);
+}
+
+/* Succès */
+.stats-achievements {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: var(--space-xs);
+}
+
+.ach {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.ach.unlocked {
+  background: var(--primary-grad);
+  border-color: transparent;
+}
+
+.ach.locked {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+/* --- HISTORIQUE --- */
+.history-filters {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-top: var(--space-sm);
+  background: var(--bg);
+}
+
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+  touch-action: pan-y;
+}
+
+.history-item:active {
+  transform: scale(0.98);
+}
+
+.history-item.swiping-out {
+  opacity: 0;
+  transform: translateX(-100%);
+  transition: all var(--dur-normal) var(--ease-in);
+}
+
+.history-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-md);
+  background: var(--surface-solid);
+  display: grid;
+  place-items: center;
+  font-size: 22px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.history-record {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  font-size: 14px;
+}
+
+.history-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-title {
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.history-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.history-delete {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.history-delete:active {
+  background: var(--primary);
+  color: #fff;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: var(--space-2xl) var(--space-lg);
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.empty-icon {
+  font-size: 40px;
+}
+
+.empty-hint {
+  font-size: 13px;
+}
+
+/* --- DÉTAIL SESSION --- */
+.detail-video {
+  width: min(70vw, 280px);
+  aspect-ratio: 9/16;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border);
+  margin: 0 auto;
+}
+
+.detail-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.history-detail-scroll .btn-secondary {
+  width: 100%;
+}

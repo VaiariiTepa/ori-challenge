@@ -172,6 +172,36 @@ async function saveVideo(id, blob, meta = {}) {
   });
 }
 
+function listVideos() {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_VIDEOS, 'readonly');
+    const req = tx.objectStore(STORE_VIDEOS).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  }));
+}
+
+function deleteVideo(id) {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+    const req = tx.objectStore(STORE_VIDEOS).delete(String(id));
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+/** Limite à 5 vidéos (critère VI-04) — supprime les plus anciennes au-delà. */
+async function trimVideos(max = 5) {
+  const all = await listVideos();
+  if (all.length <= max) return all;
+  all.sort((a, b) => (a.date || 0) - (b.date || 0));
+  const toDelete = all.slice(0, all.length - max);
+  for (const v of toDelete) {
+    try { await deleteVideo(v.id); } catch { /* ignore */ }
+  }
+  return listVideos();
+}
+
 export {
   KEYS, get, set, remove,
   getHistory, saveSession, deleteSession, clearHistory, getRecord,
@@ -179,6 +209,7 @@ export {
   getSettings, saveSettings,
   isOnboardingDone, markOnboardingDone,
   getName, setName,
-  openDB, saveVideo, STORE_VIDEOS
+  openDB, saveVideo, STORE_VIDEOS,
+  listVideos, deleteVideo, trimVideos
 };
 export { DEFAULT_SETTINGS };

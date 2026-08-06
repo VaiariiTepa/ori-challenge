@@ -6,7 +6,7 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession } from './storage.js';
+import { getRecord, getCalibration, saveCalibration, saveSession, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks
@@ -399,6 +399,14 @@ async function finishRun() {
   stopRunLoop();
   const m = counter.metrics(Date.now());
   const blob = await stopRec();
+
+  // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
+  if (blob) {
+    try {
+      await saveVideo(String(Date.now()), blob, { mode: 'challenge' });
+      await trimVideos(5);
+    } catch { /* IndexedDB indisponible */ }
+  }
 
   // Mode Magique : explosion finale + désactivation
   if (magic.enabled && window.__lastLm) {

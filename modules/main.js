@@ -10,6 +10,8 @@ import { getSettings, getRecord } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
+import { initViews, openStats, openHistory } from './views.js';
+import { initHistory } from './history.js';
 
 const VERSION = '0.2.0';
 const SPLASH_MS = 2400;
@@ -84,10 +86,10 @@ function bindActions() {
           showToast('Nouveau défi du jour ! 🌺');
           break;
         case 'nav-stats':
-          showToast('Statistiques — à venir (Feature 5)');
+          openStats();
           break;
         case 'nav-history':
-          showToast('Historique — à venir (Feature 5)');
+          openHistory();
           break;
         case 'nav-magic':
           showToast('Mode Magique — à venir (Feature 7)');
@@ -130,6 +132,8 @@ function init() {
   initChallenge();
   initRythme();
   initFun();
+  initViews();
+  initHistory();
 
   setTimeout(goToHome, SPLASH_MS);
 }

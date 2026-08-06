@@ -10,7 +10,7 @@ import { router } from './router.js';
 import { state } from './state.js';
 import {
   getCalibration, saveCalibration, saveSession, getRecord,
-  get, set
+  get, set, saveVideo, trimVideos
 } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
@@ -461,6 +461,14 @@ async function finishFun() {
   const blob = await stopRec();
   magic.setEnabled(false);
   earcon('fin');
+
+  // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
+  if (blob) {
+    try {
+      await saveVideo(String(Date.now()), blob, { mode: 'fun' });
+      await trimVideos(5);
+    } catch { /* IndexedDB indisponible */ }
+  }
 
   // Défi réussi ? (temps écoulé avec défi actif)
   if (fun.activeChallenge && !fun.challengeDone && Date.now() < fun.challengeUntil) {

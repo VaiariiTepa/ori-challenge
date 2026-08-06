@@ -8,7 +8,7 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, get, set } from './storage.js';
+import { getRecord, getCalibration, saveCalibration, saveSession, get, set, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks
@@ -425,6 +425,14 @@ async function finishRythme() {
   const blob = await stopRec();
   fadeOut(1.5);
   earcon('fin');
+
+  // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
+  if (blob) {
+    try {
+      await saveVideo(String(Date.now()), blob, { mode: 'rythme' });
+      await trimVideos(5);
+    } catch { /* IndexedDB indisponible */ }
+  }
 
   // Mode Magique : explosion finale + désactivation
   if (magic.enabled && window.__lastLm) {

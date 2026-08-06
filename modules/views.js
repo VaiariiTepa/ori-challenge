@@ -1,0 +1,197 @@
+/* ============================================================
+   ORI-CHALLENGE — VIEWS (Feature 5 : Stats + Historique UI)
+   Rendu des écrans Stats (overview, chart, succès) et gestion
+   de l'export. Le rendu de l'historique vit dans history.js.
+   ============================================================ */
+
+import { router } from './router.js';
+import {
+  records, streak, totalTime, avgPerMode, progression, achievements, downloadCSV
+} from './stats.js';
+import { renderHistory, renderFilters } from './history.js';
+
+const $ = (s) => document.querySelector(s);
+
+let currentRange = 7;
+let chartEl = null;
+
+/* ---------- Rendu ---------- */
+
+function fmtTime(ms) {
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  const rs = s % 60;
+  return `${m}min ${rs}s`;
+}
+
+function renderOverview() {
+  const el = $('#stats-overview');
+  if (!el) return;
+  const rec = records();
+  const str = streak();
+  const time = totalTime();
+  const avg = avgPerMode();
+
+  el.innerHTML = `
+    <div class="stats-card highlight">
+      <div class="stats-card-label">Série</div>
+      <div class="stats-card-value">${str} <span class="stats-card-unit">jours</span></div>
+    </div>
+    <div class="stats-card">
+      <div class="stats-card-label">Temps dansé</div>
+      <div class="stats-card-value">${fmtTime(time)}</div>
+    </div>
+    <div class="stats-card">
+      <div class="stats-card-label">Record Challenge</div>
+      <div class="stats-card-value">${rec.challenge || 0}</div>
+    </div>
+    <div class="stats-card">
+      <div class="stats-card-label">Record Fun</div>
+      <div class="stats-card-value">${rec.fun || 0} <span class="stats-card-unit">pts</span></div>
+    </div>
+    <div class="stats-card">
+      <div class="stats-card-label">Record Rythmé</div>
+      <div class="stats-card-value">${rec.rythme || 0}</div>
+    </div>
+    <div class="stats-card">
+      <div class="stats-card-label">Moy. Challenge</div>
+      <div class="stats-card-value">${avg.challenge || 0}</div>
+    </div>
+  `;
+}
+
+function renderRange() {
+  const wrap = $('#stats-range');
+  if (!wrap) return;
+  wrap.innerHTML = '';
+  for (const r of [7, 30, 90]) {
+    const b = document.createElement('button');
+    b.className = 'pill' + (currentRange === r ? ' selected' : '');
+    b.textContent = `${r}j`;
+    b.addEventListener('click', () => {
+      currentRange = r;
+      renderRange();
+      renderChart();
+    });
+    wrap.appendChild(b);
+  }
+}
+
+function renderChart() {
+  const canvas = $('#stats-canvas');
+  if (!canvas) return;
+  const data = progression(currentRange);
+  const ctx = canvas.getContext('2d');
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const W = Math.max(300, rect.width);
+  const H = 140;
+  canvas.width = W * dpr;
+  canvas.height = H * dpr;
+  canvas.style.width = '100%';
+  canvas.style.height = H + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  const pad = { l: 26, r: 10, t: 12, b: 20 };
+  const iw = W - pad.l - pad.r;
+  const ih = H - pad.t - pad.b;
+  const max = Math.max(10, ...data.map((d) => d.score));
+  const n = Math.max(2, data.length);
+
+  // Axes / grille
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillStyle = 'var(--text-muted)';
+  ctx.font = '10px JetBrains Mono, monospace';
+  ctx.lineWidth = 1;
+  for (let i = 0; i <= 2; i++) {
+    const y = pad.t + (ih * i) / 2;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y);
+    ctx.lineTo(W - pad.r, y);
+    ctx.stroke();
+    const val = Math.round(max - (max * i) / 2);
+    ctx.fillText(String(val), 2, y + 3);
+  }
+
+  // Ligne + aire
+  ctx.beginPath();
+  data.forEach((d, i) => {
+    const x = pad.l + (i / (n - 1)) * iw;
+    const y = pad.t + ih - (d.score / max) * ih;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = 'var(--secondary)';
+  ctx.lineWidth = 2.5;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Points
+  data.forEach((d, i) => {
+    if (d.score <= 0) return;
+    const x = pad.l + (i / (n - 1)) * iw;
+    const y = pad.t + ih - (d.score / max) * ih;
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fillStyle = 'var(--primary)';
+    ctx.fill();
+  });
+
+  // X : premier / dernier
+  ctx.fillText(data[0].date.slice(5), pad.l, H - 6);
+  ctx.fillText(data[n - 1].date.slice(5), W - pad.r - 40, H - 6);
+}
+
+function renderAchievements() {
+  const el = $('#stats-achievements');
+  const pct = $('#stats-ach-pct');
+  if (!el) return;
+  const ach = achievements();
+  if (pct) pct.textContent = `${ach.pct}%`;
+
+  el.innerHTML = '';
+  // Unlocked
+  for (const a of ach.unlocked) {
+    const b = document.createElement('div');
+    b.className = 'ach unlocked';
+    b.setAttribute('role', 'img');
+    b.setAttribute('aria-label', a.label);
+    b.title = a.label + ' — ' + a.desc;
+    b.textContent = a.icon;
+    el.appendChild(b);
+  }
+  // Locked
+  const lockedCount = ach.total - ach.unlocked.length;
+  for (let i = 0; i < lockedCount; i++) {
+    const b = document.createElement('div');
+    b.className = 'ach locked';
+    b.textContent = '🔒';
+    el.appendChild(b);
+  }
+}
+
+/* ---------- Init ---------- */
+
+function openStats() {
+  router.show('stats', { transition: 'forward' });
+  renderOverview();
+  renderRange();
+  renderChart();
+  renderAchievements();
+}
+
+function openHistory() {
+  renderFilters();
+  router.show('history', { transition: 'forward' });
+  renderHistory();
+}
+
+function initViews() {
+  $('#stats-back')?.addEventListener('click', () => router.back());
+  $('#history-back')?.addEventListener('click', () => router.back());
+  $('#stats-export')?.addEventListener('click', () => downloadCSV());
+}
+
+export { initViews, openStats, openHistory };
