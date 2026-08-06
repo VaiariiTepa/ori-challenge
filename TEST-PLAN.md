@@ -230,7 +230,7 @@
 | DE-01 | Stable skeleton | ✅ |
 | DE-02 | Pas de layout shift | ✅ |
 | DE-03 | Animations fluides | ✅ |
-| DE-04 | Bouton retour universel | ✅ (automatisé : `python tests/test-back-full.py` — tous les boutons, back sur toutes les pages, back non-stop → home, back matériel pendant le run, caméra simulée) |
+| DE-04 | Bouton retour universel | ✅ (automatisé : `python tests/test-back-full.py` — 24 étapes : tous les boutons, back partout, back non-stop → home, back matériel pendant le run, parcours complet caméra simulée, partage carte/vidéo, result-retry, toggles réglages, suppression détail) |
 | DE-05 | Bouton Stop unique | ✅ |
 | DE-06 | Réglages enrichis | ✅ |
 | DE-07 | Sélection caméra | ✅ |
@@ -310,6 +310,7 @@
   - [ ] `python tests/test-back-full.py` — navigation complète : boutons, back partout, back non-stop → home, parcours run (caméra simulée) (DE-04)
   - [ ] `python tests/check-boot.py` — boot + navigation settings/stats/history, 0 erreur console
   - [ ] `python tests/audit-exports.py` — aucun export mort dans modules/*.js
+  - [ ] `python tests/audit-css.py` — aucune classe CSS morte dans styles/*.css
 - [ ] Tests device (opératif) : 20 cas manuels (voir §E)
 
 ## E. TESTS MANUELS DEVICE (20 cas)

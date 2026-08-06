@@ -185,18 +185,6 @@
   transform: translateX(20px);
 }
 
-/* --- Score display --- */
-.score-display {
-  font-family: var(--font-display);
-  font-size: clamp(6rem, 28vw, 12rem);
-  font-weight: 850;
-  font-variation-settings: "wdth" 125;
-  color: var(--text);
-  text-shadow: var(--shadow-glow);
-  line-height: 0.8;
-  font-variant-numeric: tabular-nums;
-}
-
 /* --- Timer (JetBrains Mono) --- */
 .timer {
   font-family: var(--font-mono);
