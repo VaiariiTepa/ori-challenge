@@ -129,6 +129,34 @@ function achievements() {
   };
 }
 
+/* ---------- Niveaux de maîtrise (GA-04/GA-08) ---------- */
+
+const LEVELS = [
+  { id: 'debutant', label: 'Débutant', min: 0, icon: '🌱' },
+  { id: 'confirme', label: 'Confirmé', min: 10, icon: '🌺' },
+  { id: 'expert', label: 'Expert', min: 30, icon: '🏆' }
+];
+
+function masteryLevel() {
+  const all = allSessions();
+  const sessions = all.length;
+  const avgReg = all.length
+    ? all.reduce((s, x) => s + (x.regularity || 0), 0) / all.length
+    : 0;
+  let level = LEVELS[0];
+  for (const l of LEVELS) {
+    if (sessions >= l.min) level = l;
+  }
+  // Expert exige aussi une régularité moyenne ≥ 70%
+  if (level.id === 'expert' && avgReg < 0.7) level = LEVELS[1];
+  // Progression vers le niveau suivant
+  const next = LEVELS[LEVELS.indexOf(level) + 1] || null;
+  const progress = next
+    ? Math.min(100, Math.round((sessions / next.min) * 100))
+    : 100;
+  return { level, next, progress, sessions, avgReg };
+}
+
 /* ---------- Export CSV ---------- */
 
 function exportCSV() {
@@ -168,5 +196,5 @@ function sessionsByMode(mode) {
 export {
   allSessions, records, streak, totalTime, avgPerMode, progression,
   ACHIEVEMENTS, achievements, exportCSV, downloadCSV, sessionsByMode,
-  MODE_LABELS
+  MODE_LABELS, masteryLevel, LEVELS
 };

@@ -19,6 +19,7 @@ import {
 import { loadModel, detect, buildSignal, counter } from './modes.js';
 import { magic } from './magic.js';
 import { earcon } from './audio.js';
+import { shareCard, shareVideo } from './share.js';
 
 /* ---------- Types de mouvement (CDC §6.10) ---------- */
 
@@ -491,6 +492,7 @@ async function finishFun() {
     date: new Date().toISOString(),
     blob
   };
+  fun.result = result;
 
   $('#result-score').textContent = String(total);
   $('#result-label').textContent = 'points Fun';
@@ -569,6 +571,10 @@ function initFun() {
     magic.setEnabled(false);
     router.show('home', { transition: 'back' });
   }));
+  $('#share-card')?.addEventListener('click', guarded(() => {
+    if (fun.result) shareCard(fun.result);
+  }));
+  $('#share-video')?.addEventListener('click', guarded(shareVideo));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');
     if (!v.src) return;

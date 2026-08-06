@@ -17,6 +17,7 @@ import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
+import { shareCard, shareVideo } from './share.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon
@@ -456,6 +457,7 @@ async function finishRythme() {
     track: rythme.trackId,
     blob
   };
+  rythme.result = result;
 
   $('#result-score').textContent = String(m.count);
   $('#result-label').textContent = 'fa’arapu';
@@ -567,6 +569,10 @@ function initRythme() {
     stopPlayback();
     router.show('home', { transition: 'back' });
   }));
+  $('#share-card')?.addEventListener('click', guarded(() => {
+    if (rythme.result) shareCard(rythme.result);
+  }));
+  $('#share-video')?.addEventListener('click', guarded(shareVideo));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');
     if (!v.src) return;

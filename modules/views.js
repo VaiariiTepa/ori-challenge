@@ -6,7 +6,7 @@
 
 import { router } from './router.js';
 import {
-  records, streak, totalTime, avgPerMode, progression, achievements, downloadCSV
+  records, streak, totalTime, avgPerMode, progression, achievements, downloadCSV, masteryLevel
 } from './stats.js';
 import { renderHistory, renderFilters } from './history.js';
 
@@ -32,11 +32,17 @@ function renderOverview() {
   const str = streak();
   const time = totalTime();
   const avg = avgPerMode();
+  const ml = masteryLevel();
 
   el.innerHTML = `
     <div class="stats-card highlight">
       <div class="stats-card-label">Série</div>
       <div class="stats-card-value">${str} <span class="stats-card-unit">jours</span></div>
+    </div>
+    <div class="stats-card level">
+      <div class="stats-card-label">Maîtrise</div>
+      <div class="stats-card-value">${ml.level.icon} ${ml.level.label}</div>
+      <div class="level-bar"><span style="width:${ml.progress}%"></span></div>
     </div>
     <div class="stats-card">
       <div class="stats-card-label">Temps dansé</div>

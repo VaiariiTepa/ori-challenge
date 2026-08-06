@@ -15,6 +15,7 @@ import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
+import { shareCard, shareVideo } from './share.js';
 
 /* ---------- État de session ---------- */
 
@@ -579,6 +580,10 @@ function initChallenge() {
   }));
   $('#result-home')?.addEventListener('click', guarded(onGoHome));
   $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
+  $('#share-card')?.addEventListener('click', guarded(() => {
+    if (session.result) shareCard(session.result);
+  }));
+  $('#share-video')?.addEventListener('click', guarded(shareVideo));
 }
 
 export { initChallenge, renderConfig, enterCalibration, onGoHome, session };

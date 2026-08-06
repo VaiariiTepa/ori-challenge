@@ -42,6 +42,26 @@
   grid-column: 1 / -1;
 }
 
+.stats-card.level .stats-card-value {
+  font-size: 22px;
+}
+
+.level-bar {
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.level-bar span {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-full);
+  background: var(--primary-grad);
+  transition: width var(--dur-slow) var(--ease-out);
+}
+
 .stats-card.highlight .stats-card-label,
 .stats-card.highlight .stats-card-value {
   color: #fff;

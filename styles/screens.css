@@ -136,6 +136,43 @@
   padding: 0 var(--space-md);
 }
 
+/* Mode "Pour toi" (recommandation) */
+.for-you {
+  border: 1px solid var(--primary);
+  background: rgba(225, 29, 72, 0.08);
+}
+
+.for-you .for-you-icon {
+  font-size: 26px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: var(--primary-grad);
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+}
+
+.for-you-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.for-you-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--secondary);
+}
+
+.for-you-name {
+  font-weight: 700;
+  font-size: 16px;
+}
+
 .mode-strip::-webkit-scrollbar {
   display: none;
 }

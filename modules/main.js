@@ -6,7 +6,7 @@
 
 import { state, MODES } from './state.js';
 import { router } from './router.js';
-import { getSettings, getRecord } from './storage.js';
+import { getSettings, getRecord, getHistory } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
@@ -55,6 +55,48 @@ function renderDaily() {
   const n = 20 + Math.floor(Math.random() * 41); // 20-60
   title.textContent = `${n} en 15s`;
   hint.textContent = 'Pure suggestion — danse comme tu veux 🌺';
+}
+
+/* ---------- Mode "Pour toi" (DE-08) ---------- */
+
+function recommendedMode() {
+  const h = getHistory();
+  if (h.length === 0) return MODES.challenge;
+  const counts = { challenge: 0, fun: 0, rythme: 0 };
+  const records = { challenge: 0, fun: 0, rythme: 0 };
+  for (const s of h) {
+    if (counts[s.mode] !== undefined) counts[s.mode]++;
+    if (typeof s.score === 'number' && s.score > (records[s.mode] || 0)) records[s.mode] = s.score;
+  }
+  // Mode le plus utilisé
+  const mostUsed = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+  // Mode avec le score le plus bas (ratio record/sessions)
+  let weakest = 'challenge';
+  let weakestRatio = Infinity;
+  for (const m of ['challenge', 'fun', 'rythme']) {
+    const ratio = counts[m] > 0 ? records[m] / counts[m] : 0;
+    if (counts[m] > 0 && ratio < weakestRatio) {
+      weakestRatio = ratio;
+      weakest = m;
+    }
+  }
+  return MODES[mostUsed === weakest ? weakest : weakest];
+}
+
+function renderRecommended() {
+  const el = document.getElementById('for-you');
+  if (!el) return;
+  const m = recommendedMode();
+  el.innerHTML = `
+    <span class="for-you-icon">${m.emoji}</span>
+    <span class="for-you-body">
+      <span class="for-you-label">Pour toi</span>
+      <span class="for-you-name">${m.name}</span>
+    </span>
+    <span class="mode-card-chevron" aria-hidden="true">›</span>
+  `;
+  el.classList.remove('hidden');
+  el.addEventListener('click', () => onSelectMode(m.id));
 }
 
 /* ---------- Navigation / actions ---------- */
@@ -132,6 +174,7 @@ function init() {
 
   renderHome();
   renderDaily();
+  renderRecommended();
   bindActions();
   initChallenge();
   initRythme();

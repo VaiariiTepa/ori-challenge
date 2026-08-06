@@ -499,6 +499,16 @@
   padding-top: var(--space-sm);
 }
 
+.result-share {
+  display: flex;
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.result-share .btn-secondary {
+  flex: 1;
+}
+
 .result-actions .btn-primary {
   flex: 1;
 }
