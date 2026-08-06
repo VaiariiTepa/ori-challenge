@@ -101,10 +101,11 @@ cadence mesurée (cycles/s) → mappée en BPM → ajustement playbackRate
 ```
 
 **Comportement :**
-- Le danseur choisit le rythme en fonction de la rapidité de ses mouvements
+- **Le timing est fixe** : 15s/30s/60s, comme tous les modes — le "rythme" concerne uniquement la vitesse de lecture du son
 - Tu danses vite (3+ tours/s) → musique accélère (jusqu'à 1.5×)
 - Tu ralentis → musique ralentit (jusqu'à 0.7×)
 - Tu t'arrêtes → musique s'estompe en 2s (fade out)
+- À l'écoulement du temps choisi, la session se termine automatiquement (résultat affiché) — le bouton Arrêter permet d'écourter avant la fin
 
 **3 pistes musicales intégrées** (libres de droits) :
 - Pahu — tambour traditionnel 'Ori Tahiti (120 BPM)
@@ -166,7 +167,7 @@ cadence mesurée (cycles/s) → mappée en BPM → ajustement playbackRate
 Accueil → [Défi du jour ?] → Durée → Vitesse → [Calibration?] → Caméra → Setup → Countdown → Run → Résultat
 ```
 
-- **Défi du jour** : option aléatoire affichée sur l'accueil (ex: "30 en 15s")
+- **Défi du jour** : proposition d'objectif aléatoire affichée sur l'accueil (ex: "30 en 15s") — **pure suggestion, non contraignante** : le joueur peut l'ignorer librement, elle ne pré-sélectionne ni verrouille aucune session
 - **Calibration** : 
   - Premier lancement → calibration obligatoire (3 mouvements naturels, pas de timing prédéfini)
   - Si aucun mouvement détecté → instruction vocale répétée
@@ -177,13 +178,13 @@ Accueil → [Défi du jour ?] → Durée → Vitesse → [Calibration?] → Cam�
 **Mode "Fun"** :
 
 ```
-Accueil → FUN → Durée → Caméra → Setup → Danse libre → Défis + points Fun → Arrêt manuel → Résultat
+Accueil → FUN → Durée → Caméra → Setup → Danse libre → Défis + points Fun → Fin auto (15s/30s/60s) → Résultat
 ```
 
 **Mode "Rythmé"** :
 
 ```
-Accueil → RYTHMÉ → [Importer musique ?] → Choisir piste → [Sélectionner passages] → Caméra → Setup → Danse libre → Musique adaptative → Arrêt manuel → Résultat
+Accueil → RYTHMÉ → [Importer musique ?] → Choisir piste → [Sélectionner passages] → Durée → Caméra → Setup → Danse libre → Musique adaptative → Fin auto (15s/30s/60s) → Résultat
 ```
 
 **Page "Historique"** :
@@ -258,7 +259,7 @@ Résultat
 | # | Fonctionnalité | Description |
 |---|---|---|
 | 2.1 | Intégration Web Audio API | Lecture de 3 pistes, gestion buffer |
-| 2.2 | Mapping cadence → BPM | Formule : `targetBPM = baseBPM × (cadenceMesurée / cadenceRéférence)` |
+| 2.2 | Mapping cadence → BPM | Formule par paliers — voir section 6.6 (plafonné 0.7× à 1.5×) |
 | 2.3 | Ajustement playbackRate | Lissage (pas de changements brusques), plage 0.7× à 1.5× |
 | 2.4 | Fade out arrêt | Si aucun mouvement pendant 2s → volume → 0 en 1.5s |
 | 2.5 | Sélection piste | Interface avant le départ |
@@ -269,7 +270,7 @@ Résultat
 
 | # | Fonctionnalité | Description |
 |---|---|---|
-| 3.1 | **Points Fun** | Système de points basé sur l'énergie du mouvement (pas de comptage) — voir section 6.10 |
+| 3.1 | **Points Fun** | Système de points récompensant complexité × vitesse × variété (pas de comptage) — voir section 6.10 |
 | 3.2 | Défis surprises | Apparition aléatoire : "Fais 5 de plus !", "Double la cadence !" |
 | 3.3 | Carte de partage PNG | Générée au clic → Canvas → image stylisée |
 | 3.4 | Succès originaux | "Le robot", "J'ai dansé sous la pluie", "Rythme de machine à laver" |
@@ -375,6 +376,7 @@ Résultat
 | **Seuil** | ≤ 35° (face/dos/danse libre) |
 | **Mode Fun/Rythmé** | Angle non contraignant — l'utilisateur fait ce qu'il veut tant que le squelette est suivi |
 | **Mode Challenge** | Angle respecté pour validation du comptage |
+| **Profil de vitesse (Standard/Rapide/Turbo)** | Uniquement en mode Challenge (affine la précision du comptage). Fun et Rythmé utilisent l'amplitude/cadence brute sans profils. |
 
 ### 6.6 Mapping BPM (Mode Rythmé)
 
@@ -393,26 +395,26 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 (plafonné entre 0.7× et 1.5×)
 ```
 
-**Adaptation par mode :**
-- **Challenge** : pas de musique par défaut, mais import possible — **l'utilisateur choisit le rythme AVANT le sprint**
-- **Fun** : musique possible — **l'utilisateur choisit le rythme AVANT le sprint**
-- **Rythmé** : **le danseur est actif** — ses mouvements contrôlent le playback en live
+**Adaptation par mode (timing toujours fixe 15s/30s/60s ; seuls le tempo musical et le comptage varient) :**
+- **Challenge** : pas de musique par défaut, mais import possible — **l'utilisateur choisit le tempo (tempo de la piste) AVANT le sprint**
+- **Fun** : musique possible — **l'utilisateur choisit le tempo AVANT le sprint** (pas de contrôle live)
+- **Rythmé** : **le danseur est actif** — la cadence de ses mouvements contrôle le tempo (playbackRate) en live
 
-**Principe mode Rythme (le danseur devient DJ) :**
+**Principe mode Rythmé (le danseur devient DJ) :**
 - Le danseur importe son propre morceau (ou choisit une piste par défaut)
-- **Son corps est le contrôleur** : la cadence de ses mouvements ajuste le BPM en temps réel
-- Le mapping BPM (section 6.6) s'applique : plus il danse vite, plus la musique accélère
-- **Pas de session infinie** : 15s, 30s, ou 60s (inspiration TikTok/Facebook Reels)
+- **Son corps est le contrôleur** : la cadence de ses mouvements ajuste le tempo (playbackRate) en temps réel
+- Le mapping BPM (tableau ci-dessus) s'applique : plus il danse vite, plus la vitesse de lecture accélère
+- **Le timing reste fixe** : 15s, 30s, ou 60s (inspiration TikTok/Facebook Reels) — pas de session infinie
 - **Découpage du morceau importé** : l'utilisateur sélectionne le passage exact (startTime/endTime) avant le lancement
 - **Historique des morceaux** : les derniers morceaux utilisés sont sauvegardés et affichés de manière ergonomique pour réutilisation rapide
 
-**Principe modes Challenge & Fun (choix avant sprint) :**
-- **L'utilisateur choisit le rythme AVANT de lancer la session** (pas de contrôle live)
-- Options : 15s, 30s, 60s (même limitation que Rythmé)
-- La musique joue au rythme choisi — le danseur doit suivre le tempo
-- **Pas d'adaptation live** : si le danseur accélère ou ralentit, la musique ne change pas
+**Principe modes Challenge & Fun (choix avant lancement) :**
+- **L'utilisateur choisit le tempo AVANT de lancer la session** (pas de contrôle live)
+- Timing fixe : 15s, 30s, 60s (même limitation que Rythmé)
+- La musique joue au tempo choisi — le danseur doit suivre la cadence
+- **Pas d'adaptation live** : si le danseur accélère ou ralentit, la vitesse de lecture ne change pas
 - **Challenge** : le comptage est précis, le danseur doit maintenir la cadence choisie
-- **Fun** : le danseur peut faire ce qu'il veut, la musique joue au rythme choisi
+- **Fun** : le danseur fait ce qu'il veut, la musique joue au tempo choisi (pas de comptage de fa'arapu)
 
 ### 6.7 Compatibilité
 
@@ -450,23 +452,64 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 
 ### 6.10 Points Fun (Mode Fun)
 
-Le mode Fun ne compte pas les fa'arapu. Il attribue des **points Fun** basés sur l'énergie du mouvement (amplitude × cadence), pas sur un compteur.
+Le mode Fun ne compte pas les fa'arapu comme un score de performance. Il attribue des **points Fun** qui récompensent **la complexité et la vitesse des mouvements** : plus les mouvements sont multiples, variés et rapides, plus les points augmentent.
 
 #### Principe
+
 ```
-énergie = amplitude normalisée × cadence mesurée (cycles/s)
-points Fun += f(énergie) × multiplicateur de défi
+points Fun = (valeur de base (complexité) + bonus de riff)
+           × multiplicateur de cadence (vitesse)
+           × multiplicateur de variété (types de mouvements différents)
+           × multiplicateur de défi (in-session)
+           × boost persistant (progression long-terme)
 ```
 
-#### Grille de points
+#### Valeur de base par type de mouvement (complexité)
 
-| Niveau d'énergie | Description | Points par tick |
+| Type de mouvement | Points de base | Détail |
 |---|---|---|
-| **Faible** | Danse calme (cadence < 1/s) | 1 |
-| **Modéré** | Danse normale (cadence 1-3/s) | 2 |
-| **Fort** | Danse intense (cadence > 3/s) | 3 |
+| **Fa'arapu (bassin)** | 10 | Mouvement de base, danse tahitienne |
+| **Tête** (hochement, secousse, penchée, en arrière) | 12 | Mouvement expressif |
+| **Bras** (clap, levés, écartés, circulaire) | 15 | Mouvement large et visible |
+| **Combinaison** (≥ 2 types simultanés) | 25 | Fa'arapu + bras, tête + bras, etc. |
 
-#### Bonus
+→ **La complexité paie** : un mouvement combiné (fa'arapu + bras) rapporte plus que 2 mouvements simples séparés.
+
+#### Multiplicateur de cadence (vitesse)
+
+| Cadence mesurée | Multiplicateur |
+|---|---|
+| < 1 tour/s | ×1.0 |
+| 1-3 tours/s | ×1.5 |
+| > 3 tours/s | ×2.0 |
+
+→ **La vitesse paie** : plus le danseur enchaîne vite, plus chaque mouvement vaut cher.
+
+#### Multiplicateur de variété (combo)
+
+| Types de mouvements différents utilisés dans la session | Multiplicateur |
+|---|---|
+| 1 type | ×1.0 |
+| 2 types | ×1.5 |
+| 3 types | ×2.0 |
+| 4+ types | ×2.5 |
+
+→ **La variété paie** : alterner fa'arapu, bras, tête et combinaisons débloque le multiplicateur maximal. Le compteur de variété se calcule sur les 30 dernières secondes (retombe si l'utilisateur répète toujours le même mouvement).
+
+#### Bonus de riff (enchaînement rapide de types différents)
+
+> Le **game-feel** : enchaîner très vite des mouvements de **types différents** (ex. fa'arapu → clap → bras levés) déclenche un **bonus de riff** — l'utilisateur se sent comme un DJ qui enchaîne les patterns.
+
+| Enchaînement dans une fenêtre de 3s | Bonus |
+|---|---|
+| 2 types de mouvements différents | +5 |
+| 3 types de mouvements différents | +10 |
+| 4 types de mouvements différents (enchaînement parfait) | +20 |
+
+- Le compteur se réinitialise dès qu'on dépasse 3s sans alterner (ou qu'on répète 2× le même type)
+- Le bonus de riff s'**additionne** aux points de base et se fait multiplier par cadence × variété × défi × boost
+
+#### Bonus d'événement
 
 | Événement | Bonus |
 |---|---|
@@ -475,7 +518,7 @@ points Fun += f(énergie) × multiplicateur de défi
 | **Séquence soutenue (5s intensité forte)** | +25 |
 | **Succès débloqué** | +100 |
 
-#### Multiplicateur de défi
+#### Multiplicateur de défi (in-session)
 
 | Défi | Multiplicateur |
 |---|---|
@@ -488,6 +531,22 @@ points Fun += f(énergie) × multiplicateur de défi
 - Affichés via le Mode Magique (effets + compteur de points)
 - Enregistrés dans l'historique avec la session
 - Déclenchent les succès spéciaux (voir section 10.6)
+
+#### Boosts persistants (multiplicateur long-terme)
+
+> Les **points Fun cumulés** débloquent des **« boosts »** : un multiplicateur qui s'applique à toutes les sessions Fun suivantes. La progression est concrète et permanente (pas de temporel fixe).
+
+| Boost | Points Fun cumulés requis | Effet |
+|---|---|---|
+| **Boost ×1.25** | 500 | +25% sur les points Fun |
+| **Boost ×1.5** | 2 000 | +50% sur les points Fun |
+| **Boost ×2** | 6 000 | ×2 sur les points Fun |
+
+**Règles :**
+- Un boost une fois débloqué est **permanent** (il ne se reperd pas)
+- Les boosts ne s'appliquent **qu'aux points Fun** (mode Fun) — jamais au comptage de fa'arapu du Challenge ni au score Rythmé
+- Les multiplicateurs **se multiplient** entre eux :
+  `points = valeur_base × cadence × variété × défi × boost`
 
 ---
 
@@ -677,7 +736,7 @@ points Fun += f(énergie) × multiplicateur de défi
 | Quand | Message | Ton |
 |---|---|---|
 | J+1, même heure | "Ton record attend. Tu es prêt ?" | Amical |
-| J+3 sans ouverture | "Tu as une série de 5 jours. Ne l'arrête pas !" | Urgent |
+| J+3 sans ouverture | "Ta dernière session remonte à 3 jours. Ton record t'attend !" | Amical |
 | Après un record | "Nouveau record ! Partage-le" | Festif |
 | J+7 | "Voici ta semaine en chiffres" | Informatif |
 
@@ -696,7 +755,7 @@ points Fun += f(énergie) × multiplicateur de défi
 ### 10.6 Succès originaux
 
 > Les succès liés au **comptage** (Premier 10, Le pahu s'emballe, Le robot, Rythme de machine à laver, Marathonien) se débloquent en **mode Challenge** (comptage de roulements).
-> Les succès liés aux **points Fun** (voir ci-dessous) se débloquent en **mode Fun** (énergie du mouvement, pas de comptage).
+> Les succès liés aux **points Fun** (voir ci-dessous) se débloquent en **mode Fun** (complexité × vitesse × variété, pas de comptage).
 > Les succès transversaux (streak, journée, heure, correction, modes, partage) se débloquent dans **tous les modes**.
 
 | Succès | Condition | Icône | Mode |
@@ -950,10 +1009,10 @@ Point 23-27 (bassin)   → Effets de tronc
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
-| FN-01 | Points Fun calculés | Calcul en temps réel selon l'énergie du mouvement | 100% |
+| FN-01 | Points Fun calculés | Calcul temps réel selon complexité × vitesse × variété (voir 6.10) | 100% |
 | FN-02 | Mode magique non désactivable en Fun | Toujours actif, pas de bouton OFF | 100% |
-| FN-03 | Effets plus fréquents en Fun | ≥ 1.5x vs normal | ≥ 1.2x |
-| FN-04 | Défis surprises | ≥ 1 défi par session | ≥ 0.5 |
+| FN-03 | Effets plus fréquents en Fun | ≥ 2x vs normal | ≥ 1.5x |
+| FN-04 | Défis surprises | ≥ 1 défi par session | ≥ 50% des sessions |
 
 **Note** : Le partage effectué (ancien FN-05) est un KPI produit, pas un critère de qualité — voir section Rétention (RT-06).
 
@@ -1001,16 +1060,6 @@ Point 23-27 (bassin)   → Effets de tronc
 | **Sous-total (principaux)** | 31 |
 | **Critères détaillés (15.7-15.21)** | 124 |
 | **TOTAL** | **155 critères détaillés** |
-
-### 15.22 Niveaux de qualité (grading)
-
-| Grade | Critères PASS | Signification |
-|---|---|---|
-| **A+** | 155/155 (100%) | Parfait, livrable |
-| **A** | 147-154 (95-99%) | Excellent, livrable |
-| **B** | 132-146 (85-94%) | Bon, livrable avec réserves |
-| **C** | 116-131 (75-85%) | Acceptable, améliorations nécessaires |
-| **D** | < 116 (< 75%) | Insuffisant, ne pas livrer |
 
 ---
 
@@ -1146,12 +1195,12 @@ Point 23-27 (bassin)   → Effets de tronc
 
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
-| FD-01 | Points Fun calculés en temps réel | Énergie du mouvement mappée en points | 100% | Test unitaire |
+| FD-01 | Points de base par complexité | Fa'arapu 10 / Tête 12 / Bras 15 / Combinaison 25 | Mapping exact | Test unitaire |
 | FD-02 | Points Fun enregistrés dans l'historique | Présents dans la session | 100% | Vérification |
-| FD-03 | Défis surprises | Apparition aléatoire | ≤ 1/15s | Observation |
-| FD-04 | Effets 2x plus fréquents | ≥ 2x vs normal | ≥ 1.5x | Observation |
-| FD-05 | Succès débloqués en Fun | Débloquables | 100% | Test |
-| FD-06 | Timing défis | Non-bloquants | 100% | Test |
+| FD-03 | Multiplicateur de cadence appliqué | ×1.0 / ×1.5 / ×2.0 selon vitesse | Mapping exact | Test unitaire |
+| FD-04 | Multiplicateur de variété (combo) + bonus de riff | ×1.0 → ×2.5 selon 1-4 types ; riff +5/+10/+20 sur 3s | Mapping exact | Test unitaire |
+| FD-05 | Boosts persistants débloqués | ×1.25 (500), ×1.5 (2k), ×2 (6k) cumulés | Déblocage correct | Test cumul |
+| FD-06 | Succès débloqués en Fun | Débloquables | 100% | Test usure |
 
 ### 15.17 Critères Stats & Tableau de bord (ST)
 
@@ -1212,6 +1261,16 @@ Point 23-27 (bassin)   → Effets de tronc
 | PW-05 | Loader splashscreen | Fun et animé | 100% | Test |
 | PW-06 | Modèle MediaPipe téléchargé | Chargé au 1er start (cache) | 100% | Test |
 | PW-07 | Mise à jour service worker | Force update + reload | 100% | Test |
+
+### 15.22 Niveaux de qualité (grading)
+
+| Grade | Critères PASS | Signification |
+|---|---|---|
+| **A+** | 155/155 (100%) | Parfait, livrable |
+| **A** | 147-154 (95-99%) | Excellent, livrable |
+| **B** | 132-146 (85-94%) | Bon, livrable avec réserves |
+| **C** | 116-131 (75-85%) | Acceptable, améliorations nécessaires |
+| **D** | < 116 (< 75%) | Insuffisant, ne pas livrer |
 
 ---
 
