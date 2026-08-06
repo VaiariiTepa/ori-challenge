@@ -876,7 +876,6 @@ Point 23-27 (bassin)   → Effets de tronc
 | FN-02 | Mode magique obligatoire | Toujours activé | 100% |
 | FN-03 | Effets plus fréquents en Fun | ≥ 1.5x vs normal | ≥ 1.2x |
 | FN-04 | Sourire déclenché | ≥ 50% des sessions ont ≥ 1 sourire | ≥ 30% |
-| FN-05 | Partage effectué (KPI produit) | ≥ 30% des sessions partagées | ≥ 15% |
 
 ### 15.3 Mode Rythmé
 
@@ -906,7 +905,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | PF-01 | First Contentful Paint | < 0.5s | < 1s |
 | PF-02 | Time to Interactive | < 2s | < 3s |
 | PF-03 | Animation frame rate | 60 fps | ≥ 30 fps |
-| PF-04 | Battery drain | ≤ 5%/15min | ≤ 10%/15min |
+| PF-04 | Battery drain | ≤ 5%/15min | ≤ 10%/15min | Test manuel uniquement |
 | PF-05 | Offline | Fonctionne | 100% |
 | PF-06 | PWA installable | Fonctionne | 100% |
 
@@ -1029,7 +1028,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | RT-03 | Taux de retour J+30 | ≥ 15% | ≥ 8% | Analytics |
 | RT-04 | Sessions par semaine | ≥ 3 sessions | ≥ 2 sessions | Analytics |
 | RT-05 | Durée moyenne session | ≥ 30s | ≥ 20s | Analytics |
-| RT-06 | Taux de partage | ≥ 15% | ≥ 8% | Analytics |
+| RT-06 | Taux de partage | ≥ 30% des sessions partagées | ≥ 15% | Analytics |
 | RT-07 | Taux d'onboarding complété | ≥ 80% | ≥ 60% | Analytics |
 | RT-08 | NPS (Net Promoter Score) | ≥ 50 | ≥ 30 | Sondage |
 | RT-09 | Notification quotidienne | Reçue | 100% | Test |
