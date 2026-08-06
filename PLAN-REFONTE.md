@@ -389,8 +389,8 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 ```
 
 **Adaptation par mode :**
-- **Challenge** : pas de musique par défaut, mais import possible
-- **Fun** : musique possible, mais pas de mapping strict
+- **Challenge** : pas de musique par défaut, mais import possible — **l'utilisateur choisit le rythme AVANT le sprint**
+- **Fun** : musique possible — **l'utilisateur choisit le rythme AVANT le sprint**
 - **Rythmé** : **le danseur est actif** — ses mouvements contrôlent le playback en live
 
 **Principe mode Rythme (le danseur devient DJ) :**
@@ -400,6 +400,14 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 - **Pas de session infinie** : 15s, 30s, ou 60s (inspiration TikTok/Facebook Reels)
 - **Découpage du morceau importé** : l'utilisateur sélectionne le passage exact (startTime/endTime) avant le lancement
 - **Historique des morceaux** : les derniers morceaux utilisés sont sauvegardés et affichés de manière ergonomique pour réutilisation rapide
+
+**Principe modes Challenge & Fun (choix avant sprint) :**
+- **L'utilisateur choisit le rythme AVANT de lancer la session** (pas de contrôle live)
+- Options : 15s, 30s, 60s (même limitation que Rythmé)
+- La musique joue au rythme choisi — le danseur doit suivre le tempo
+- **Pas d'adaptation live** : si le danseur accélère ou ralentit, la musique ne change pas
+- **Challenge** : le comptage est précis, le danseur doit maintenir la cadence choisie
+- **Fun** : le danseur peut faire ce qu'il veut, la musique joue au rythme choisi
 
 ### 6.7 Compatibilité
 
