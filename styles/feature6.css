@@ -1,0 +1,169 @@
+/* ============================================================
+   ORI-CHALLENGE — ÉCRANS Feature 6 (Paramètres + Onboarding)
+   ============================================================ */
+
+/* --- PARAMÈTRES --- */
+#screen-settings {
+  background: var(--bg-grad);
+}
+
+.settings-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-sm) var(--space-md) calc(var(--safe-bottom) + var(--space-lg));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.settings-row + .settings-row {
+  margin-top: var(--space-sm);
+}
+
+.settings-row .config-row-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.settings-btns {
+  display: flex;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.settings-btns .btn-secondary {
+  flex: 1;
+}
+
+.settings-input {
+  width: 100%;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 15px;
+  min-height: 48px;
+}
+
+.settings-input::placeholder {
+  color: var(--text-muted);
+}
+
+.config-danger .btn-secondary.danger {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: rgba(225, 29, 72, 0.08);
+}
+
+/* Guide HTTPS */
+.https-ok {
+  color: var(--success);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.https-warn {
+  color: var(--warning);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.https-copy {
+  margin-top: var(--space-sm);
+}
+
+/* --- ONBOARDING --- */
+.onboarding-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 10, 10, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: grid;
+  place-items: center;
+  z-index: 500;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-default) var(--ease-out);
+}
+
+.onboarding-overlay.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.onboarding-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xl) var(--space-lg);
+  text-align: center;
+  max-width: 340px;
+  animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+
+.onb-icon {
+  font-size: 64px;
+  animation: logoFloat 3s var(--ease-smooth) infinite;
+}
+
+.onb-count {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.onb-title {
+  font-size: 22px;
+  font-weight: 850;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.onb-text {
+  font-size: 14px;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.onb-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.onb-dots span {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.onb-dots span.active {
+  background: var(--primary);
+}
+
+.onb-next {
+  width: 100%;
+  margin-top: var(--space-sm);
+}
+
+.onb-skip {
+  color: var(--text-muted);
+  font-size: 13px;
+  padding: var(--space-sm) var(--space-lg);
+}

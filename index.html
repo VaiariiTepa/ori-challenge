@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="styles/animations.css">
   <link rel="stylesheet" href="styles/feature2.css">
   <link rel="stylesheet" href="styles/feature5.css">
+  <link rel="stylesheet" href="styles/feature6.css">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -339,6 +340,85 @@
     </div>
   </section>
 
+  <!-- ==================== PARAMÈTRES ==================== -->
+  <section id="screen-settings" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="settings-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title">Réglages</span>
+        <span class="config-record" id="set-version">—</span>
+      </div>
+    </header>
+
+    <div class="settings-scroll">
+      <div class="config-section">
+        <label class="config-label">Calibration</label>
+        <div class="settings-row">
+          <div class="config-row-text">
+            <span class="config-row-title">État</span>
+            <span class="config-row-sub" id="set-cal-status">—</span>
+          </div>
+        </div>
+        <div class="settings-btns">
+          <button class="btn-secondary" id="set-recal">Re-calibrer</button>
+          <button class="btn-secondary" id="set-cal-reset">Réinitialiser</button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Audio</label>
+        <div class="settings-row">
+          <span class="config-row-title">Sons et guidage</span>
+          <button class="toggle" id="set-sound" role="switch" aria-checked="true"></button>
+        </div>
+        <div class="settings-row">
+          <span class="config-row-title">Vibrations</span>
+          <button class="toggle" id="set-haptics" role="switch" aria-checked="true"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Vidéo</label>
+        <div class="settings-row">
+          <span class="config-row-title">Boucle replay</span>
+          <button class="toggle" id="set-loop" role="switch" aria-checked="true"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Accessibilité</label>
+        <div class="settings-row">
+          <span class="config-row-title">Réduire les animations</span>
+          <button class="toggle" id="set-motion" role="switch" aria-checked="false"></button>
+        </div>
+        <div class="settings-row">
+          <span class="config-row-title">Mode sombre</span>
+          <button class="toggle" id="set-dark" role="switch" aria-checked="true"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Danseur</label>
+        <input class="settings-input" id="set-name" type="text" placeholder="Le danseur" maxlength="24">
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Connexion</label>
+        <div class="settings-row" id="set-https">—</div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Onboarding</label>
+        <button class="btn-secondary" id="set-onboarding">Revoir le tutoriel</button>
+      </div>
+
+      <div class="config-section config-danger">
+        <label class="config-label">Données</label>
+        <button class="btn-secondary danger" id="set-clear-history">🗑️ Vider l'historique</button>
+      </div>
+    </div>
+  </section>
+
   <!-- Launch sheet (choix Départ direct / Re-calibrer quand déjà calibré) -->
   <div class="sheet-overlay" id="sheet-overlay"></div>
   <div class="sheet" id="launch-sheet" role="dialog" aria-label="Lancer la session">
@@ -348,6 +428,19 @@
       <p class="sheet-note">Ta calibration est enregistrée.</p>
       <button class="btn-primary sheet-btn" id="launch-direct">Départ direct</button>
       <button class="btn-secondary sheet-btn" id="launch-recal">Re-calibrer</button>
+    </div>
+  </div>
+
+  <!-- Onboarding (premier lancement) -->
+  <div class="onboarding-overlay" id="onboarding-overlay">
+    <div class="onboarding-card">
+      <div class="onb-icon" id="onb-icon">🧍</div>
+      <div class="onb-count" id="onb-count">1/3</div>
+      <h2 class="onb-title" id="onb-title">Bienvenue !</h2>
+      <p class="onb-text" id="onb-text">—</p>
+      <div class="onb-dots" id="onb-dots"></div>
+      <button class="btn-primary onb-next" id="onb-next">Suivant</button>
+      <button class="onb-skip" id="onb-skip">Passer</button>
     </div>
   </div>
 

@@ -12,6 +12,9 @@ import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
 import { initViews, openStats, openHistory } from './views.js';
 import { initHistory } from './history.js';
+import { initSettings, renderSettings } from './settings.js';
+import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
+import { injectManifest, registerSW, listenInstallPrompt } from './pwa.js';
 
 const VERSION = '0.2.0';
 const SPLASH_MS = 2400;
@@ -79,7 +82,8 @@ function bindActions() {
       const a = el.dataset.action;
       switch (a) {
         case 'settings':
-          showToast('Réglages — à venir (Feature 6)');
+          renderSettings();
+          router.show('settings', { transition: 'forward' });
           break;
         case 'daily':
           renderDaily();
@@ -134,8 +138,20 @@ function init() {
   initFun();
   initViews();
   initHistory();
+  initSettings();
+  initOnboarding();
 
-  setTimeout(goToHome, SPLASH_MS);
+  // PWA (Feature 6)
+  injectManifest();
+  registerSW();
+  listenInstallPrompt((e) => {
+    // Prompt d'installation — v1 : silencieux, géré par le navigateur
+    void e;
+  });
+
+  setTimeout(() => {
+    maybeShowOnboarding(() => goToHome());
+  }, SPLASH_MS);
 }
 
 // Version sur splash
