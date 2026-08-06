@@ -314,8 +314,13 @@ Résultat
 
 ### 6.1 Architecture
 
-- **1 fichier HTML** (single-file app, pas de framework)
-- **Modules JS** : `audio.js`, `modes.js`, `ui.js`, `storage.js` (séparation logique)
+- **HTML minimal** (structure, chargement des modules ES) — pas de framework
+- **Modules JS séparés** (maintenabilité) :
+  - `audio.js` : AudioContext, playback, mixage
+  - `modes.js` : Modes Challenge/Fun/Rythmé, logique de scoring
+  - `ui.js` : Transitions, shape morphing, micro-interactions
+  - `storage.js` : localStorage, IndexedDB, sauvegarde sessions
+  - `video.js` : MediaRecorder, overlay, replay
 - **MediaPipe** : PoseLandmarker via CDN (téléchargement au premier démarrage pour usage offline)
 - **Web Audio API** : AudioContext + AudioBufferSourceNode + GainNode
 - **MediaRecorder** : Enregistrement canvas + audio
@@ -386,7 +391,15 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 **Adaptation par mode :**
 - **Challenge** : pas de musique par défaut, mais import possible
 - **Fun** : musique possible, mais pas de mapping strict
-- **Rythmé** : mapping activé, l'utilisateur choisit le rythme en fonction de ses mouvements
+- **Rythmé** : **le danseur est actif** — ses mouvements contrôlent le playback en live
+
+**Principe mode Rythme (le danseur devient DJ) :**
+- Le danseur importe son propre morceau (ou choisit une piste par défaut)
+- **Son corps est le contrôleur** : la cadence de ses mouvements ajuste le BPM en temps réel
+- Le mapping BPM (section 6.6) s'applique : plus il danse vite, plus la musique accélère
+- **Pas de session infinie** : 15s, 30s, ou 60s (inspiration TikTok/Facebook Reels)
+- **Découpage du morceau importé** : l'utilisateur sélectionne le passage exact (startTime/endTime) avant le lancement
+- **Historique des morceaux** : les derniers morceaux utilisés sont sauvegardés et affichés de manière ergonomique pour réutilisation rapide
 
 ### 6.7 Compatibilité
 
