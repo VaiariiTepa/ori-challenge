@@ -201,7 +201,7 @@ Finalisation, installation, robustesse.
 | # | Module | Tâche | Description |
 |---|--------|-------|-------------|
 | 6.1 | `settings.js` | Settings Manager | Sauvegarde/chargement paramètres (son, vidéo, accessibilité) |
-| 6.2 | `pwa.js` | Manifest | manifest.json (nom, icônes, theme, orientation portrait) |
+| 6.2 | `index.html` + `pwa.js` | Manifest | source unique `manifest.json` lié statiquement dans index.html (nom, icônes, theme, orientation portrait) — pwa.js ne fait que l'enregistrement du SW |
 | 6.3 | `pwa.js` | Service Worker | Cache offline, stratégie cache-first, mise à jour |
 | 6.4 | `pwa.js` | Installation | Prompt installation écran accueil, détection standalone |
 
@@ -218,7 +218,7 @@ Finalisation, installation, robustesse.
 - [ ] PWA installable sur mobile
 - [ ] Offline mode fonctionnel (cache)
 - [ ] Onboarding affiché premier lancement uniquement
-- [ ] Orientation portrait uniquement
+- [x] Orientation portrait uniquement — jamais en paysage : manifest `orientation: portrait` + écran « Tourne ton téléphone » en paysage sur appareils tactiles (`pointer: coarse`) + `screen.orientation.lock('portrait')` pendant la fenêtre caméra
 
 ---
 

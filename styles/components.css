@@ -315,6 +315,69 @@
   transform: translateX(-50%) translateY(0);
 }
 
+/* --- Pack sheet (ROADMAP §4.4 : 9 packs d'effets) --- */
+/* Le contenu est court : on laisse le geste vertical à l'app (swipe-down) */
+#pack-sheet {
+  touch-action: none;
+}
+
+.pack-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-sm);
+  width: 100%;
+}
+
+.pack-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: var(--space-md) var(--space-xs);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-height: 84px;
+  transition: transform var(--dur-fast) var(--ease-spring-standard),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.pack-preview {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+}
+
+.pack-pe {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.pack-pe.lead {
+  font-size: 24px;
+}
+
+.pack-item .pack-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pack-item:active {
+  transform: scale(0.94);
+}
+
+.pack-item.selected {
+  background: var(--primary-grad);
+  border-color: transparent;
+}
+
+.pack-item.selected .pack-label {
+  color: #fff;
+}
+
 /* --- Pills (sélection durée/vitesse) --- */
 .pill-group {
   display: flex;

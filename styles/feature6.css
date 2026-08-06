@@ -31,6 +31,13 @@
   margin-top: var(--space-sm);
 }
 
+/* Rangée "Pack d'effets" (Mode Magique) — bouton pleine largeur */
+.pack-row {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+
 .settings-row .config-row-title {
   font-weight: 600;
   font-size: 14px;

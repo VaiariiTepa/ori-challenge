@@ -34,6 +34,27 @@ function isFront(label = '') {
   return /front|user|face|avant|facetime/i.test(label);
 }
 
+/* ---------- Orientation portrait (fenêtre caméra, CP-06) ---------- */
+
+/** Verrouille l'écran en portrait pendant que la caméra est ouverte.
+    Best effort : fonctionne sur PWA installées / navigateurs mobiles ;
+    échoue silencieusement ailleurs (desktop, non autorisé). */
+function lockPortrait() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      screen.orientation.lock('portrait').catch(() => {});
+    }
+  } catch { /* non supporté / non autorisé */ }
+}
+
+function unlockOrientation() {
+  try {
+    if (screen.orientation && typeof screen.orientation.unlock === 'function') {
+      screen.orientation.unlock();
+    }
+  } catch { /* ignore */ }
+}
+
 async function openCamera(opts = {}) {
   // Contraintes validées terrain : ideal (jamais exact), pas de frameRate.min,
   // fallback bare video:true (skill on-device-pose-counting)
@@ -78,6 +99,8 @@ async function openCamera(opts = {}) {
     }
   } catch { /* zoom non supporté */ }
 
+  lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
+
   return { mirror };
 }
 
@@ -100,6 +123,7 @@ function closeCamera() {
     stream = null;
   }
   video.srcObject = null;
+  unlockOrientation();
 }
 
 /* ---------- Error mapping (cameraError) ---------- */
@@ -168,6 +192,7 @@ function startRec() {
     recording.canvas.width = 540;
     recording.canvas.height = 960; // 9:16 portrait
     recording.chunks = [];
+    recording.lastBlob = null; // pas de vidéo périmée à partager si l'enregistrement échoue
     const s = recording.canvas.captureStream(30);
     recording.recorder = new MediaRecorder(s, {
       mimeType: pickMime(),
@@ -254,7 +279,9 @@ function stopRec() {
     recording.recorder.onstop = () => {
       const b = new Blob(recording.chunks, { type: recording.recorder.mimeType || 'video/webm' });
       recording.recorder = null;
-      resolve(b.size > 1000 ? b : null);
+      // On expose le blob pour le partage vidéo (SH-01) — sinon shareVideo() renvoie toujours no-video
+      recording.lastBlob = b.size > 1000 ? b : null;
+      resolve(recording.lastBlob);
     };
     try { recording.recorder.stop(); } catch {
       recording.recorder = null;

@@ -9,6 +9,11 @@
   <meta name="apple-mobile-web-app-title" content="Ori Challenge">
   <title>Ori Challenge</title>
 
+  <!-- PWA : source unique du manifest (PW-01) -->
+  <link rel="manifest" href="manifest.json">
+  <!-- Icône d'écran d'accueil iOS (plein-bord 180×180, iOS applique son masque) -->
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
+
   <link rel="stylesheet" href="styles/design-system.css">
   <link rel="stylesheet" href="styles/components.css">
   <link rel="stylesheet" href="styles/screens.css">
@@ -44,7 +49,8 @@
         <div class="splash-loader-fill"></div>
       </div>
     </div>
-    <div class="splash-version">v0.2.0</div>
+    <!-- Fallback statique : main.js surcharge avec VERSION (source unique settings.js) -->
+    <div class="splash-version">v0.3.0</div>
   </section>
 
   <!-- ==================== HOME ==================== -->
@@ -238,6 +244,7 @@
       <div class="run-timer" id="run-timer">15.0s</div>
       <div class="run-controls">
         <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra">🔄</button>
+        <button class="btn-icon run-ctl" id="magic-packs" data-pack-open aria-label="Choisir le pack d'effets">🎨</button>
         <button class="btn-icon run-ctl run-stop" id="run-stop" aria-label="Arrêter">■</button>
       </div>
     </div>
@@ -374,6 +381,17 @@
       </div>
 
       <div class="config-section">
+        <label class="config-label">Mode Magique</label>
+        <button class="settings-row pack-row" data-pack-open aria-label="Choisir le pack d'effets">
+          <div class="config-row-text">
+            <span class="config-row-title">Pack d'effets</span>
+            <span class="config-row-sub" id="set-pack-label">Étoiles</span>
+          </div>
+          <span class="mode-card-chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
+
+      <div class="config-section">
         <label class="config-label">Audio</label>
         <div class="settings-row">
           <span class="config-row-title">Sons et guidage</span>
@@ -429,13 +447,24 @@
 
   <!-- Launch sheet (choix Départ direct / Re-calibrer quand déjà calibré) -->
   <div class="sheet-overlay" id="sheet-overlay"></div>
-  <div class="sheet" id="launch-sheet" role="dialog" aria-label="Lancer la session">
+  <div class="sheet" id="launch-sheet" role="dialog" aria-modal="true" aria-label="Lancer la session">
     <div class="sheet-handle"></div>
     <div class="sheet-content">
       <h3 class="sheet-title">Prêt à danser ? 🏆</h3>
       <p class="sheet-note">Ta calibration est enregistrée.</p>
       <button class="btn-primary sheet-btn" id="launch-direct">Départ direct</button>
       <button class="btn-secondary sheet-btn" id="launch-recal">Re-calibrer</button>
+    </div>
+  </div>
+
+  <!-- Pack sheet (9 packs d'effets du Mode Magique — ROADMAP §4.4) -->
+  <div class="sheet-overlay" id="pack-overlay"></div>
+  <div class="sheet" id="pack-sheet" role="dialog" aria-modal="true" aria-label="Packs d'effets">
+    <div class="sheet-handle"></div>
+    <div class="sheet-content">
+      <h3 class="sheet-title">Packs d'effets ✨</h3>
+      <p class="sheet-note">Le style des particules du Mode Magique.</p>
+      <div class="pack-grid" id="pack-grid"></div>
     </div>
   </div>
 

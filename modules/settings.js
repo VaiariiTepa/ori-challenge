@@ -7,6 +7,7 @@
    ============================================================ */
 
 import { router } from './router.js';
+import { state } from './state.js';
 import {
   getSettings, saveSettings,
   getCalibration, clearCalibration,
@@ -14,6 +15,7 @@ import {
   isOnboardingDone, markOnboardingDone,
   clearHistory
 } from './storage.js';
+import { updatePackTriggers } from './packs.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -41,6 +43,7 @@ function renderSettings() {
   }
 
   renderHttpsGuide();
+  updatePackTriggers();
 }
 
 function setToggle(id, on) {
@@ -105,6 +108,7 @@ function initSettings() {
   // Calibration : re-calibrer (retour au flux Challenge) + reset
   $('#set-recal')?.addEventListener('click', () => {
     clearCalibration();
+    state.selectMode('challenge'); // l'écran config affiché est celui du Challenge
     router.show('config', { transition: 'forward' });
   });
   $('#set-cal-reset')?.addEventListener('click', () => {

@@ -15,6 +15,12 @@ const $ = (s) => document.querySelector(s);
 let currentRange = 7;
 let chartEl = null;
 
+/** Lit une variable CSS du design system — les canvas n'acceptent pas var(). */
+function cssVar(name) {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name);
+  return (v || '').trim();
+}
+
 /* ---------- Rendu ---------- */
 
 function fmtTime(ms) {
@@ -107,8 +113,8 @@ function renderChart() {
   const n = Math.max(2, data.length);
 
   // Axes / grille
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  ctx.fillStyle = 'var(--text-muted)';
+  ctx.strokeStyle = cssVar('--border') || 'rgba(255,255,255,0.08)';
+  ctx.fillStyle = cssVar('--text-muted') || '#A3A3A3';
   ctx.font = '10px JetBrains Mono, monospace';
   ctx.lineWidth = 1;
   for (let i = 0; i <= 2; i++) {
@@ -129,7 +135,7 @@ function renderChart() {
     if (i === 0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   });
-  ctx.strokeStyle = 'var(--secondary)';
+  ctx.strokeStyle = cssVar('--secondary') || '#FB7185';
   ctx.lineWidth = 2.5;
   ctx.lineJoin = 'round';
   ctx.stroke();
@@ -141,7 +147,7 @@ function renderChart() {
     const y = pad.t + ih - (d.score / max) * ih;
     ctx.beginPath();
     ctx.arc(x, y, 3, 0, Math.PI * 2);
-    ctx.fillStyle = 'var(--primary)';
+    ctx.fillStyle = cssVar('--primary') || '#E11D48';
     ctx.fill();
   });
 
@@ -195,8 +201,8 @@ function openHistory() {
 }
 
 function initViews() {
+  // NB : #history-back est lié dans history.js (initHistory) — pas de doublon ici.
   $('#stats-back')?.addEventListener('click', () => router.back());
-  $('#history-back')?.addEventListener('click', () => router.back());
   $('#stats-export')?.addEventListener('click', () => downloadCSV());
 }
 

@@ -12,11 +12,12 @@ import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
 import { initViews, openStats, openHistory } from './views.js';
 import { initHistory } from './history.js';
-import { initSettings, renderSettings } from './settings.js';
+import { initSettings, renderSettings, VERSION } from './settings.js';
 import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
-import { injectManifest, registerSW, listenInstallPrompt } from './pwa.js';
+import { initPackSheet } from './packs.js';
+import { showToast } from './toast.js';
+import { registerSW, listenInstallPrompt } from './pwa.js';
 
-const VERSION = '0.2.0';
 const SPLASH_MS = 2400;
 
 /* ---------- Rendu Home ---------- */
@@ -70,17 +71,27 @@ function recommendedMode() {
   }
   // Mode le plus utilisé
   const mostUsed = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-  // Mode avec le score le plus bas (ratio record/sessions)
+  const ratioOf = (m) => (counts[m] > 0 ? records[m] / counts[m] : 0);
+  // Mode le plus faible (ratio record/sessions le plus bas)
   let weakest = 'challenge';
   let weakestRatio = Infinity;
+  // Mode le plus fort (ratio record/sessions le plus élevé)
+  let strongest = 'challenge';
+  let strongestRatio = -Infinity;
   for (const m of ['challenge', 'fun', 'rythme']) {
-    const ratio = counts[m] > 0 ? records[m] / counts[m] : 0;
+    const ratio = ratioOf(m);
     if (counts[m] > 0 && ratio < weakestRatio) {
       weakestRatio = ratio;
       weakest = m;
     }
+    if (counts[m] > 0 && ratio > strongestRatio) {
+      strongestRatio = ratio;
+      strongest = m;
+    }
   }
-  return MODES[mostUsed === weakest ? weakest : weakest];
+  // Coach : si ton mode préféré est déjà ton plus fort → pousse vers le plus faible.
+  // Sinon, recommande ton mode préféré.
+  return MODES[mostUsed === strongest ? weakest : mostUsed];
 }
 
 function renderRecommended() {
@@ -150,18 +161,6 @@ function bindActions() {
   });
 }
 
-/* ---------- Toast ---------- */
-
-let _toastTimer = null;
-function showToast(msg) {
-  const t = document.getElementById('toast');
-  if (!t) return;
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(_toastTimer);
-  _toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
-}
-
 /* ---------- Démarrage ---------- */
 
 function goToHome() {
@@ -182,10 +181,10 @@ function init() {
   initViews();
   initHistory();
   initSettings();
+  initPackSheet();
   initOnboarding();
 
-  // PWA (Feature 6)
-  injectManifest();
+  // PWA (Feature 6) — le manifest.json est lié statiquement dans index.html
   registerSW();
   listenInstallPrompt((e) => {
     // Prompt d'installation — v1 : silencieux, géré par le navigateur

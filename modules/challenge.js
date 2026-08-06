@@ -6,7 +6,7 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, saveVideo, trimVideos } from './storage.js';
+import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks
@@ -16,6 +16,7 @@ import {
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
+import { showToast } from './toast.js';
 
 /* ---------- État de session ---------- */
 
@@ -133,9 +134,10 @@ let calibrationPhase = null; // null | 'learning' | 'done' | 'failed'
 let calRaf = null;
 let calVfc = null;
 let calStart = 0;
+let launching = false; // anti double-trigger du départ direct
 
-function enterCalibration() {
-  router.show('calibration', { transition: 'forward' });
+function enterCalibration(replace = false) {
+  router.show('calibration', { transition: 'forward', replace });
   calibrationPhase = 'learning';
   counter.reset();
   counter.speed = session.speed;
@@ -152,16 +154,19 @@ function enterCalibration() {
   });
 }
 
+/** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCameraAndModel() {
   try {
     await openCamera({ facing: 'environment' });
     attachVideo();
     await loadModel((msg) => setStatus(msg));
     setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    return null;
   } catch (e) {
     const err = cameraError(e);
     setStatus(`${err.title} — ${err.text}`, true);
     calibrationPhase = 'failed';
+    return `${err.title} — ${err.text}`;
   }
 }
 
@@ -172,6 +177,14 @@ function attachVideo() {
   video.className = 'cam-video';
   host.appendChild(video);
   host.appendChild(overlay);
+}
+
+/** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
+function attachVideoToStage() {
+  const stage = $('#run-stage');
+  if (!stage) return;
+  video.className = 'cam-video';
+  stage.appendChild(video);
 }
 
 function startCalLoop() {
@@ -284,7 +297,7 @@ function tickCalibration(t) {
 
 function startCountdown() {
   stopCalLoop();
-  router.show('countdown', { transition: 'forward' });
+  router.show('countdown', { transition: 'forward', replace: true });
   const nums = ['3', '2', '1'];
   let i = 0;
   const el = $('#countdown-num');
@@ -309,7 +322,10 @@ function startCountdown() {
 /* ---------- Run ---------- */
 
 function startRun() {
-  router.show('run', { transition: 'forward' });
+  router.show('run', { transition: 'forward', replace: true });
+  attachVideoToStage();
+  const label = $('#run-label');
+  if (label) label.textContent = "FA'ARAPU";
   counter.reset();
   counter.speed = session.speed;
   session.startAt = Date.now();
@@ -400,11 +416,13 @@ async function finishRun() {
   stopRunLoop();
   const m = counter.metrics(Date.now());
   const blob = await stopRec();
+  // ID commun vidéo + session (replay vidéo dans l'Historique)
+  const sessionId = String(Date.now());
 
   // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
   if (blob) {
     try {
-      await saveVideo(String(Date.now()), blob, { mode: 'challenge' });
+      await saveVideo(sessionId, blob, { mode: 'challenge' });
       await trimVideos(5);
     } catch { /* IndexedDB indisponible */ }
   }
@@ -417,6 +435,7 @@ async function finishRun() {
   $('#magic-live')?.classList.add('hidden');
 
   session.result = {
+    id: sessionId,
     mode: 'challenge',
     score: tempos[session.tempo].metric === 'peak' ? Math.round(m.peak * 10) / 10 : m.count,
     metric: tempos[session.tempo].metric,
@@ -456,8 +475,11 @@ function showResult() {
   }
 
   saveSession({
+    id: sessionId,
     mode: r.mode,
     score: r.score,
+    count: m.count,
+    peak: m.peak,
     pointsFun: 0,
     cadence: r.avg,
     regularity: r.reg,
@@ -466,7 +488,7 @@ function showResult() {
     recordBreak: isRecord
   });
 
-  router.show('result', { transition: 'forward' });
+  router.show('result', { transition: 'forward', replace: true });
 }
 
 /* ---------- Actions ---------- */
@@ -507,7 +529,7 @@ function onFlipCamera() {
 
 function onRetry() {
   closeCamera();
-  enterCalibration();
+  enterCalibration(true); // remplace l'écran courant (pas de doublon dans la pile)
 }
 
 function onGoHome() {
@@ -541,8 +563,17 @@ function initChallenge() {
   }));
 
   // Launch sheet
-  $('#launch-direct')?.addEventListener('click', guarded(() => {
+  $('#launch-direct')?.addEventListener('click', guarded(async () => {
+    if (launching) return;
+    launching = true;
     closeLaunchSheet();
+    // Déjà calibré : on ouvre quand même caméra + modèle avant le départ direct
+    const errMsg = await startCameraAndModel();
+    launching = false;
+    if (errMsg) {
+      showToast(errMsg);
+      return;
+    }
     startCountdown();
   }));
   $('#launch-recal')?.addEventListener('click', guarded(() => {
@@ -573,17 +604,44 @@ function initChallenge() {
     $('#magic-live').setAttribute('aria-checked', String(session.magic));
   }));
 
+  // Nettoyage quand on quitte le flux par back (bouton matériel / geste)
+  router.onBack('calibration', () => {
+    if (state.get().selectedMode !== 'challenge') return;
+    stopCalLoop();
+    closeCamera();
+  });
+  router.onBack('countdown', () => {
+    if (state.get().selectedMode !== 'challenge') return;
+    closeCamera();
+  });
+  router.onBack('run', () => {
+    if (state.get().selectedMode !== 'challenge') return;
+    stopRunLoop();
+    void stopRec().catch(() => {}); // enregistrement en cours → abandonné
+    closeCamera();
+  });
+  router.onBack('result', () => {
+    if (state.get().selectedMode !== 'challenge') return;
+    closeCamera();
+  });
+
   // Résultat
   $('#result-retry')?.addEventListener('click', guarded(() => {
     closeCamera();
-    enterCalibration();
+    enterCalibration(true); // remplace le résultat : la pile reste bornée
   }));
   $('#result-home')?.addEventListener('click', guarded(onGoHome));
   $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
-  $('#share-card')?.addEventListener('click', guarded(() => {
-    if (session.result) shareCard(session.result);
+  $('#share-card')?.addEventListener('click', guarded(async () => {
+    if (!session.result) return;
+    const res = await shareCard(session.result);
+    if (res?.ok) updateSession(session.result.id, { shared: true });
   }));
-  $('#share-video')?.addEventListener('click', guarded(shareVideo));
+  $('#share-video')?.addEventListener('click', guarded(async () => {
+    if (!session.result) return;
+    const res = await shareVideo();
+    if (res?.ok) updateSession(session.result.id, { shared: true });
+  }));
 }
 
 export { initChallenge, renderConfig, enterCalibration, onGoHome, session };

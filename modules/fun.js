@@ -9,7 +9,7 @@
 import { router } from './router.js';
 import { state } from './state.js';
 import {
-  getCalibration, saveCalibration, saveSession, getRecord,
+  getCalibration, saveCalibration, saveSession, updateSession, getRecord,
   get, set, saveVideo, trimVideos
 } from './storage.js';
 import {
@@ -20,6 +20,7 @@ import { loadModel, detect, buildSignal, counter } from './modes.js';
 import { magic } from './magic.js';
 import { earcon } from './audio.js';
 import { shareCard, shareVideo } from './share.js';
+import { showToast } from './toast.js';
 
 /* ---------- Types de mouvement (CDC §6.10) ---------- */
 
@@ -115,9 +116,10 @@ let calPhase = null;
 let calRaf = null;
 let calVfc = null;
 let calStart = 0;
+let launching = false; // anti double-trigger du départ direct
 
-function enterFunCalibration() {
-  router.show('calibration', { transition: 'forward' });
+function enterFunCalibration(replace = false) {
+  router.show('calibration', { transition: 'forward', replace });
   calPhase = 'learning';
   setCalStatus('Préparation…');
   startCamera().then(() => {
@@ -129,15 +131,18 @@ function enterFunCalibration() {
   });
 }
 
+/** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCamera() {
   try {
     await openCamera({ facing: 'environment' });
     attachVideo();
     await loadModel((msg) => setCalStatus(msg));
+    return null;
   } catch (e) {
     const err = cameraError(e);
     setCalStatus(`${err.title} — ${err.text}`, true);
     calPhase = 'failed';
+    return `${err.title} — ${err.text}`;
   }
 }
 
@@ -148,6 +153,14 @@ function attachVideo() {
   video.className = 'cam-video';
   host.appendChild(video);
   host.appendChild(overlay);
+}
+
+/** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
+function attachVideoToStage() {
+  const stage = $('#run-stage');
+  if (!stage) return;
+  video.className = 'cam-video';
+  stage.appendChild(video);
 }
 
 function setCalStatus(msg, isErr = false) {
@@ -214,7 +227,7 @@ function tickCal(t) {
 
 function startFunCountdown() {
   stopCalLoop();
-  router.show('countdown', { transition: 'forward' });
+  router.show('countdown', { transition: 'forward', replace: true });
   const nums = ['3', '2', '1'];
   let i = 0;
   const el = $('#countdown-num');
@@ -239,7 +252,8 @@ function startFunCountdown() {
 /* ---------- Run Fun ---------- */
 
 function startFunRun() {
-  router.show('run', { transition: 'forward' });
+  router.show('run', { transition: 'forward', replace: true });
+  attachVideoToStage();
   fun.points = 0;
   fun.displayPoints = 0;
   fun.startAt = Date.now();
@@ -270,7 +284,7 @@ function startFunRun() {
 
   startRec();
   startFunLoop();
-  showFunToast('🎉 Danse libre ! Accumule des points Fun !');
+  showToast('🎉 Danse libre ! Accumule des points Fun !', 2500);
   earcon('go');
 }
 
@@ -405,7 +419,7 @@ function tickFun(t) {
         fun.points += 10;
         magic.explosionAtNormalized(anchor, 12);
         earcon('dizaine');
-        showFunToast('🎉 +10 dizaine !');
+        showToast('🎉 +10 dizaine !', 2500);
       }
 
       // Défi surprise aléatoire (≥1 par session, CDC FN-04)
@@ -444,17 +458,8 @@ function maybeSpawnChallenge() {
   fun.activeChallenge = CHALLENGES[Math.floor(Math.random() * CHALLENGES.length)];
   fun.challengeUntil = Date.now() + 8000;
   fun.challengeDone = false;
-  showFunToast(`🎯 Défi : ${fun.activeChallenge.label} (×${fun.activeChallenge.mult})`);
+  showToast(`🎯 Défi : ${fun.activeChallenge.label} (×${fun.activeChallenge.mult})`, 2500);
   earcon('tada');
-}
-
-function showFunToast(msg) {
-  const t = $('#toast');
-  if (!t) return;
-  t.textContent = msg;
-  t.classList.add('show');
-  clearTimeout(fun._toastTimer);
-  fun._toastTimer = setTimeout(() => t.classList.remove('show'), 2500);
 }
 
 async function finishFun() {
@@ -462,17 +467,20 @@ async function finishFun() {
   const blob = await stopRec();
   magic.setEnabled(false);
   earcon('fin');
+  // ID commun vidéo + session (replay vidéo dans l'Historique)
+  const sessionId = String(Date.now());
 
   // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
   if (blob) {
     try {
-      await saveVideo(String(Date.now()), blob, { mode: 'fun' });
+      await saveVideo(sessionId, blob, { mode: 'fun' });
       await trimVideos(5);
     } catch { /* IndexedDB indisponible */ }
   }
 
   // Défi réussi ? (temps écoulé avec défi actif)
-  if (fun.activeChallenge && !fun.challengeDone && Date.now() < fun.challengeUntil) {
+  const challengeWon = !!(fun.activeChallenge && !fun.challengeDone && Date.now() < fun.challengeUntil);
+  if (challengeWon) {
     fun.points += 50;
     fun.challengeDone = true;
   }
@@ -484,6 +492,7 @@ async function finishFun() {
   const rec = getRecord('fun');
   const isRecord = total > rec;
   const result = {
+    id: sessionId,
     mode: 'fun',
     score: total,
     metric: 'fun',
@@ -512,9 +521,11 @@ async function finishFun() {
   }
 
   saveSession({
+    id: sessionId,
     mode: 'fun',
     score: total,
     pointsFun: total,
+    challengesWon: challengeWon ? 1 : 0,
     cadence: 0,
     regularity: 0,
     duration: fun.duration,
@@ -522,7 +533,7 @@ async function finishFun() {
     recordBreak: isRecord
   });
 
-  router.show('result', { transition: 'forward' });
+  router.show('result', { transition: 'forward', replace: true });
 }
 
 const KEYS_FUN_TOTAL = 'fun_total_points';
@@ -537,15 +548,27 @@ function initFun() {
 
   fun.duration = 30000;
   $('#fun-back')?.addEventListener('click', guarded(() => router.back()));
-  $('#fun-cta')?.addEventListener('click', guarded(() => {
-    if (getCalibration()) startFunCountdown();
-    else enterFunCalibration();
+  $('#fun-cta')?.addEventListener('click', guarded(async () => {
+    if (launching) return;
+    if (!getCalibration()) {
+      enterFunCalibration();
+      return;
+    }
+    // Départ direct : on ouvre quand même caméra + modèle avant le countdown
+    launching = true;
+    const errMsg = await startCamera();
+    launching = false;
+    if (errMsg) {
+      showToast(errMsg);
+      return;
+    }
+    startFunCountdown();
   }));
 
   // Boutons partagés
   $('#cal-retry')?.addEventListener('click', guarded(() => {
     closeCamera();
-    enterFunCalibration();
+    enterFunCalibration(true); // remplace l'écran courant : pile bornée
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
     if (getCalibration()) {
@@ -561,9 +584,35 @@ function initFun() {
     closeCamera();
     router.back();
   }));
+  // Nettoyage quand on quitte le flux par back (bouton matériel / geste)
+  router.onBack('calibration', () => {
+    if (state.get().selectedMode !== 'fun') return;
+    stopCalLoop();
+    closeCamera();
+  });
+  router.onBack('countdown', () => {
+    if (state.get().selectedMode !== 'fun') return;
+    closeCamera();
+  });
+  router.onBack('run', () => {
+    if (state.get().selectedMode !== 'fun') return;
+    stopFunLoop();
+    void stopRec().catch(() => {}); // enregistrement en cours → abandonné
+    magic.setEnabled(false);
+    closeCamera();
+  });
+  router.onBack('result', () => {
+    if (state.get().selectedMode !== 'fun') return;
+    magic.setEnabled(false);
+    closeCamera();
+  });
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopFunLoop();
     finishFun();
+  }));
+  $('#result-retry')?.addEventListener('click', guarded(() => {
+    closeCamera();
+    enterFunCalibration(true); // remplace le résultat : la pile reste bornée
   }));
   $('#run-flip')?.addEventListener('click', guarded(() => nextCamera()));
   $('#result-home')?.addEventListener('click', guarded(() => {
@@ -571,10 +620,16 @@ function initFun() {
     magic.setEnabled(false);
     router.show('home', { transition: 'back' });
   }));
-  $('#share-card')?.addEventListener('click', guarded(() => {
-    if (fun.result) shareCard(fun.result);
+  $('#share-card')?.addEventListener('click', guarded(async () => {
+    if (!fun.result) return;
+    const res = await shareCard(fun.result);
+    if (res?.ok) updateSession(fun.result.id, { shared: true });
   }));
-  $('#share-video')?.addEventListener('click', guarded(shareVideo));
+  $('#share-video')?.addEventListener('click', guarded(async () => {
+    if (!fun.result) return;
+    const res = await shareVideo();
+    if (res?.ok) updateSession(fun.result.id, { shared: true });
+  }));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');
     if (!v.src) return;

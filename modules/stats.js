@@ -91,7 +91,7 @@ const ACHIEVEMENTS = [
   { id: 'robot', icon: '🤖', label: 'Le robot', desc: 'Régularité > 95%', mode: 'challenge', test: (s) => s.mode === 'challenge' && s.regularity > 0.95 },
   { id: 'machine', icon: '🌀', label: 'Rythme de machine à laver', desc: 'Régularité > 90% et cadence stable', mode: 'challenge', test: (s) => s.mode === 'challenge' && s.regularity > 0.9 && s.cadence > 1 },
   { id: 'marathonien', icon: '🏃', label: 'Marathonien', desc: '> 100 roulements en 60s', mode: 'challenge', test: (s) => s.mode === 'challenge' && s.duration >= 60000 && s.count > 100 },
-  { id: 'pluie', icon: '🌧️', label: 'J’ai dansé sous la pluie', desc: 'Session un jour de pluie', mode: 'all', test: () => false /* météo — succès spécial */ },
+  { id: 'pluie', icon: '🌧️', label: 'J’ai dansé sous la pluie', desc: 'Session un jour de pluie', mode: 'all', special: true, test: () => false /* météo — réservé à une future feature, exclu du total déblocable */ },
   { id: 'feu', icon: '🔥', label: 'Feu de camp', desc: '5 sessions en 5 jours (streak)', mode: 'all', test: (s, all) => streakFrom(all) >= 5 },
   { id: 'dimanche', icon: '☀️', label: 'Danseur du dimanche', desc: 'Session un dimanche', mode: 'all', test: (s) => s.date && new Date(s.date).getDay() === 0 },
   { id: 'matinal', icon: '🌙', label: 'Oiseau matinal', desc: 'Session avant 8h', mode: 'all', test: (s) => s.date && new Date(s.date).getHours() < 8 },
@@ -101,6 +101,8 @@ const ACHIEVEMENTS = [
   { id: 'partageur', icon: '📤', label: 'Partageur', desc: 'Partager 3 sessions', mode: 'all', test: (s, all) => all.filter((x) => x.shared).length >= 3 },
   { id: 'roiFun', icon: '👑', label: 'Roi du Fun', desc: '500 points Fun en une session', mode: 'fun', test: (s) => s.mode === 'fun' && s.score >= 500 },
   { id: 'machineFun', icon: '🤩', label: 'Machine à Fun', desc: '1000 points Fun cumulés', mode: 'fun', test: (s, all) => all.filter((x) => x.mode === 'fun').reduce((a, b) => a + (b.pointsFun || 0), 0) >= 1000 },
+  // Note : challengesWon est compté en fin de session (max 1 défi actif à l'arrêt) —
+  // « 5 défis relevés » = 5 sessions Fun terminées avec un défi actif réussi.
   { id: 'defi', icon: '🎯', label: 'Défi relevé', desc: 'Réussir 5 défis surprises', mode: 'fun', test: (s, all) => all.filter((x) => x.challengesWon).reduce((a, b) => a + (b.challengesWon || 0), 0) >= 5 }
 ];
 
@@ -116,16 +118,18 @@ function streakFrom(all) {
 /** Retourne les succès débloqués + progression % */
 function achievements() {
   const all = allSessions();
+  // Les succès « spéciaux » (ex. météo) ne comptent pas dans le total déblocable
+  const real = ACHIEVEMENTS.filter((a) => !a.special);
   const unlocked = [];
-  for (const a of ACHIEVEMENTS) {
+  for (const a of real) {
     const ok = all.some((s) => a.test(s, all));
     if (ok) unlocked.push(a);
   }
   return {
     unlocked,
     count: unlocked.length,
-    total: ACHIEVEMENTS.length,
-    pct: Math.round((unlocked.length / ACHIEVEMENTS.length) * 100)
+    total: real.length,
+    pct: Math.round((unlocked.length / real.length) * 100)
   };
 }
 

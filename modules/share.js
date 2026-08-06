@@ -88,11 +88,17 @@ async function shareCard(result) {
   return shareFiles([{ file, name: file.name }]);
 }
 
+/** Extension du fichier selon le type MIME réel (mp4 si h264, sinon webm). */
+function videoExt(type) {
+  return type && type.includes('mp4') ? 'mp4' : 'webm';
+}
+
 /** Partage la vidéo replay via Web Share */
 async function shareVideo() {
   const blob = recording.lastBlob;
   if (!blob) return { ok: false, reason: 'no-video' };
-  const file = new File([blob], `ori-challenge-${Date.now()}.webm`, { type: blob.type || 'video/webm' });
+  const type = blob.type || 'video/webm';
+  const file = new File([blob], `ori-challenge-${Date.now()}.${videoExt(type)}`, { type });
   return shareFiles([{ file, name: file.name }]);
 }
 

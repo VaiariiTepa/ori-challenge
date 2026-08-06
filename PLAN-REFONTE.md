@@ -425,7 +425,7 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 | **Desktop Chrome/Firefox** | ✅ | Complet |
 | **Desktop Safari** | ✅ | Complet |
 | **HTTPS requis** | ✅ | Caméra + AudioContext nécessitent contexte sécurisé |
-| **Orientation** | Portrait uniquement | Pas de mode paysage |
+| **Orientation** | Portrait uniquement — jamais en paysage | 3 verrous complémentaires : ① manifest `orientation: portrait` (PWA installée) ; ② écran plein écran « Tourne ton téléphone 🔄 » en paysage sur tout appareil tactile (`@media (orientation: landscape) and (pointer: coarse)` dans design-system.css) ; ③ `screen.orientation.lock('portrait')` à l'ouverture de la caméra et `unlock()` à la fermeture (`openCamera`/`closeCamera`, video.js) — la fenêtre caméra est donc toujours portrait |
 | **Offline** | ✅ | Chargement du modèle au premier démarrage |
 | **PWA** | ✅ | Installable sur écran d'accueil |
 
@@ -434,7 +434,7 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 | Élément | Emplacement |
 |---|---|
 | **Numéro de version** | Splashscreen (discret) + page Réglages |
-| **Affichage** | "v1.0.0" en discret sur le splashscreen |
+| **Affichage** | `v${VERSION}` — source unique `VERSION = '0.3.0'` dans `settings.js`, importée par `main.js` (splash) et `settings.js` (réglages). Fallback statique `v0.3.0` dans `index.html` si JS indisponible |
 | **Mise à jour** | Reload auto + animation explosion d'étoiles autour du numéro |
 
 ### 6.9 Événements saisonniers

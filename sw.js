@@ -4,16 +4,22 @@
    Offline complet (PW-04), mise à jour avec force update (PW-07).
    ============================================================ */
 
-const CACHE = 'ori-challenge-v1';
+const CACHE = 'ori-challenge-v10';
 const SHELL = [
   './',
   './index.html',
+  './manifest.json',
+  './assets/icons/icon-180.png',
+  './assets/icons/icon-192.png',
+  './assets/icons/icon-512.png',
+  './assets/icons/icon-512-maskable.png',
   './styles/design-system.css',
   './styles/components.css',
   './styles/screens.css',
   './styles/animations.css',
   './styles/feature2.css',
   './styles/feature5.css',
+  './styles/feature6.css',
   './modules/main.js',
   './modules/router.js',
   './modules/state.js',
@@ -29,6 +35,10 @@ const SHELL = [
   './modules/history.js',
   './modules/views.js',
   './modules/settings.js',
+  './modules/share.js',
+  './modules/onboarding.js',
+  './modules/packs.js',
+  './modules/toast.js',
   './modules/pwa.js'
 ];
 
@@ -63,7 +73,11 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => caches.match('./index.html'));
+        .catch(() => {
+          // Ne jamais servir le HTML de l'app shell pour des assets CSS/JS manquants
+          if (e.request.mode === 'navigate') return caches.match('./index.html');
+          return new Response('', { status: 404, statusText: 'Offline' });
+        });
     })
   );
 });

@@ -184,8 +184,16 @@ function initHistory() {
     if (currentVideos.some((v) => v.id === String(detailSession.id) || v.id === detailSession.id)) {
       try { await deleteVideo(detailSession.id); } catch { /* ignore */ }
     }
-    router.show('history', { transition: 'back' });
+    const v = $('#detail-video-el');
+    if (v) { v.pause(); v.removeAttribute('src'); }
+    router.back(); // retour à l'historique (pop de 'history-detail')
     renderHistory();
+  });
+
+  // Nettoyage si on quitte le détail via back matériel / geste
+  router.onBack('history-detail', () => {
+    const v = $('#detail-video-el');
+    if (v) { v.pause(); v.removeAttribute('src'); }
   });
 }
 

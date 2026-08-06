@@ -56,12 +56,28 @@ function saveSession(session) {
     pointsFun: session.pointsFun ?? 0,
     cadence: session.cadence ?? 0,
     regularity: session.regularity ?? 0,
+    // Champs pour les succès (FE-10/10.6) : détails de session + événements
+    count: session.count ?? 0,
+    peak: session.peak ?? 0,
+    shared: !!session.shared,
+    corrected: !!session.corrected,
+    challengesWon: session.challengesWon ?? 0,
     duration: session.duration ?? 0,
     date: session.date || new Date().toISOString(),
     recordBreak: !!session.recordBreak
   });
   set(KEYS.history, h.slice(-200)); // garde 200 dernières sessions
   return h;
+}
+
+/** Patch une session existante (ex. shared: true après un partage réussi). */
+function updateSession(id, patch) {
+  const h = getHistory();
+  const idx = h.findIndex((s) => s.id === id);
+  if (idx === -1) return false;
+  h[idx] = { ...h[idx], ...patch };
+  set(KEYS.history, h);
+  return true;
 }
 
 function deleteSession(id) {
@@ -101,7 +117,7 @@ function clearCalibration() {
 const DEFAULT_SETTINGS = {
   sound: true,
   haptics: true,
-  magicPack: 'stars',
+  magicPack: 'etoiles',
   loopVideo: true,
   durationRecord: 15,
   reducedMotion: false
@@ -204,7 +220,7 @@ async function trimVideos(max = 5) {
 
 export {
   KEYS, get, set, remove,
-  getHistory, saveSession, deleteSession, clearHistory, getRecord,
+  getHistory, saveSession, updateSession, deleteSession, clearHistory, getRecord,
   getCalibration, saveCalibration, clearCalibration,
   getSettings, saveSettings,
   isOnboardingDone, markOnboardingDone,

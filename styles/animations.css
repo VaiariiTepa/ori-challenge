@@ -28,6 +28,11 @@
   animation: homeIn var(--dur-slow) var(--ease-spring-standard) both;
 }
 
+@keyframes homeIn {
+  from { opacity: 0; transform: translateY(-14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
 #screen-home.active .mode-card {
   animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
 }

@@ -8,7 +8,7 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, get, set, saveVideo, trimVideos } from './storage.js';
+import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks
@@ -22,6 +22,7 @@ import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon
 } from './audio.js';
+import { showToast } from './toast.js';
 
 /* ---------- État Rythmé ---------- */
 
@@ -158,9 +159,10 @@ let calPhase = null;
 let calRaf = null;
 let calVfc = null;
 let calStart = 0;
+let launching = false; // anti double-trigger du départ direct
 
-function enterRythmeCalibration() {
-  router.show('calibration', { transition: 'forward' });
+function enterRythmeCalibration(replace = false) {
+  router.show('calibration', { transition: 'forward', replace });
   calPhase = 'learning';
   counter.reset();
   counter.speed = 'standard';
@@ -175,15 +177,18 @@ function enterRythmeCalibration() {
   });
 }
 
+/** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCamera() {
   try {
     await openCamera({ facing: 'environment' });
     attachVideo();
     await loadModel((msg) => setCalStatus(msg));
+    return null;
   } catch (e) {
     const err = cameraError(e);
     setCalStatus(`${err.title} — ${err.text}`, true);
     calPhase = 'failed';
+    return `${err.title} — ${err.text}`;
   }
 }
 
@@ -194,6 +199,14 @@ function attachVideo() {
   video.className = 'cam-video';
   host.appendChild(video);
   host.appendChild(overlay);
+}
+
+/** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
+function attachVideoToStage() {
+  const stage = $('#run-stage');
+  if (!stage) return;
+  video.className = 'cam-video';
+  stage.appendChild(video);
 }
 
 function setCalStatus(msg, isErr = false) {
@@ -267,7 +280,7 @@ function tickCal(t) {
 
 function startRythmeCountdown() {
   stopCalLoop();
-  router.show('countdown', { transition: 'forward' });
+  router.show('countdown', { transition: 'forward', replace: true });
   const nums = ['3', '2', '1'];
   let i = 0;
   const el = $('#countdown-num');
@@ -292,7 +305,10 @@ function startRythmeCountdown() {
 /* ---------- Run Rythmé (le danseur est DJ) ---------- */
 
 function startRythmeRun() {
-  router.show('run', { transition: 'forward' });
+  router.show('run', { transition: 'forward', replace: true });
+  attachVideoToStage();
+  const label = $('#run-label');
+  if (label) label.textContent = "FA'ARAPU";
   counter.reset();
   counter.speed = 'standard';
   rythme.startAt = Date.now();
@@ -426,11 +442,13 @@ async function finishRythme() {
   const blob = await stopRec();
   fadeOut(1.5);
   earcon('fin');
+  // ID commun vidéo + session (replay vidéo dans l'Historique)
+  const sessionId = String(Date.now());
 
   // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
   if (blob) {
     try {
-      await saveVideo(String(Date.now()), blob, { mode: 'rythme' });
+      await saveVideo(sessionId, blob, { mode: 'rythme' });
       await trimVideos(5);
     } catch { /* IndexedDB indisponible */ }
   }
@@ -445,6 +463,7 @@ async function finishRythme() {
   const rec = getRecord('rythme');
   const isRecord = m.count > rec;
   const result = {
+    id: sessionId,
     mode: 'rythme',
     score: m.count,
     metric: 'count',
@@ -477,8 +496,11 @@ async function finishRythme() {
   }
 
   saveSession({
+    id: sessionId,
     mode: 'rythme',
     score: m.count,
+    count: m.count,
+    peak: m.peak,
     pointsFun: 0,
     cadence: m.avg,
     regularity: m.reg,
@@ -487,18 +509,26 @@ async function finishRythme() {
     recordBreak: isRecord
   });
 
-  router.show('result', { transition: 'forward' });
+  router.show('result', { transition: 'forward', replace: true });
 }
 
 /* ---------- Actions ---------- */
 
-function onRythmeLancer() {
-  if (getCalibration()) {
-    // Départ direct (calibration déjà enregistrée)
-    startRythmeCountdown();
-  } else {
+async function onRythmeLancer() {
+  if (launching) return;
+  if (!getCalibration()) {
     enterRythmeCalibration();
+    return;
   }
+  // Départ direct : on ouvre quand même caméra + modèle avant le countdown
+  launching = true;
+  const errMsg = await startCamera();
+  launching = false;
+  if (errMsg) {
+    showToast(errMsg);
+    return;
+  }
+  startRythmeCountdown();
 }
 
 function initRythme() {
@@ -538,7 +568,7 @@ function initRythme() {
   // Boutons partagés (calibration / run / résultat) — mêmes IDs que Challenge
   $('#cal-retry')?.addEventListener('click', guarded(() => {
     closeCamera();
-    enterRythmeCalibration();
+    enterRythmeCalibration(true); // remplace l'écran courant : pile bornée
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
     if (getCalibration()) {
@@ -554,6 +584,28 @@ function initRythme() {
     closeCamera();
     router.back();
   }));
+  // Nettoyage quand on quitte le flux par back (bouton matériel / geste)
+  router.onBack('calibration', () => {
+    if (state.get().selectedMode !== 'rythme') return;
+    stopCalLoop();
+    closeCamera();
+  });
+  router.onBack('countdown', () => {
+    if (state.get().selectedMode !== 'rythme') return;
+    closeCamera();
+  });
+  router.onBack('run', () => {
+    if (state.get().selectedMode !== 'rythme') return;
+    stopRythmeLoop();
+    void stopRec().catch(() => {}); // enregistrement en cours → abandonné
+    closeCamera();
+    stopPlayback();
+  });
+  router.onBack('result', () => {
+    if (state.get().selectedMode !== 'rythme') return;
+    closeCamera();
+    stopPlayback();
+  });
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopRythmeLoop();
     finishRythme();
@@ -569,10 +621,16 @@ function initRythme() {
     stopPlayback();
     router.show('home', { transition: 'back' });
   }));
-  $('#share-card')?.addEventListener('click', guarded(() => {
-    if (rythme.result) shareCard(rythme.result);
+  $('#share-card')?.addEventListener('click', guarded(async () => {
+    if (!rythme.result) return;
+    const res = await shareCard(rythme.result);
+    if (res?.ok) updateSession(rythme.result.id, { shared: true });
   }));
-  $('#share-video')?.addEventListener('click', guarded(shareVideo));
+  $('#share-video')?.addEventListener('click', guarded(async () => {
+    if (!rythme.result) return;
+    const res = await shareVideo();
+    if (res?.ok) updateSession(rythme.result.id, { shared: true });
+  }));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');
     if (!v.src) return;

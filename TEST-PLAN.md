@@ -150,7 +150,7 @@
 | CP-03 | Desktop Chrome | ✅ |
 | CP-04 | Desktop Firefox | ✅ |
 | CP-05 | Desktop Safari | 🔲 device |
-| CP-06 | Orientation portrait | ✅ |
+| CP-06 | Orientation portrait — jamais en paysage (overlay tactile + lock caméra) | ✅ |
 | CP-07 | HTTPS guide | ✅ |
 | CP-08 | Hors-ligne (modèle local) | 🔲 device |
 | CP-09 | PWA installable | 🔲 device |
@@ -246,7 +246,7 @@
 | SV-02 | Reprise session | ⚠️ v2 |
 | SV-03 | Recharge auto mise à jour | ✅ |
 | SV-04 | Animation mise à jour | ✅ |
-| SV-05 | Version visible | ✅ |
+| SV-05 | Version visible | ✅ (automatisé : `python tests/test-version.py` — splash + réglages + fallback index.html vs source unique `VERSION` dans settings.js) |
 
 ### B.14 Événements saisonniers (EV-01 → EV-05)
 
@@ -318,6 +318,46 @@
 | 14-15 | Calibration 3 mouvements, re-calibrer | device |
 | 16-17 | Mode Magique (pack, déclencheurs) + Fun exagéré | device |
 | 18-20 | Réduced motion, contraste, haptique + batterie | device |
+
+---
+
+## F. PROCÉDURE DE BUMP DE VERSION (à chaque release)
+
+La version affichée a **une seule source de vérité** : `VERSION` dans `modules/settings.js`. Le bump doit rester synchronisé partout — la procédure ci-dessous est vérifiée automatiquement par le test anti-régression (SV-05).
+
+### Étapes
+
+1. **`modules/settings.js`** — source unique, à modifier en premier :
+   ```js
+   const VERSION = '0.4.0';
+   ```
+   → Splashscreen (`main.js` surcharge `.splash-version`) et Réglages (`renderSettings` → `#set-version`) affichent `v0.4.0` automatiquement.
+
+2. **`index.html`** — synchroniser le **fallback statique** (affiché uniquement si le JS ne charge pas) :
+   ```html
+   <div class="splash-version">v0.4.0</div>
+   ```
+   ⚠️ **Oubli fréquent** : le test échoue si ce fallback diverge de `VERSION`.
+
+3. **`sw.js`** — bumper le cache **dès qu'un fichier du SHELL change** (modules, CSS, index.html, manifest.json, icônes) :
+   ```js
+   const CACHE = 'ori-challenge-v11';   // vN → vN+1
+   ```
+   → `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs reçoivent les fichiers à jour. Sans bump, le SW sert les anciens fichiers en cache-first.
+
+4. **Vérification automatisée** (serveur XAMPP actif) :
+   ```bash
+   python tests/test-version.py
+   ```
+   → Vérifie splash + réglages + fallback index.html = `VERSION`, et 0 erreur console. Exit 0 = cohérent, exit 1 = incohérence (message explicite).
+
+### Checklist rapide
+
+- [ ] `VERSION` bumpée dans `modules/settings.js`
+- [ ] Fallback `.splash-version` synchronisé dans `index.html`
+- [ ] `CACHE` bumpé dans `sw.js` si un fichier SHELL a changé
+- [ ] `python tests/test-version.py` → exit 0
+- [ ] Test rapide en navigateur : splash + Réglages affichent `v{version}`
 
 ---
 
