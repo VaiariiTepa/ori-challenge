@@ -5,8 +5,11 @@ Couvre :
   B. Les 3 cartes mode → écrans config + back
   C. Launch sheet (ouverture/fermeture), calibration + cal-back
   D. Parcours complet : countdown → run → stop → résultat → accueil (caméra simulée)
+     + partage carte PNG / vidéo (fallback download + flag shared) + result-retry
   E. Back matériel (popstate) pendant le run → accueil
   F. Détail historique : ouverture + detail-back
+  H. Toggles des réglages (sound/haptics/loop/motion/dark, aller-retour + persistance)
+  I. Suppression de session depuis le détail (#detail-delete)
   G. Back NON-STOP (boutons UI et back matériel) → toujours accueil
 
 Usage : python tests/test-back-full.py   (exit 0 = aucune régression)
@@ -61,6 +64,34 @@ def ensure_home(page):
         return
     page.reload(wait_until='domcontentloaded')
     wait_screen(page, 'home', 8000)
+
+
+def shared_count(page):
+    """Nombre de sessions marquées shared:true dans l'historique localStorage."""
+    return page.evaluate('''() => {
+      try {
+        return JSON.parse(localStorage.getItem('faarapu-history')).filter(s => s.shared).length;
+      } catch { return 0; }
+    }''')
+
+
+def check_share(page, selector):
+    """Partage (fallback download en headless) : capture le download ET le flag shared."""
+    from playwright._impl._errors import TimeoutError as PWTimeout
+    shared0 = shared_count(page)
+    got_dl, fname = False, ''
+    try:
+        with page.expect_download(timeout=8000) as dl:
+            page.click(selector)
+        dl.value
+        got_dl = True
+        fname = dl.value.suggested_filename
+    except PWTimeout:
+        pass  # pas de download (ex. Web Share réel) → on s'appuie sur le flag shared
+    page.wait_for_timeout(800)  # updateSession est asynchrone (après shareFiles)
+    shared1 = shared_count(page)
+    ok = shared1 > shared0 or got_dl
+    return ok, f'dl={got_dl} {fname[:34]} shared={shared0}->{shared1}'
 
 
 def run():
@@ -172,18 +203,32 @@ def run():
             ok_cd = wait_screen(page, 'countdown', 15000)
             ok_run = wait_screen(page, 'run', 30000)
             if ok_run:
+                page.wait_for_timeout(600)  # laisse l'enregistrement produire un blob
                 page.click('#run-stop')
                 ok_res = wait_screen(page, 'result', 10000)
-                # Garde : si le flux résultat est cassé (ex. erreur dans showResult),
-                # on doit le voir en FAIL, pas le masquer en SKIP.
                 if ok_res:
-                    page.click('#result-home')
-                ok_end = wait_screen(page, 'home')
+                    # Partage carte + vidéo (fallback download en headless)
+                    s1, d1 = check_share(page, '#share-card')
+                    step('partage carte PNG (download + flag shared)', s1, d1)
+                    s2, d2 = check_share(page, '#share-video')
+                    step('partage vidéo (download + flag shared)', s2, d2)
+                    # Rejouer -> calibration (replace) -> cal-back -> home
+                    # NB : le flux run utilise des replace (pile bornée) — le back
+                    # depuis la calibration revient directement à l'accueil.
+                    page.click('#result-retry')
+                    ok_rc = wait_screen(page, 'calibration', 12000)
+                    # Garde : un flux retry cassé doit produire FAIL, pas SKIP.
+                    if ok_rc:
+                        page.click('#cal-back')
+                    ok_end = wait_screen(page, 'home')
+                    step('result-retry -> calibration -> cal-back -> home (pile bornée)',
+                         ok_rc and ok_end, f'cal={ok_rc} home={ok_end}')
+                else:
+                    ok_end = False
             else:
                 ok_res = ok_end = False
-            step('countdown -> run -> stop -> résultat -> accueil',
-                 ok_cd and ok_run and ok_res and ok_end,
-                 f'cd={ok_cd} run={ok_run} res={ok_res} home={ok_end}')
+            step('countdown -> run -> stop -> résultat', ok_cd and ok_run and ok_res,
+                 f'cd={ok_cd} run={ok_run} res={ok_res}')
         except Exception as e:
             skip('parcours run complet (caméra)', e)
         finally:
@@ -220,6 +265,64 @@ def run():
             page.click('#history-back')
             ok = ok and wait_screen(page, 'home')
         step('détail historique + back', ok, f'{rows} session(s) listée(s)')
+
+        # ---------- H. Toggles des réglages (aller-retour + persistance) ----------
+        page.click('[data-action="settings"]')
+        assert wait_screen(page, 'settings')
+        toggles = [
+            ('#set-sound', 'sound', False),
+            ('#set-haptics', 'haptics', False),
+            ('#set-loop', 'loopVideo', False),
+            ('#set-motion', 'reducedMotion', False),
+            ('#set-dark', 'darkMode', True),  # change aussi le thème (data-theme)
+        ]
+        h_ok = True
+        h_detail = []
+        for sel, key, affects_theme in toggles:
+            before = page.get_attribute(sel, 'aria-checked') == 'true'
+            theme0 = page.evaluate('document.documentElement.dataset.theme') if affects_theme else None
+            page.click(sel)
+            after = page.get_attribute(sel, 'aria-checked') == 'true'
+            stored = page.evaluate("""(k) => {
+              try { return JSON.parse(localStorage.getItem('ori-settings'))[k]; }
+              catch { return undefined; }
+            }""", key)
+            theme1 = page.evaluate('document.documentElement.dataset.theme') if affects_theme else None
+            ok_t = after == (not before) and stored == after
+            if affects_theme:
+                ok_t = ok_t and theme1 != theme0
+            page.click(sel)  # retour à l'état initial
+            back = page.get_attribute(sel, 'aria-checked') == 'true'
+            ok_t = ok_t and back == before
+            h_ok = h_ok and ok_t
+            h_detail.append(f'{key}:{before}->{after}->{back}'
+                            + (f'(stored={stored}, theme {theme0}->{theme1})' if not ok_t else ''))
+        page.click('#settings-back')
+        assert wait_screen(page, 'home')
+        step('toggles réglages (5, aller-retour + persistance)', h_ok, ' · '.join(h_detail))
+
+        # ---------- I. Suppression de session depuis le détail ----------
+        page.click('[data-action="nav-history"]')
+        assert wait_screen(page, 'history')
+        page.wait_for_selector('.history-item', timeout=5000)
+        n0 = page.locator('.history-item').count()
+        n0_ls = page.evaluate('''() =>
+          JSON.parse(localStorage.getItem('faarapu-history')).length''')
+        if n0 < 1:
+            raise AssertionError('historique vide — impossible de tester #detail-delete')
+        page.locator('.history-item').first.click()
+        assert wait_screen(page, 'history-detail')
+        page.click('#detail-delete')
+        i_ok = wait_screen(page, 'history')
+        page.wait_for_selector('.history-item, .empty-state', timeout=5000)
+        n1 = page.locator('.history-item').count()
+        n1_ls = page.evaluate('''() =>
+          JSON.parse(localStorage.getItem('faarapu-history')).length''')
+        i_ok = i_ok and n1 == n0 - 1 and n1_ls == n0_ls - 1
+        step('détail -> #detail-delete -> historique (session supprimée)', i_ok,
+             f'DOM {n0}->{n1} · localStorage {n0_ls}->{n1_ls}')
+        page.click('#history-back')
+        assert wait_screen(page, 'home')
 
         # ---------- G1. Back NON-STOP (boutons UI + router) ----------
         page.click('.mode-card[data-mode="fun"]')
