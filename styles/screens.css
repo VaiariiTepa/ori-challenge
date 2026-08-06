@@ -1,0 +1,279 @@
+/* ============================================================
+   ORI-CHALLENGE — ÉCRANS (Splash, Home, fondations)
+   Source : DESIGN-SYSTEM.md §3, PLAN-REFONTE.md §4.1
+   ============================================================ */
+
+/* ============================================================
+   SPLASHSCREEN (DESIGN-SYSTEM §3.1, EFFETS-VISUELS §4)
+   ============================================================ */
+
+#screen-splash {
+  background: var(--bg-grad);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2xl);
+  z-index: 10;
+}
+
+.splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+}
+
+.splash-logo svg {
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 0 30px rgba(225, 29, 72, 0.4));
+}
+
+.splash-title {
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-size: clamp(1.6rem, 6vw, 2.2rem);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.splash-tagline {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin-top: -16px;
+}
+
+/* Loader barre (Splash §3.1) */
+.splash-loader {
+  width: 180px;
+  height: 4px;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.splash-loader-fill {
+  height: 100%;
+  width: 40%;
+  background: var(--primary-grad);
+  border-radius: var(--radius-full);
+  animation: splashLoad 1.2s var(--ease-smooth) infinite;
+}
+
+@keyframes splashLoad {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
+
+.splash-version {
+  position: absolute;
+  bottom: calc(var(--safe-bottom) + var(--space-lg));
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ============================================================
+   HOME (PLAN-REFONTE §4.1)
+   ============================================================ */
+
+#screen-home {
+  background: var(--bg-grad);
+}
+
+.home-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding-top: var(--safe-top);
+  padding-left: var(--space-md);
+  padding-right: var(--space-md);
+  padding-bottom: var(--space-sm);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.home-brand {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-brand-title {
+  font-family: var(--font-display);
+  font-weight: 850;
+  font-size: 20px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.home-brand-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.home-scroll {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--space-md);
+  padding-top: var(--space-sm);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Cartes modes swipeables */
+.mode-strip {
+  display: flex;
+  gap: var(--space-sm);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  margin: 0 calc(-1 * var(--space-md));
+  padding: 0 var(--space-md);
+}
+
+.mode-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mode-strip .mode-card {
+  scroll-snap-align: start;
+  min-width: min(78vw, 340px);
+}
+
+/* Défi du jour (bandeau CTA rose) */
+.daily-challenge {
+  background: var(--primary-grad);
+  border-radius: var(--radius-xl);
+  padding: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+  border: none;
+  color: #fff;
+  text-align: left;
+}
+
+.daily-challenge:active {
+  transform: scale(0.97);
+}
+
+.daily-label {
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+
+.daily-title {
+  font-weight: 800;
+  font-size: 18px;
+}
+
+.daily-hint {
+  font-size: 13px;
+  opacity: 0.9;
+}
+
+/* Footer nav (Stats / Historique / Magique) */
+.home-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  padding: var(--space-sm) var(--space-md) calc(var(--safe-bottom) + var(--space-sm));
+  gap: var(--space-sm);
+  background: rgba(10, 10, 10, 0.6);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border-top: 1px solid var(--border);
+}
+
+.nav-item {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: var(--space-sm) 0;
+  border-radius: var(--radius-md);
+  min-height: 52px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  transition: color var(--dur-fast) var(--ease-out);
+}
+
+.nav-item .nav-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.nav-item:active {
+  transform: scale(0.95);
+}
+
+/* ============================================================
+   TRANSITIONS ENTRE ÉCRANS (TRANSITIONS §2.2)
+   ============================================================ */
+
+/* Forward : slide depuis la droite */
+.screen-enter-forward {
+  animation: slideInFromRight var(--dur-default) var(--ease-out);
+}
+
+.screen-exit-forward {
+  animation: slideOutToRight var(--dur-default) var(--ease-in);
+}
+
+/* Back : slide depuis la gauche */
+.screen-enter-back {
+  animation: slideInFromLeft var(--dur-default) var(--ease-out);
+}
+
+.screen-exit-back {
+  animation: slideOutToLeft var(--dur-default) var(--ease-in);
+}
+
+/* Fade : splash → home */
+.screen-fade {
+  animation: crossFade var(--dur-slow) var(--ease-out);
+}
+
+@keyframes slideInRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+
+@keyframes slideOutToRight {
+  from { transform: translateX(0);     opacity: 1; }
+  to   { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes slideInFromLeft {
+  from { transform: translateX(-100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+
+@keyframes slideOutToLeft {
+  from { transform: translateX(0);     opacity: 1; }
+  to   { transform: translateX(-100%); opacity: 0; }
+}
+
+@keyframes crossFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes timerPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.05); }
+}

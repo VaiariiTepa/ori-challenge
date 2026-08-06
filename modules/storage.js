@@ -1,0 +1,184 @@
+/* ============================================================
+   ORI-CHALLENGE — STORAGE
+   Source : ROADMAP (module storage.js), PLAN-REFONTE §6.4/§6.2
+   localStorage (records, calibration, paramètres) + squelette IndexedDB (vidéos).
+   ============================================================ */
+
+/* ---------- localStorage ---------- */
+
+const KEYS = {
+  history: 'faarapu-history',        // historique des sessions (migration depuis faarapu-history)
+  calibration: 'faarapu-calibration', // { calAmp, timestamp }
+  settings: 'ori-settings',           // paramètres app
+  onboarding: 'ori-onboarding',       // onboardingDone
+  name: 'ori-name'                    // surnom du danseur
+};
+
+function get(key, fallback = null) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : JSON.parse(raw);
+  } catch (e) {
+    console.warn(`[storage] lecture ${key} échouée`, e);
+    return fallback;
+  }
+}
+
+function set(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (e) {
+    console.warn(`[storage] écriture ${key} échouée`, e);
+    return false;
+  }
+}
+
+function remove(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- Records / historique (records par mode + vitesse) ---------- */
+
+function getHistory() {
+  const h = get(KEYS.history, []);
+  return Array.isArray(h) ? h : [];
+}
+
+function saveSession(session) {
+  const h = getHistory();
+  h.push({
+    id: session.id || String(Date.now()),
+    mode: session.mode,
+    score: session.score ?? 0,
+    pointsFun: session.pointsFun ?? 0,
+    cadence: session.cadence ?? 0,
+    regularity: session.regularity ?? 0,
+    duration: session.duration ?? 0,
+    date: session.date || new Date().toISOString(),
+    recordBreak: !!session.recordBreak
+  });
+  set(KEYS.history, h.slice(-200)); // garde 200 dernières sessions
+  return h;
+}
+
+function deleteSession(id) {
+  const h = getHistory().filter(s => s.id !== id);
+  set(KEYS.history, h);
+  return h;
+}
+
+function clearHistory() {
+  remove(KEYS.history);
+  return [];
+}
+
+/* Records max par mode (et par vitesse si fournie) */
+function getRecord(mode) {
+  const h = getHistory().filter(s => s.mode === mode);
+  return h.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
+}
+
+/* ---------- Calibration ---------- */
+
+function getCalibration() {
+  return get(KEYS.calibration, null);
+}
+
+function saveCalibration(cal) {
+  cal.timestamp = Date.now();
+  return set(KEYS.calibration, cal);
+}
+
+function clearCalibration() {
+  remove(KEYS.calibration);
+}
+
+/* ---------- Settings ---------- */
+
+const DEFAULT_SETTINGS = {
+  sound: true,
+  haptics: true,
+  magicPack: 'stars',
+  loopVideo: true,
+  durationRecord: 15,
+  reducedMotion: false
+};
+
+function getSettings() {
+  return { ...DEFAULT_SETTINGS, ...(get(KEYS.settings, {})) };
+}
+
+function saveSettings(patch) {
+  const merged = { ...getSettings(), ...patch };
+  set(KEYS.settings, merged);
+  return merged;
+}
+
+/* ---------- Onboarding ---------- */
+
+function isOnboardingDone() {
+  return get(KEYS.onboarding, false) === true;
+}
+
+function markOnboardingDone() {
+  return set(KEYS.onboarding, true);
+}
+
+/* ---------- Nom du danseur ---------- */
+
+function getName() {
+  return get(KEYS.name, 'Danseur');
+}
+
+function setName(name) {
+  return set(KEYS.name, name);
+}
+
+/* ---------- IndexedDB (squelette Feature 5) ---------- */
+
+const DB_NAME = 'ori-challenge-db';
+const DB_VERSION = 1;
+const STORE_VIDEOS = 'videos';
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB non disponible'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(STORE_VIDEOS)) {
+        const store = db.createObjectStore(STORE_VIDEOS, { keyPath: 'id' });
+        store.createIndex('date', 'date', { unique: false });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveVideo(id, blob, meta = {}) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+    tx.objectStore(STORE_VIDEOS).put({ id, blob, date: Date.now(), meta });
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export {
+  KEYS, get, set, remove,
+  getHistory, saveSession, deleteSession, clearHistory, getRecord,
+  getCalibration, saveCalibration, clearCalibration,
+  getSettings, saveSettings,
+  isOnboardingDone, markOnboardingDone,
+  getName, setName,
+  openDB, saveVideo, STORE_VIDEOS
+};
+export { DEFAULT_SETTINGS };

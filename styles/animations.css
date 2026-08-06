@@ -1,0 +1,132 @@
+/* ============================================================
+   ORI-CHALLENGE — ANIMATIONS (CSS-first, GSAP optionnel)
+   Source : ANIMATIONS-TECHNIQUES.md, EFFETS-VISUELS.md, MOTION-DESIGN.md
+   ============================================================ */
+
+/* --- Logo onde (EFFETS-VISUELS §4.1) --- */
+.logo-path {
+  animation: logoWave 3s ease-in-out infinite;
+}
+
+@keyframes logoWave {
+  0%, 100% { d: path("M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"); }
+  50%      { d: path("M10 60 C 30 90, 50 90, 70 60 S 110 30, 110 60"); }
+}
+
+/* Fallback Safari (d-path non supporté) — une légère rotation à la place */
+.splash-logo svg {
+  animation: logoFloat 3s var(--ease-smooth) infinite;
+}
+
+@keyframes logoFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-8px); }
+}
+
+/* --- Home Entry (ANIMATIONS-TECHNIQUES §1.1, adapté CSS) --- */
+#screen-home.active .home-header {
+  animation: homeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+
+#screen-home.active .mode-card {
+  animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+
+#screen-home.active .mode-card:nth-child(1) { animation-delay: 0.15s; }
+#screen-home.active .mode-card:nth-child(2) { animation-delay: 0.25s; }
+#screen-home.active .mode-card:nth-child(3) { animation-delay: 0.35s; }
+
+#screen-home.active .daily-challenge {
+  animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
+  animation-delay: 0.45s;
+}
+
+#screen-home.active .home-footer {
+  animation: modeIn var(--dur-default) var(--ease-smooth) both;
+  animation-delay: 0.55s;
+}
+
+@keyframes modeIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* --- Score hit (MOTION-DESIGN §2.3) --- */
+.score-hit {
+  animation: scoreHit var(--dur-default) var(--ease-spring-standard);
+}
+
+@keyframes scoreHit {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(1.3); }
+  100% { transform: scale(1); }
+}
+
+.score-dizaine {
+  animation: scoreDizaine 500ms var(--ease-spring-standard);
+}
+
+@keyframes scoreDizaine {
+  0%   { transform: scale(1); text-shadow: var(--shadow-glow); }
+  50%  { transform: scale(1.5); text-shadow: 0 0 60px rgba(225, 29, 72, 0.8); }
+  100% { transform: scale(1); text-shadow: var(--shadow-glow); }
+}
+
+.score-record {
+  animation: scoreRecord 800ms var(--ease-spring-standard);
+}
+
+@keyframes scoreRecord {
+  0%   { transform: scale(1); }
+  20%  { transform: scale(1.2); }
+  40%  { transform: scale(0.9); }
+  60%  { transform: scale(1.1); }
+  80%  { transform: scale(0.95); }
+  100% { transform: scale(1); }
+}
+
+/* --- Confettis (PLAN-REFONTE §9.9) --- */
+.confetti {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  animation: confettiFall 2s ease-out forwards;
+}
+
+@keyframes confettiFall {
+  0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+}
+
+/* --- Emoji flottant (EFFETS-VISUELS §1.1 / ANIMATIONS §6.1) --- */
+.emoji {
+  position: absolute;
+  font-size: 2rem;
+  pointer-events: none;
+  z-index: 20;
+  animation: emojiAppear 800ms var(--ease-spring-standard) forwards;
+}
+
+@keyframes emojiAppear {
+  0%   { transform: scale(0) rotate(-180deg); opacity: 0; }
+  50%  { transform: scale(1.2) rotate(0deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg) translateY(-50px); opacity: 0; }
+}
+
+/* --- Timer thresholds (MOTION-DESIGN §2.4) --- */
+@keyframes timerPulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.05); }
+}
+
+/* --- Toast séquence (bouton succès check) --- */
+.btn-success {
+  animation: btnSuccess 400ms var(--ease-spring-standard);
+}
+
+@keyframes btnSuccess {
+  0%   { transform: scale(1); }
+  50%  { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}

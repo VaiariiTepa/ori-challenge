@@ -1,0 +1,135 @@
+/* ============================================================
+   ORI-CHALLENGE — MAIN (orchestrateur)
+   Splash → Home + navigation + rendu cards modes + défi du jour
+   + branchement du mode Challenge (Feature 2).
+   ============================================================ */
+
+import { state, MODES } from './state.js';
+import { router } from './router.js';
+import { getSettings, getRecord } from './storage.js';
+import { initChallenge, renderConfig } from './challenge.js';
+
+const VERSION = '0.2.0';
+const SPLASH_MS = 2400;
+
+/* ---------- Rendu Home ---------- */
+
+function renderHome() {
+  const strip = document.getElementById('mode-strip');
+  if (!strip) return;
+  strip.innerHTML = '';
+
+  for (const id of Object.keys(MODES)) {
+    const m = MODES[id];
+    const record = getRecord(id);
+
+    const card = document.createElement('button');
+    card.className = 'mode-card';
+    card.dataset.mode = id;
+    card.setAttribute('aria-label', m.name);
+    card.innerHTML = `
+      <span class="mode-card-emoji">${m.emoji}</span>
+      <span class="mode-card-body">
+        <span class="mode-card-title">${m.name}</span>
+        <span class="mode-card-sub">${m.tagline}${record > 0 ? ` · Record : ${record}` : ''}</span>
+      </span>
+      <span class="mode-card-chevron" aria-hidden="true">›</span>
+    `;
+    card.addEventListener('click', () => onSelectMode(m.id));
+    strip.appendChild(card);
+  }
+}
+
+function renderDaily() {
+  const title = document.getElementById('daily-title');
+  const hint = document.getElementById('daily-hint');
+  if (!title || !hint) return;
+
+  const n = 20 + Math.floor(Math.random() * 41); // 20-60
+  title.textContent = `${n} en 15s`;
+  hint.textContent = 'Pure suggestion — danse comme tu veux 🌺';
+}
+
+/* ---------- Navigation / actions ---------- */
+
+function onSelectMode(modeId) {
+  state.selectMode(modeId);
+  // Feature 2 : seul Challenge fonctionne. Fun/Rythmé → à venir.
+  if (modeId === 'challenge') {
+    document.getElementById('config-mode-title').textContent = MODES.challenge.name;
+    renderConfig();
+    router.show('config', { transition: 'forward' });
+  } else {
+    showToast(modeId === 'fun'
+      ? 'Fun — à venir (Feature 4)'
+      : 'Rythmé — à venir (Feature 3)');
+  }
+}
+
+function bindActions() {
+  document.querySelectorAll('[data-action]').forEach((el) => {
+    el.addEventListener('click', () => {
+      const a = el.dataset.action;
+      switch (a) {
+        case 'settings':
+          showToast('Réglages — à venir (Feature 6)');
+          break;
+        case 'daily':
+          renderDaily();
+          showToast('Nouveau défi du jour ! 🌺');
+          break;
+        case 'nav-stats':
+          showToast('Statistiques — à venir (Feature 5)');
+          break;
+        case 'nav-history':
+          showToast('Historique — à venir (Feature 5)');
+          break;
+        case 'nav-magic':
+          showToast('Mode Magique — à venir (Feature 7)');
+          break;
+        case 'nav-back':
+          router.back();
+          break;
+        default:
+          break;
+      }
+    });
+  });
+}
+
+/* ---------- Toast ---------- */
+
+let _toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(_toastTimer);
+  _toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---------- Démarrage ---------- */
+
+function goToHome() {
+  router.show('home', { transition: 'forward' });
+}
+
+function init() {
+  const s = getSettings();
+  document.documentElement.dataset.theme = s.darkMode === false ? 'light' : 'dark';
+
+  renderHome();
+  renderDaily();
+  bindActions();
+  initChallenge();
+
+  setTimeout(goToHome, SPLASH_MS);
+}
+
+// Version sur splash
+document.addEventListener('DOMContentLoaded', () => {
+  const ver = document.querySelector('.splash-version');
+  if (ver) ver.textContent = `v${VERSION}`;
+  init();
+});

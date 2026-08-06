@@ -1,0 +1,348 @@
+/* ============================================================
+   ORI-CHALLENGE — COMPOSANTS UI
+   Source : DESIGN-SYSTEM.md §4 + MOTION-DESIGN.md §2
+   ============================================================ */
+
+/* --- Bouton principal (CTA) --- */
+.btn-primary {
+  background: var(--primary-grad);
+  color: #fff;
+  padding: 16px 32px;
+  border-radius: var(--radius-lg);
+  font-weight: 700;
+  font-size: 16px;
+  min-height: 54px; /* touch ≥ 44px */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  transition: transform var(--dur-fast) var(--ease-spring-standard),
+    box-shadow var(--dur-fast) var(--ease-out);
+  box-shadow: var(--shadow-md);
+}
+
+.btn-primary:hover {
+  transform: scale(1.02);
+  box-shadow: var(--shadow-lg);
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+}
+
+.btn-primary:disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* --- Bouton secondaire (contour) --- */
+.btn-secondary {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  padding: 14px 24px;
+  border-radius: var(--radius-lg);
+  font-weight: 600;
+  font-size: 15px;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  transition: transform var(--dur-fast) var(--ease-spring-standard),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+  background: var(--surface-solid);
+}
+
+/* --- Bouton icône flottant --- */
+.btn-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-full);
+  background: rgba(255, 255, 255, 0.15);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  transition: transform var(--dur-fast) var(--ease-spring-standard),
+    background var(--dur-fast) var(--ease-out);
+}
+
+.btn-icon:active {
+  transform: scale(0.9);
+}
+
+/* --- Carte mode (Home) --- */
+.mode-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  min-height: 72px;
+  cursor: pointer;
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    box-shadow var(--dur-normal) var(--ease-out),
+    background var(--dur-normal) var(--ease-out);
+  text-align: left;
+  width: 100%;
+}
+
+.mode-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.mode-card:active {
+  transform: scale(0.98);
+}
+
+.mode-card.selected {
+  background: var(--primary-grad);
+  border-color: var(--primary);
+  transform: scale(1.02);
+}
+
+.mode-card.selected .mode-card-sub {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.mode-card-emoji {
+  font-size: 28px;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-solid);
+  border-radius: var(--radius-md);
+  flex-shrink: 0;
+}
+
+.mode-card.selected .mode-card-emoji {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.mode-card-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.mode-card-title {
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.mode-card-sub {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.mode-card-chevron {
+  color: var(--text-muted);
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+/* --- Toggle (MOTION-DESIGN §2.2) --- */
+.toggle {
+  width: 48px;
+  height: 28px;
+  border-radius: var(--radius-full);
+  background: var(--surface-solid);
+  position: relative;
+  transition: background var(--dur-fast) var(--ease-out);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.toggle[aria-checked="true"] {
+  background: var(--success);
+}
+
+.toggle::after {
+  content: '';
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--dur-fast) var(--ease-spring-standard);
+}
+
+.toggle[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+
+/* --- Score display --- */
+.score-display {
+  font-family: var(--font-display);
+  font-size: clamp(6rem, 28vw, 12rem);
+  font-weight: 850;
+  font-variation-settings: "wdth" 125;
+  color: var(--text);
+  text-shadow: var(--shadow-glow);
+  line-height: 0.8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Timer (JetBrains Mono) --- */
+.timer {
+  font-family: var(--font-mono);
+  font-size: clamp(2rem, 8vw, 3rem);
+  font-weight: 700;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  padding: 8px 16px;
+  border-radius: var(--radius-md);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer.warning {
+  color: var(--warning);
+  animation: timerPulse 1s infinite;
+}
+
+.timer.danger {
+  color: var(--primary);
+  animation: timerPulse 0.5s infinite;
+}
+
+/* --- Bottom sheet (MOTION-DESIGN §2.6) --- */
+.sheet-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.sheet-overlay.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.sheet {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: var(--surface-solid);
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  padding: var(--space-lg);
+  padding-bottom: calc(var(--space-lg) + var(--safe-bottom));
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    visibility 0s linear var(--dur-normal);
+  z-index: 101;
+  max-height: 80dvh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+.sheet.open {
+  transform: translateY(0);
+  visibility: visible;
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
+
+.sheet-handle {
+  width: 40px;
+  height: 4px;
+  background: var(--border);
+  border-radius: var(--radius-full);
+  margin: 0 auto var(--space-md);
+}
+
+/* --- Launch sheet --- */
+.sheet-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.sheet-title {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.sheet-note {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: var(--space-sm);
+}
+
+.sheet-btn {
+  width: 100%;
+}
+
+/* --- Toast (DESIGN-SYSTEM §4.8) --- */
+.toast {
+  position: fixed;
+  top: calc(var(--safe-top) + var(--space-lg));
+  left: 50%;
+  transform: translateX(-50%) translateY(-100px);
+  background: var(--surface-solid);
+  color: var(--text);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-lg);
+  z-index: 200;
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+  max-width: 90vw;
+  text-align: center;
+  pointer-events: none;
+}
+
+.toast.show {
+  transform: translateX(-50%) translateY(0);
+}
+
+/* --- Pills (sélection durée/vitesse) --- */
+.pill-group {
+  display: flex;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
+}
+
+.pill {
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all var(--dur-fast) var(--ease-spring-standard);
+}
+
+.pill.selected {
+  background: var(--primary-grad);
+  color: #fff;
+  border-color: transparent;
+  transform: scale(1.02);
+}
+
+.pill:active {
+  transform: scale(0.96);
+}
