@@ -874,19 +874,19 @@ Point 23-27 (bassin)   → Effets de tronc
 |---|---|---|---|
 | FN-01 | Commentaires live | Déclenchés < 1s après événement | < 2s |
 | FN-02 | Mode magique obligatoire | Toujours activé | 100% |
-| FN-03 | Effets 2x plus fréquents | ≥ 2x vs normal | ≥ 1.5x |
-| FN-04 | Sourire déclenché | ≥ 1 sourire par session | ≥ 0.5 |
-| FN-05 | Partage effectué | ≥ 30% des sessions partagées | ≥ 15% |
+| FN-03 | Effets plus fréquents en Fun | ≥ 1.5x vs normal | ≥ 1.2x |
+| FN-04 | Sourire déclenché | ≥ 50% des sessions ont ≥ 1 sourire | ≥ 30% |
+| FN-05 | Partage effectué (KPI produit) | ≥ 30% des sessions partagées | ≥ 15% |
 
 ### 15.3 Mode Rythmé
 
 | # | Critère | Cible | Seuil |
 |---|---|---|---|
 | RY-01 | Sync musique/cadence | Latence < 200ms | < 500ms |
-| RY-02 | Mapping BPM cohérent | Cadence 1-5/s → BPM 56-180 | Progressif |
+| RY-02 | Mapping BPM cohérent | Cadence 1-5/s → BPM 84-180 | Progressif |
 | RY-03 | Import musique | Fonctionne | 100% |
 | RY-04 | Sélection passages | Ergonomique | 100% |
-| RY-05 | Musique enregistrée | Présente dans le replay | 100% |
+| RY-05 | Musique enregistrée | Présente dans le replay (mixage audio nécessaire) | 100% |
 
 ### 15.4 Mode Magique
 
@@ -894,7 +894,7 @@ Point 23-27 (bassin)   → Effets de tronc
 |---|---|---|---|
 | MG-01 | Emoji apparu au bon moment | Latence < 100ms | < 200ms |
 | MG-02 | Bon pack pour le mouvement | Mapping correct | 100% |
-| MG-03 | Départ du bon point squelettique | Erreur < 50px | < 100px |
+| MG-03 | Départ du bon point squelettique | Erreur < 5% | < 10% |
 | MG-04 | Nombre dynamique (1-5) | Adapté à l'intensité | 100% |
 | MG-05 | Nettoyage automatique | 0 emoji orphelin | ≤ 2 |
 | MG-06 | Mode Fun exagéré | ≥ 2x emojis vs normal | ≥ 1.5x |
@@ -1040,7 +1040,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | # | Critère | Cible | Seuil | Test |
 |---|---|---|---|---|
 | GA-01 | Streaks | Compteur de jours | 100% | Test |
-| GA-02 | Succès débloqués | 13 succès | 100% | Check-list |
+| GA-02 | Succès débloqués | Les 13 succès sont implémentés et débloquables | 100% | Check-list |
 | GA-03 | Défis du jour | Objectif aléatoire | 100% | Test |
 | GA-04 | Niveaux de maîtrise | 3 niveaux | 100% | Test |
 | GA-05 | Goals proposés | Suggestion pertinente | 100% | Test |
@@ -1093,7 +1093,7 @@ Point 23-27 (bassin)   → Effets de tronc
 | DE-02 | Pas de layout shift | 0 px | 0 px | Observation |
 | DE-03 | Animations fluides | 60 fps | ≥ 30 fps | DevTools |
 | DE-04 | Bouton retour universel | Présent partout | 100% | Test |
-| DE-05 | Bouton Stop unique | Flottant uniquement | 100% | Vérification |
+| DE-05 | Bouton Stop unique | Flottant uniquement (dock supprimé) | 100% | Vérification |
 | DE-06 | Réglages enrichis | Reset + recalibrer | 100% | Test |
 | DE-07 | Sélection caméra | Front/back | 100% | Test |
 | DE-08 | Mode "Pour toi" | Recommandation | 100% | Test |
@@ -1129,8 +1129,8 @@ Point 23-27 (bassin)   → Effets de tronc
 | PW-03 | Installation écran d'accueil | Fonctionne | 100% | Test |
 | PW-04 | Offline complet | Fonctionne | 100% | Test avion |
 | PW-05 | Loader splashscreen | Fun et animé | 100% | Test |
-| PW-06 | Modèle MediaPipe local | Chargé au 1er start | 100% | Test |
-| PW-07 | Recharge sans cache | Force update | 100% | Test |
+| PW-06 | Modèle MediaPipe téléchargé | Chargé au 1er start (cache) | 100% | Test |
+| PW-07 | Mise à jour service worker | Force update + reload | 100% | Test |
 
 ---
 
