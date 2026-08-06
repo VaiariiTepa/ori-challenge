@@ -1,7 +1,8 @@
 # ANIMATIONS TECHNIQUES — Ori-Challenge
 
-> Animations complexes avec Anime.js (timelines, staggering, path morphing).
-> Pour les animations de score, calibration, transitions et Mode Magique.
+> Animations complexes avec GSAP (timelines, staggering, path morphing).
+> GSAP est la bibliothèque d'animation unique du projet (décision documentation 2026-08-05).
+> Pour les scores, calibration, transitions et Mode Magique.
 
 ---
 
@@ -10,84 +11,84 @@
 ### 1.1 Animation d'accueil (Home Entry)
 
 ```js
-const homeEntry = anime.timeline({
-  easing: "spring(1, 80, 10, 0)",
-  duration: 800
+const homeEntry = gsap.timeline({
+  defaults: { ease: "elastic.out(1, 0.3)" }
 });
 
 homeEntry
-  .add({
-    targets: ".home-header",
-    translateY: [-30, 0],
-    opacity: [0, 1],
-    duration: 600
+  .to(".home-header", {
+    y: -30,
+    autoAlpha: 0,
+    duration: 0.6
+  }, 0)
+  .to(".home-header", {
+    y: 0,
+    autoAlpha: 1,
+    duration: 0.6
   })
-  .add({
-    targets: ".mode-card",
-    translateY: [50, 0],
-    opacity: [0, 1],
-    delay: anime.stagger(100),
-    duration: 600
-  }, "-=400")
-  .add({
-    targets: ".daily-challenge",
-    scale: [0.9, 1],
-    opacity: [0, 1],
-    duration: 400
-  }, "-=200");
+  .to(".mode-card", {
+    y: 50,
+    autoAlpha: 0,
+    duration: 0.6
+  }, 0.2)
+  .to(".mode-card", {
+    y: 0,
+    autoAlpha: 1,
+    duration: 0.6,
+    stagger: 0.1
+  })
+  .to(".daily-challenge", {
+    scale: 0.9,
+    autoAlpha: 0,
+    duration: 0.4
+  }, 0.4)
+  .to(".daily-challenge", {
+    scale: 1,
+    autoAlpha: 1,
+    duration: 0.4
+  });
 ```
 
 ### 1.2 Animation de résultat (Result Entry)
 
 ```js
-const resultEntry = anime.timeline({
-  easing: "spring(1, 80, 10, 0)",
-  duration: 1000
+const resultEntry = gsap.timeline({
+  defaults: { ease: "elastic.out(1, 0.3)" }
 });
 
 resultEntry
-  .add({
-    targets: ".score-display",
-    scale: [0.3, 1.2, 1],
-    opacity: [0, 1],
-    duration: 800
+  .fromTo(".score-display",
+    { scale: 0.3, autoAlpha: 0 },
+    { scale: 1.2, autoAlpha: 1, duration: 0.8 })
+  .to(".score-display", {
+    scale: 1,
+    duration: 0.4
   })
-  .add({
-    targets: ".result-badge",
-    scale: [0, 1],
-    rotate: [-180, 0],
-    duration: 600
-  }, "-=400")
-  .add({
-    targets: ".result-stats",
-    translateY: [20, 0],
-    opacity: [0, 1],
-    delay: anime.stagger(50),
-    duration: 400
-  }, "-=200");
+  .fromTo(".result-badge",
+    { scale: 0, rotation: -180, autoAlpha: 0 },
+    { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.6 },
+    "-=0.4")
+  .fromTo(".result-stats",
+    { y: 20, autoAlpha: 0 },
+    { y: 0, autoAlpha: 1, duration: 0.4, stagger: 0.05 },
+    "-=0.2");
 ```
 
 ### 1.3 Animation de calibration
 
 ```js
-const calibrationEntry = anime.timeline({
-  easing: "spring(1, 80, 10, 0)",
-  duration: 600
+const calibrationEntry = gsap.timeline({
+  defaults: { ease: "elastic.out(1, 0.3)" }
 });
 
 calibrationEntry
-  .add({
-    targets: ".calibration-frame",
-    scale: [0.8, 1],
-    opacity: [0, 1],
-    duration: 500
-  })
-  .add({
-    targets: ".check-item",
-    scale: [0, 1],
-    delay: anime.stagger(80),
-    duration: 400
-  }, "-=300");
+  .fromTo(".calibration-frame",
+    { scale: 0.8, autoAlpha: 0 },
+    { scale: 1, autoAlpha: 1, duration: 0.5 })
+  .fromTo(".check-item",
+    { scale: 0, autoAlpha: 0 },
+    { scale: 1, autoAlpha: 1, duration: 0.4, stagger: 0.08 },
+    "-=0.3");
 ```
 
 ---
@@ -97,53 +98,60 @@ calibrationEntry
 ### 2.1 Liste de modes (Home)
 
 ```js
-anime({
-  targets: ".mode-card",
-  translateY: [30, 0],
-  opacity: [0, 1],
-  delay: anime.stagger(100, { start: 200 }),
-  easing: "spring(1, 80, 10, 0)",
-  duration: 600
-});
+gsap.fromTo(".mode-card",
+  { y: 30, autoAlpha: 0 },
+  {
+    y: 0,
+    autoAlpha: 1,
+    delay: 0.2,
+    stagger: 0.1,
+    ease: "elastic.out(1, 0.3)",
+    duration: 0.6
+  });
 ```
 
 ### 2.2 Liste historique
 
 ```js
-anime({
-  targets: ".history-item",
-  translateX: [-50, 0],
-  opacity: [0, 1],
-  delay: anime.stagger(60),
-  easing: "spring(1, 80, 10, 0)",
-  duration: 500
-});
+gsap.fromTo(".history-item",
+  { x: -50, autoAlpha: 0 },
+  {
+    x: 0,
+    autoAlpha: 1,
+    stagger: 0.06,
+    ease: "elastic.out(1, 0.3)",
+    duration: 0.5
+  });
 ```
 
 ### 2.3 Succès débloqués (Stats)
 
 ```js
-anime({
-  targets: ".success-badge",
-  scale: [0, 1],
-  rotate: [-180, 0],
-  delay: anime.stagger(80, { start: 500 }),
-  easing: "spring(1, 60, 10, 0)",
-  duration: 600
-});
+gsap.fromTo(".success-badge",
+  { scale: 0, rotation: -180, autoAlpha: 0 },
+  {
+    scale: 1,
+    rotation: 0,
+    autoAlpha: 1,
+    delay: 0.5,
+    stagger: 0.08,
+    ease: "elastic.out(1, 0.5)",
+    duration: 0.6
+  });
 ```
 
 ### 2.4 Packs d'effets (Mode Magique)
 
 ```js
-anime({
-  targets: ".pack-item",
-  translateY: [20, 0],
-  opacity: [0, 1],
-  delay: anime.stagger(50),
-  easing: "spring(1, 80, 10, 0)",
-  duration: 400
-});
+gsap.fromTo(".pack-item",
+  { y: 20, autoAlpha: 0 },
+  {
+    y: 0,
+    autoAlpha: 1,
+    stagger: 0.05,
+    ease: "elastic.out(1, 0.3)",
+    duration: 0.4
+  });
 ```
 
 ---
@@ -153,29 +161,33 @@ anime({
 ### 3.1 Count Up (début de session)
 
 ```js
-const scoreCountUp = anime({
-  targets: ".score-display",
-  innerHTML: [0, 42],
-  round: 1,
-  easing: "easeOutExpo",
-  duration: 2000,
-  update: function() {
-    document.querySelector(".score-display").innerHTML = 
-      Math.round(scoreCountUp.animations[0].currentValue);
-  }
-});
+function scoreCountUp(target) {
+  const obj = { value: 0 };
+  gsap.to(obj, {
+    value: target,
+    duration: 2,
+    ease: "expo.out",
+    onUpdate: () => {
+      document.querySelector(".score-display").textContent =
+        Math.round(obj.value);
+    }
+  });
+}
 ```
 
 ### 3.2 Score Hit (chaque roulement)
 
 ```js
 function scoreHit() {
-  anime({
-    targets: ".score-display",
-    scale: [1, 1.3, 1],
-    duration: 300,
-    easing: "spring(1, 80, 10, 0)"
-  });
+  gsap.fromTo(".score-display",
+    { scale: 1 },
+    {
+      scale: 1.3,
+      yoyo: true,
+      repeat: 1,
+      duration: 0.15,
+      ease: "elastic.out(1, 0.3)"
+    });
 }
 ```
 
@@ -183,26 +195,18 @@ function scoreHit() {
 
 ```js
 function scoreDizaine() {
-  anime.timeline()
-    .add({
-      targets: ".score-display",
-      scale: [1, 1.5],
-      textShadow: [
-        "0 0 30px rgba(225,29,72,0.4)",
-        "0 0 60px rgba(225,29,72,0.8)"
-      ],
-      duration: 250,
-      easing: "easeOutQuad"
+  gsap.timeline()
+    .to(".score-display", {
+      scale: 1.5,
+      textShadow: "0 0 60px rgba(225,29,72,0.8)",
+      duration: 0.25,
+      ease: "power2.out"
     })
-    .add({
-      targets: ".score-display",
-      scale: [1.5, 1],
-      textShadow: [
-        "0 0 60px rgba(225,29,72,0.8)",
-        "0 0 30px rgba(225,29,72,0.4)"
-      ],
-      duration: 250,
-      easing: "spring(1, 80, 10, 0)"
+    .to(".score-display", {
+      scale: 1,
+      textShadow: "0 0 30px rgba(225,29,72,0.4)",
+      duration: 0.25,
+      ease: "elastic.out(1, 0.3)"
     });
 }
 ```
@@ -211,21 +215,30 @@ function scoreDizaine() {
 
 ```js
 function scoreRecord() {
-  const tl = anime.timeline({
-    easing: "spring(1, 80, 10, 0)"
+  const tl = gsap.timeline({
+    defaults: { ease: "elastic.out(1, 0.3)" }
   });
-  
-  tl.add({
-    targets: ".score-display",
-    scale: [1, 1.3, 0.9, 1.1, 1],
-    duration: 800
-  }).add({
-    targets: ".record-badge",
-    scale: [0, 1],
-    rotate: [-180, 0],
-    opacity: [0, 1],
-    duration: 600
-  }, "-=400");
+
+  tl.to(".score-display", {
+    scale: 1.3,
+    duration: 0.2
+  })
+  .to(".score-display", {
+    scale: 0.9,
+    duration: 0.15
+  })
+  .to(".score-display", {
+    scale: 1.1,
+    duration: 0.15
+  })
+  .to(".score-display", {
+    scale: 1,
+    duration: 0.15
+  })
+  .fromTo(".record-badge",
+    { scale: 0, rotation: -180, autoAlpha: 0 },
+    { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.6 },
+    "-=0.4");
 }
 ```
 
@@ -236,28 +249,29 @@ function scoreRecord() {
 ### 4.1 Countdown (3, 2, 1, GO!)
 
 ```js
-const countdown = anime.timeline({
-  easing: "easeOutQuad"
+const countdown = gsap.timeline({
+  defaults: { ease: "power2.out" }
 });
 
 countdown
-  .add({
-    targets: ".countdown-number",
-    scale: [2, 1],
-    opacity: [0, 1],
-    duration: 500
+  .fromTo(".countdown-number",
+    { scale: 2, autoAlpha: 0 },
+    { scale: 1, autoAlpha: 1, duration: 0.5 })
+  .to(".countdown-number", {
+    scale: 2,
+    autoAlpha: 0,
+    duration: 0.5
   })
-  .add({
-    targets: ".countdown-number",
-    scale: [1, 2],
-    opacity: [1, 0],
-    duration: 500
-  })
-  .add({
-    targets: ".countdown-go",
-    scale: [0.5, 1.5],
-    opacity: [0, 1, 0],
-    duration: 800
+  .fromTo(".countdown-go",
+    { scale: 0.5, autoAlpha: 0 },
+    {
+      scale: 1.5,
+      autoAlpha: 1,
+      duration: 0.4
+    })
+  .to(".countdown-go", {
+    autoAlpha: 0,
+    duration: 0.4
   });
 ```
 
@@ -265,12 +279,12 @@ countdown
 
 ```js
 function timerWarning() {
-  anime({
-    targets: ".timer",
-    scale: [1, 1.05, 1],
-    duration: 500,
-    loop: true,
-    easing: "easeInOutSine"
+  gsap.to(".timer", {
+    scale: 1.05,
+    repeat: -1,
+    yoyo: true,
+    duration: 0.25,
+    ease: "sine.inOut"
   });
 }
 ```
@@ -279,13 +293,13 @@ function timerWarning() {
 
 ```js
 function timerDanger() {
-  anime({
-    targets: ".timer",
-    scale: [1, 1.1, 1],
-    color: ["#FAFAFA", "#E11D48", "#FAFAFA"],
-    duration: 300,
-    loop: true,
-    easing: "easeInOutSine"
+  gsap.to(".timer", {
+    scale: 1.1,
+    color: "#E11D48",
+    repeat: -1,
+    yoyo: true,
+    duration: 0.15,
+    ease: "sine.inOut"
   });
 }
 ```
@@ -298,20 +312,24 @@ function timerDanger() {
 
 ```js
 function calibrationProgress(current, total) {
-  anime({
-    targets: ".calibration-bar",
-    width: [`${(current / total) * 100}%`],
-    duration: 500,
-    easing: "easeOutQuad"
+  gsap.to(".calibration-bar", {
+    width: `${(current / total) * 100}%`,
+    duration: 0.5,
+    ease: "power2.out"
   });
-  
-  anime({
-    targets: `.check-item:nth-child(${current})`,
-    scale: [0, 1.2, 1],
-    backgroundColor: ["#1A1A1A", "#22C55E"],
-    duration: 400,
-    easing: "spring(1, 80, 10, 0)"
-  });
+
+  gsap.fromTo(`.check-item:nth-child(${current})`,
+    { scale: 0, backgroundColor: "#1A1A1A" },
+    {
+      scale: 1.2,
+      backgroundColor: "#22C55E",
+      duration: 0.2,
+      ease: "elastic.out(1, 0.3)"
+    })
+    .to(`.check-item:nth-child(${current})`, {
+      scale: 1,
+      duration: 0.2
+    });
 }
 ```
 
@@ -319,31 +337,38 @@ function calibrationProgress(current, total) {
 
 ```js
 function calibrationSuccess() {
-  const tl = anime.timeline();
-  
-  tl.add({
-    targets: ".calibration-frame",
-    borderColor: ["rgba(255,255,255,0.1)", "#22C55E"],
-    duration: 300
-  }).add({
-    targets: ".check-item",
-    scale: [1, 1.3, 1],
-    delay: anime.stagger(50),
-    duration: 300
-  }, "-=200");
+  const tl = gsap.timeline();
+
+  tl.to(".calibration-frame", {
+    borderColor: "#22C55E",
+    duration: 0.3
+  })
+  .to(".check-item", {
+    scale: 1.3,
+    stagger: 0.05,
+    duration: 0.15,
+    yoyo: true,
+    repeat: 1
+  }, "-=0.2");
 }
 ```
 
-### 3.3 Échec calibration
+### 5.3 Échec calibration
 
 ```js
 function calibrationFail() {
-  anime({
-    targets: ".calibration-frame",
-    translateX: [0, -10, 10, -10, 10, 0],
-    borderColor: ["rgba(255,255,255,0.1)", "#E11D48", "rgba(255,255,255,0.1)"],
-    duration: 400,
-    easing: "easeInOutSine"
+  gsap.to(".calibration-frame", {
+    x: 0,
+    keyframes: [
+      { x: -10, duration: 0.05 },
+      { x: 10, duration: 0.1 },
+      { x: -10, duration: 0.1 },
+      { x: 10, duration: 0.1 },
+      { x: 0, duration: 0.05 }
+    ],
+    borderColor: "#E11D48",
+    duration: 0.4,
+    ease: "sine.inOut"
   });
 }
 ```
@@ -362,17 +387,26 @@ function spawnEmoji(x, y, emoji) {
   el.style.left = `${x}px`;
   el.style.top = `${y}px`;
   document.querySelector('.stage').appendChild(el);
-  
-  anime({
-    targets: el,
-    scale: [0, 1.2, 1],
-    translateY: [0, -50],
-    opacity: [0, 1, 0],
-    rotate: [anime.random(-30, 30), 0],
-    duration: 800,
-    easing: "spring(1, 60, 10, 0)",
-    complete: () => el.remove()
-  });
+
+  gsap.fromTo(el,
+    {
+      scale: 0,
+      rotation: gsap.utils.random(-30, 30),
+      y: 0,
+      autoAlpha: 0
+    },
+    {
+      scale: 1.2,
+      y: -50,
+      autoAlpha: 1,
+      duration: 0.4,
+      ease: "elastic.out(1, 0.5)"
+    })
+    .to(el, {
+      autoAlpha: 0,
+      duration: 0.4,
+      onComplete: () => el.remove()
+    });
 }
 ```
 
@@ -381,7 +415,7 @@ function spawnEmoji(x, y, emoji) {
 ```js
 function emojiExplosion(x, y, pack) {
   const emojis = pack || ['✨', '🌟', '⭐', '💫'];
-  
+
   emojis.forEach((emoji, i) => {
     const el = document.createElement('div');
     el.className = 'emoji';
@@ -389,19 +423,30 @@ function emojiExplosion(x, y, pack) {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     document.querySelector('.stage').appendChild(el);
-    
-    anime({
-      targets: el,
-      translateX: [0, anime.random(-100, 100)],
-      translateY: [0, anime.random(-100, -50)],
-      scale: [0, 1.5, 0],
-      opacity: [0, 1, 0],
-      rotate: [0, anime.random(-180, 180)],
-      duration: 1000,
-      delay: i * 50,
-      easing: "easeOutQuad",
-      complete: () => el.remove()
-    });
+
+    gsap.fromTo(el,
+      {
+        x: 0,
+        y: 0,
+        scale: 0,
+        rotation: 0,
+        autoAlpha: 0
+      },
+      {
+        x: gsap.utils.random(-100, 100),
+        y: gsap.utils.random(-100, -50),
+        scale: 1.5,
+        rotation: gsap.utils.random(-180, 180),
+        autoAlpha: 1,
+        duration: 0.5,
+        delay: i * 0.05,
+        ease: "power2.out"
+      })
+      .to(el, {
+        autoAlpha: 0,
+        duration: 0.5,
+        onComplete: () => el.remove()
+      });
   });
 }
 ```
@@ -410,24 +455,24 @@ function emojiExplosion(x, y, pack) {
 
 ```js
 function switchPack(packName) {
-  anime.timeline()
-    .add({
-      targets: ".emoji-container",
-      scale: [1, 0],
-      opacity: [1, 0],
-      duration: 200,
-      easing: "easeInQuad",
-      complete: () => {
+  gsap.timeline()
+    .to(".emoji-container", {
+      scale: 0,
+      autoAlpha: 0,
+      duration: 0.2,
+      ease: "power2.in",
+      onComplete: () => {
         // Changer le pack
       }
     })
-    .add({
-      targets: ".emoji-container",
-      scale: [0, 1],
-      opacity: [0, 1],
-      duration: 300,
-      easing: "spring(1, 80, 10, 0)"
-    });
+    .fromTo(".emoji-container",
+      { scale: 0, autoAlpha: 0 },
+      {
+        scale: 1,
+        autoAlpha: 1,
+        duration: 0.3,
+        ease: "elastic.out(1, 0.3)"
+      });
 }
 ```
 
@@ -439,21 +484,18 @@ function switchPack(packName) {
 
 ```js
 function transitionForward(outEl, inEl) {
-  const tl = anime.timeline();
-  
-  tl.add({
-    targets: outEl,
-    translateX: [0, "-100%"],
-    opacity: [1, 0],
-    duration: 300,
-    easing: "easeInQuad"
-  }).add({
-    targets: inEl,
-    translateX: ["100%", 0],
-    opacity: [0, 1],
-    duration: 300,
-    easing: "easeOutQuad"
-  }, "-=300");
+  const tl = gsap.timeline();
+
+  tl.to(outEl, {
+    x: "-100%",
+    autoAlpha: 0,
+    duration: 0.3,
+    ease: "power2.in"
+  })
+  .fromTo(inEl,
+    { x: "100%", autoAlpha: 0 },
+    { x: 0, autoAlpha: 1, duration: 0.3, ease: "power2.out" },
+    "-=0.3");
 }
 ```
 
@@ -461,21 +503,18 @@ function transitionForward(outEl, inEl) {
 
 ```js
 function transitionBack(outEl, inEl) {
-  const tl = anime.timeline();
-  
-  tl.add({
-    targets: outEl,
-    translateX: [0, "100%"],
-    opacity: [1, 0],
-    duration: 300,
-    easing: "easeInQuad"
-  }).add({
-    targets: inEl,
-    translateX: ["-100%", 0],
-    opacity: [0, 1],
-    duration: 300,
-    easing: "easeOutQuad"
-  }, "-=300");
+  const tl = gsap.timeline();
+
+  tl.to(outEl, {
+    x: "100%",
+    autoAlpha: 0,
+    duration: 0.3,
+    ease: "power2.in"
+  })
+  .fromTo(inEl,
+    { x: "-100%", autoAlpha: 0 },
+    { x: 0, autoAlpha: 1, duration: 0.3, ease: "power2.out" },
+    "-=0.3");
 }
 ```
 
@@ -483,22 +522,17 @@ function transitionBack(outEl, inEl) {
 
 ```js
 function openModal(modal) {
-  anime({
-    targets: modal,
-    scale: [0.9, 1],
-    opacity: [0, 1],
-    duration: 300,
-    easing: "spring(1, 80, 10, 0)"
-  });
+  gsap.fromTo(modal,
+    { scale: 0.9, autoAlpha: 0 },
+    { scale: 1, autoAlpha: 1, duration: 0.3, ease: "elastic.out(1, 0.3)" });
 }
 
 function closeModal(modal) {
-  anime({
-    targets: modal,
-    scale: [1, 0.9],
-    opacity: [1, 0],
-    duration: 200,
-    easing: "easeInQuad"
+  gsap.to(modal, {
+    scale: 0.9,
+    autoAlpha: 0,
+    duration: 0.2,
+    ease: "power2.in"
   });
 }
 ```
@@ -510,68 +544,58 @@ function closeModal(modal) {
 ### 8.1 Logo animé (Splash)
 
 ```js
-anime({
-  targets: ".logo-path",
-  d: [
-    { value: "M10 80 C 40 10, 65 10, 95 80 S 150 150, 180 80" },
-    { value: "M10 80 C 40 10, 65 10, 95 80 S 150 150, 180 80" }
-  ],
-  duration: 2000,
-  loop: true,
-  direction: "alternate",
-  easing: "easeInOutQuad"
+gsap.to(".logo-path", {
+  attr: {
+    d: "M10 80 C 40 10, 65 10, 95 80 S 150 150, 180 80"
+  },
+  duration: 2,
+  repeat: -1,
+  yoyo: true,
+  ease: "sine.inOut"
 });
 ```
 
 ### 8.2 Icône check (succès)
 
 ```js
-anime.timeline()
-  .add({
-    targets: ".check-circle",
-    strokeDashoffset: [anime.setDashoffset, 0],
-    duration: 400,
-    easing: "easeOutQuad"
-  })
-  .add({
-    targets: ".check-path",
-    strokeDashoffset: [anime.setDashoffset, 0],
-    duration: 200,
-    easing: "easeOutQuad"
-  }, "-=200");
+gsap.timeline()
+  .fromTo(".check-circle",
+    { strokeDashoffset: 126 },
+    { strokeDashoffset: 0, duration: 0.4, ease: "power2.out" })
+  .fromTo(".check-path",
+    { strokeDashoffset: 30 },
+    { strokeDashoffset: 0, duration: 0.2, ease: "power2.out" },
+    "-=0.2");
 ```
 
 ---
 
 ## 9. EASING PERSONNALISÉ
 
-### 9.1 Courbes disponibles
+### 9.1 Courbes disponibles (GSAP)
 
 | Nom | Usage | Valeur |
 |-----|-------|--------|
-| **Spring** | Interactions physiques | `spring(1, 80, 10, 0)` |
-| **Elastic** | Bounce prononcé | `elastic.out(1, 0.3)` |
-| **Ease Out Quad** | Entrée douce | `easeOutQuad` |
-| **Ease In Quad** | Sortie douce | `easeInQuad` |
-| **Ease InOut Sine** | Pulse | `easeInOutSine` |
-| **Linear** | Progression | `linear` |
+| **Elastic** | Interactions physiques (bounce) | `elastic.out(1, 0.3)` |
+| **Back** | Overshoot léger | `back.out(1.7)` |
+| **Power 2 Out** | Entrée douce | `power2.out` |
+| **Power 2 In** | Sortie douce | `power2.in` |
+| **Sine InOut** | Pulse | `sine.inOut` |
+| **Expo Out** | Count-up / progression | `expo.out` |
 
 ### 9.2 Code
 
 ```js
-// Spring (défaut)
-anime({ targets: ".el", x: 100, easing: "spring(1, 80, 10, 0)" });
+// Elastic (bounce prononcé)
+gsap.to(el, { x: 100, ease: "elastic.out(1, 0.3)" });
 
-// Elastic (bounce)
-anime({ targets: ".el", scale: 1, easing: "elastic.out(1, 0.3)" });
+// Back (overshoot léger)
+gsap.to(el, { scale: 1, ease: "back.out(1.7)" });
 
-// Stagger avec spring
-anime({
-  targets: ".item",
-  translateY: [30, 0],
-  delay: anime.stagger(100),
-  easing: "spring(1, 80, 10, 0)"
-});
+// Stagger avec elastic
+gsap.fromTo(".item",
+  { y: 30, autoAlpha: 0 },
+  { y: 0, autoAlpha: 1, delay: 0.1, stagger: 0.1, ease: "elastic.out(1, 0.3)" });
 ```
 
 ---
@@ -583,8 +607,8 @@ anime({
 | Règle | Application |
 |-------|-------------|
 | **will-change** | Sur éléments animés |
-| **transform/opacity** | Uniquement ces propriétés |
-| **requestAnimationFrame** | Anime.js utilise RAF nativement |
+| **transform/opacity** | Uniquement ces propriétés (autoAlpha GSAP gère opacity+visibility) |
+| **requestAnimationFrame** | GSAP utilise RAF nativement |
 | **GPU acceleration** | `translate3d` au lieu de `translate` |
 
 ### 10.2 Code
@@ -623,7 +647,7 @@ anime({
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 if (reducedMotion) {
-  anime.remove(".animated");
+  gsap.globalTimeline.clear();
 }
 ```
 

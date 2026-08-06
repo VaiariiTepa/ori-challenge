@@ -29,7 +29,6 @@
 | Primary | `#E11D48` | `--primary` |
 | Primary gradient | `linear-gradient(135deg, #E11D48, #FB7185)` | `--primary-grad` |
 | Secondary | `#FB7185` | `--secondary` |
-| Accent | `#2563EB` | `--accent` |
 | Text | `#FAFAFA` | `--text` |
 | Text muted | `#A3A3A3` | `--text-muted` |
 | Success | `#22C55E` | `--success` |
@@ -408,7 +407,7 @@
 | Étoiles | ✨ 🌟 ⭐ 💫 |
 | Feu | 🔥 💥 ⚡ ☄️ |
 | Océan | 🌊 🐚 🐬 💧 |
-| Fleur | 🌸 🌺 🦋 🌈 |
+| Fleur | 🌸 🌺 🦋 🍃 |
 | Arc-en-ciel | 🌈 💎 🔮 ✨ |
 | Fun | 🎉 🥳 🤩 😎 |
 | Halloween | 👻 🎃 🦇 💀 |
@@ -429,7 +428,6 @@
   --primary: #E11D48;
   --primary-grad: linear-gradient(135deg, #E11D48 0%, #FB7185 100%);
   --secondary: #FB7185;
-  --accent: #2563EB;
   --text: #FAFAFA;
   --text-muted: #A3A3A3;
   --success: #22C55E;

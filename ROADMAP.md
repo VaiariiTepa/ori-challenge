@@ -72,14 +72,14 @@ Le cœur du produit : comptage fa'arapu, calibration, run, résultat.
 | 2.5 | `modes.js` | MediaPipe Setup | Chargement PoseLandmarker, détection 33 points |
 | 2.6 | `modes.js` | Calibration | 3 mouvements naturels, amplitude médiane, stockage localStorage |
 | 2.7 | `modes.js` | Comptage | OneEuro filter, détection cycles, hit validation, angle ≤ 35° |
-| 2.8 | `modes.js` | Challenge Mode | Sprint (15s), Endurance (60s), Cadence max (30s), 3 profils vitesse |
+| 2.8 | `modes.js` | Challenge Mode | 3 types de tempo de roulement (Sprint / Endurance / Cadence max) × timing au choix 15s/30s/60s, 3 profils vitesse |
 | 2.9 | `modes.js` | Scoring | Calcul score, régularité, cadence moyenne/max |
 
 ### Frontend
 
 | # | Écran | Tâches |
 |---|-------|--------|
-| 2.1 | **Configuration Challenge** | Sélection durée (15s/30s/60s), sélection vitesse (Standard/Rapide/Turbo), toggle Magique (défaut OFF), affichage record, CTA Lancer |
+| 2.1 | **Configuration Challenge** | Sélection type de tempo (Sprint/Endurance/Cadence max), sélection durée (15s/30s/60s), sélection vitesse (Standard/Rapide/Turbo), toggle Magique (défaut OFF), affichage record, CTA Lancer |
 | 2.2 | **Calibration** | Fullscreen caméra, overlay squelette, 5 checks (pose/angle/frame/lumière/immobilité), progression 0/3, retry auto, Départ direct si déjà calibré |
 | 2.3 | **Countdown** | 3-2-1-GO!, animation scale, transition vers Run |
 | 2.4 | **Run** | Fullscreen caméra, overlay score géant (glow), timer (JetBrains Mono), contrôles flottants (Stop, Flip, Magique), BPM visuel (Rythmé) |
@@ -136,7 +136,7 @@ Ajouter le fun (défis, points Fun) et les effets visuels (particules, emojis).
 
 | # | Module | Tâche | Description |
 |---|--------|-------|-------------|
-| 4.1 | `modes.js` | Fun Mode | Pas de comptage, points Fun (énergie du mouvement), défis surprises |
+| 4.1 | `modes.js` | Fun Mode | Pas de comptage de fa'arapu, points Fun (complexité × vitesse × variété + bonus riff, voir CDC §6.10), défis surprises |
 | 4.2 | `magic.js` | Particle System | Spawn, update, draw particules (max 200) |
 | 4.3 | `magic.js` | Packs | 9 packs d'effets (Étoiles, Feu, Océan, Fleur, Arc-en-ciel, Fun, Halloween, Noël, Premium) |
 | 4.4 | `magic.js` | Déclencheurs | Roulement (spawn), dizaine (explosion), record (explosion massive), accélération (trainée) |
@@ -281,7 +281,7 @@ ori-challenge/
     ├── DESIGN-SYSTEM.md    # Design system UI/UX
     ├── TRANSITIONS.md      # Transitions & navigation
     ├── MOTION-DESIGN.md    # Micro-interactions
-    ├── ANIMATIONS-TECHNIQUES.md  # Animations Anime.js
+    ├── ANIMATIONS-TECHNIQUES.md  # Animations GSAP
     ├── EFFETS-VISUELS.md   # Particules & effets
     └── ROADMAP.md          # Ce document
 ```

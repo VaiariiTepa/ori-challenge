@@ -19,7 +19,7 @@
 | Fonctionnalité | Détail | Statut |
 |---|---|---|
 | **Comptage fa'arapu** | MediaPipe PoseLandmarker, squelette 33 points, filtre OneEuro, calibration adaptative (3 mouvements naturels), détection épaules/hanches | ✅ Stable |
-| **3 modes d'effort** | Sprint (15s), Endurance (60s), Cadence max (30s sur fenêtre 3s) | ✅ |
+| **3 types de tempo de roulement** (Ori Challenge) | Sprint, Endurance, Cadence max — définissent le tempo visé ; le timing reste 15s/30s/60s au choix | ✅ |
 | **3 profils de vitesse** | Standard (110ms/.52), Rapide (90ms/.38), Turbo (80ms/.28) | ✅ |
 | **Calibration adaptative** | Analyse 3 mouvements → amplitude médiane → seuils personnalisés | ✅ |
 | **Détection angle** | worldLandmarks hanches 23/24, atan2(Z,X), accepté si ≤ 35° (face/dos/danse libre) | ✅ |
@@ -164,7 +164,7 @@ cadence mesurée (cycles/s) → mappée en BPM → ajustement playbackRate
 **Mode "Ori Challenge"** :
 
 ```
-Accueil → [Défi du jour ?] → Durée → Vitesse → [Calibration?] → Caméra → Setup → Countdown → Run → Résultat
+Accueil → [Défi du jour ?] → Type de tempo (Sprint/Endurance/Cadence) → Durée → Vitesse → [Calibration?] → Caméra → Setup → Countdown → Run → Résultat
 ```
 
 - **Défi du jour** : proposition d'objectif aléatoire affichée sur l'accueil (ex: "30 en 15s") — **pure suggestion, non contraignante** : le joueur peut l'ignorer librement, elle ne pré-sélectionne ni verrouille aucune session

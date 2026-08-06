@@ -202,22 +202,38 @@ function handleScrollOvershoot(overshoot) {
 | **Score pop** | 0.6 | 0.2 | Bounce joyeux |
 | **Confetti** | 0.7 | 0.5 | Chute naturelle |
 
-### 4.2 Code des springs
+### 4.2 Code des springs (GSAP)
 
 ```js
-import { animate } from 'motion';
+import { gsap } from 'gsap';
 
 // Critically damped (défaut)
-animate(el, { y: 0 }, { type: 'spring', bounce: 0, duration: 0.4 });
+gsap.to(el, {
+  y: 0,
+  ease: 'power3.out',
+  duration: 0.4
+});
 
 // Momentum (flick)
-animate(el, { x: target }, { type: 'spring', bounce: 0.2, duration: 0.4 });
+gsap.to(el, {
+  x: target,
+  ease: 'power2.out',
+  duration: 0.4
+});
 
 // Sheet
-animate(sheet, { y: 0 }, { type: 'spring', bounce: 0.2, duration: 0.3 });
+gsap.to(sheet, {
+  y: 0,
+  ease: 'elastic.out(1, 0.5)',
+  duration: 0.5
+});
 
 // Score pop
-animate(score, { scale: 1 }, { type: 'spring', bounce: 0.4, duration: 0.2 });
+gsap.to(score, {
+  scale: 1,
+  ease: 'elastic.out(1, 0.3)',
+  duration: 0.5
+});
 ```
 
 ---

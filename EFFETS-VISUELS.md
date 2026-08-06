@@ -1,13 +1,13 @@
 # EFFETS VISUELS & PARTICULES — Ori-Challenge
 
-> Effets visuels pour le Mode Magique, transitions SVG, filtres et particules.
-> Basé sur p5.js + SVG animations (adapté vanilla JS).
+> Effets visuels pour le Mode Magique, transitions SVG, filtres.
+> Basé sur GSAP + Canvas 2D natif (GSAP est la bibliothèque d'animation unique du projet).
 
 ---
 
 ## 1. MODE MAGIQUE — EFFETS VISUELS
 
-### 1.1 Système de particules (p5.js)
+### 1.1 Système de particules (Canvas 2D + GSAP)
 
 ```js
 // Configuration
@@ -33,32 +33,32 @@ class MagicParticle {
     this.rotation = Math.random() * Math.PI * 2;
     this.rotationSpeed = (Math.random() - 0.5) * 0.2;
     this.lifetime = PARTICLE_CONFIG.lifetime;
-    this.born = millis();
+    this.born = performance.now();
   }
-  
-  update() {
+
+  update(now) {
     this.x += this.vx;
     this.y += this.vy;
     this.vy += PARTICLE_CONFIG.gravity;
     this.vx *= PARTICLE_CONFIG.friction;
     this.rotation += this.rotationSpeed;
-    
-    const age = millis() - this.born;
+
+    const age = now - this.born;
     const progress = age / this.lifetime;
-    
+
     // Scale animation
     if (progress < 0.2) {
       this.scale = progress * 5; // 0 → 1 in first 20%
     } else {
       this.scale = 1;
     }
-    
+
     // Fade out
     if (progress > 0.7) {
       this.alpha = 1 - (progress - 0.7) / 0.3;
     }
   }
-  
+
   draw(ctx) {
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -71,21 +71,23 @@ class MagicParticle {
     ctx.fillText(this.emoji, 0, 0);
     ctx.restore();
   }
-  
-  isDead() {
-    return millis() - this.born > this.lifetime;
+
+  isDead(now) {
+    return now - this.born > this.lifetime;
   }
 }
 
-// Particle system
+// Particle system (lecture frame via requestAnimationFrame)
 class ParticleSystem {
-  constructor() {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
     this.particles = [];
     this.packs = {
       stars: ['✨', '🌟', '⭐', '💫'],
       fire: ['🔥', '💥', '⚡', '☄️'],
       ocean: ['🌊', '🐚', '🐬', '💧'],
-      flower: ['🌸', '🌺', '🦋', '🌈'],
+      flower: ['🌸', '🌺', '🦋', '🍃'],
       rainbow: ['🌈', '💎', '🔮', '✨'],
       fun: ['🎉', '🥳', '🤩', '😎'],
       halloween: ['👻', '🎃', '🦇', '💀'],
@@ -94,7 +96,7 @@ class ParticleSystem {
     };
     this.currentPack = 'stars';
   }
-  
+
   spawn(x, y, count = 1) {
     const emojis = this.packs[this.currentPack];
     for (let i = 0; i < count; i++) {
@@ -102,7 +104,7 @@ class ParticleSystem {
       this.particles.push(new MagicParticle(x, y, emoji));
     }
   }
-  
+
   spawnExplosion(x, y, pack) {
     const emojis = this.packs[pack] || this.packs.stars;
     for (let i = 0; i < 12; i++) {
@@ -114,30 +116,48 @@ class ParticleSystem {
       this.particles.push(p);
     }
   }
-  
-  update() {
+
+  update(now) {
     for (let i = this.particles.length - 1; i >= 0; i--) {
-      this.particles[i].update();
-      if (this.particles[i].isDead()) {
+      this.particles[i].update(now);
+      if (this.particles[i].isDead(now)) {
         this.particles.splice(i, 1);
       }
     }
   }
-  
-  draw(ctx) {
+
+  draw(now) {
+    const ctx = this.ctx;
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
     for (const p of this.particles) {
       p.draw(ctx);
     }
   }
-  
+
   setPack(pack) {
     this.currentPack = pack;
   }
-  
+
   clear() {
     this.particles = [];
   }
 }
+
+// Boucle de rendu (Canvas 2D natif)
+const system = new ParticleSystem(document.getElementById('magic-layer'));
+function magicLoop(now) {
+  system.update(now);
+  system.draw(now);
+  requestAnimationFrame(magicLoop);
+}
+requestAnimationFrame(magicLoop);
+
+// Aperçu de secousse/explosion avec GSAP (élément DOM flottant, si besoin hors canvas)
+gsap.to('.emoji', {
+  scale: 0,
+  opacity: 0,
+  duration: 0.4
+});
 ```
 
 ### 1.2 Effets par événement
@@ -246,6 +266,8 @@ function morphModalToFab() {
 
 ### 3.2 Grain (texture papier)
 
+> Utilisé sur les fonds **accueil / stats** (mode clair) pour la texture subtile — décision documentation 2026-08-05.
+
 ```svg
 <svg width="0" height="0">
   <defs>
@@ -262,18 +284,6 @@ function morphModalToFab() {
 .grain {
   filter: url(#grain);
 }
-```
-
-### 3.3 Flou de mouvement (motion blur)
-
-```svg
-<svg width="0" height="0">
-  <defs>
-    <filter id="motion-blur">
-      <feGaussianBlur stdDeviation="2 0" />
-    </filter>
-  </defs>
-</svg>
 ```
 
 ---
@@ -461,8 +471,7 @@ if (reducedMotion) {
 
 ### Filtres
 - [ ] Glow (score, record)
-- [ ] Grain (texture)
-- [ ] Motion blur
+- [ ] Grain (texture, fonds accueil/stats)
 
 ### Performance
 - [ ] 60fps sur animations
