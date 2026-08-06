@@ -64,7 +64,7 @@ async function renderHistory() {
     item.dataset.id = s.id;
     item.innerHTML = `
       <div class="history-thumb">
-        <span class="history-thumb-icon">${modeIcon(s.mode)}</span>
+        ${modeIcon(s.mode)}
         ${s.recordBreak ? '<span class="history-record">🏆</span>' : ''}
       </div>
       <div class="history-body">
