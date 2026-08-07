@@ -70,10 +70,11 @@ if not any_dead:
     print('(aucun)')
 
 # Vérif bonus : imports qui n'existent dans AUCUN module (import cassé)
-# Exonère les imports venant d'une URL externe (CDN) ou de 'node:...' —
-# ex. modes.js importe { FilesetResolver, PoseLandmarker } depuis l'URL
-# MediaPipe CDN : ce n'est PAS un import cassé, c'est un faux positif à ignorer.
-CDN_EXONERATED = {'FilesetResolver', 'PoseLandmarker', 'FilesetResolverCdn'}  # imports CDN connus
+# Exonère les imports venant d'une URL externe (CDN) ou de fichiers hors de
+# modules/ (vendor/) — ex. modes.js importe { FilesetResolver, PoseLandmarker }
+# depuis './vendor/mediapipe/.../vision_bundle.mjs' : ce n'est PAS un import
+# cassé, c'est un faux positif à ignorer (le bundle vendor est autonome).
+CDN_EXONERATED = {'FilesetResolver', 'PoseLandmarker', 'FilesetResolverCdn'}  # imports externes connus (CDN ou vendor)
 print()
 print('=== IMPORTS QUI NE CORRESPONDENT À AUCUN EXPORT ===')
 all_exports = set()

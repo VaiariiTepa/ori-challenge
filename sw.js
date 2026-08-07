@@ -1,18 +1,20 @@
 /* ============================================================
    ORI-CHALLENGE — SERVICE WORKER (Feature 6)
-   Stratégie cache-first pour l'app shell, réseau pour le reste.
-   OFFLINE (statut honnête, voir OFFLINE-STATUS.md) :
+   Stratégie cache-first pour TOUT le shell, y compris MediaPipe.
+   OFFLINE RÉEL DÈS LE PREMIER LANCEMENT (voir OFFLINE-STATUS.md) :
    - shell + styles + modules JS locaux : précachés (cache-first) ;
-   - MediaPipe (WASM + modèle .task) : mis en cache au 1er chargement
-     RÉUSSI (URLs versionnées, immuables) → offline complet ensuite ;
-   - le modèle n'est PAS embarqué : impossible d'être offline au tout
-     premier lancement sans réseau (limite documentée).
+   - MediaPipe versionné localement dans vendor/mediapipe/0.10.14/
+     (bundle ESM + WASM SIMD/nosimd + modèle pose_landmarker_lite.task,
+     provenance + sha256 dans vendor/README.md) → plus AUCUNE dépendance
+     runtime au CDN → calibration/run fonctionnent hors-ligne dès la 1re
+     installation ;
+   - Google Fonts (index.html) reste un embellissement réseau non bloquant :
+     fallback système (--font-body: sans-serif / --font-mono: monospace).
+   Install tolérante : un asset manquant (quota, 404) ne bloque pas le SW.
    Mise à jour avec force update (PW-07).
    ============================================================ */
 
-const MEDIAPIPE_HOSTS = new Set(['cdn.jsdelivr.net', 'storage.googleapis.com']);
-
-const CACHE = 'ori-challenge-v15';
+const CACHE = 'ori-challenge-v16';
 const SHELL = [
   './',
   './index.html',
@@ -50,12 +52,28 @@ const SHELL = [
   './modules/pwa.js',
   './modules/calibration.js',
   './modules/pose-scheduler.js',
-  './modules/transform.js'
+  './modules/transform.js',
+  // MediaPipe versionné localement (offline réel au 1er lancement)
+  './vendor/mediapipe/0.10.14/vision_bundle.mjs',
+  './vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.js',
+  './vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.wasm',
+  './vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.js',
+  './vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.wasm',
+  './vendor/mediapipe/0.10.14/pose_landmarker_lite.task'
 ];
 
 self.addEventListener('install', (e) => {
+  // Précache tolérant : chaque asset est tenté indépendamment — un échec isolé
+  // (quota, 404) ne bloque pas l'installation ; le runtime cache (voir fetch)
+  // couvre les manques à la 1re navigation en ligne.
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    caches.open(CACHE)
+      .then((c) => Promise.allSettled(SHELL.map((a) => c.add(a))))
+      .then((results) => {
+        const failed = results.filter((r) => r.status === 'rejected').length;
+        if (failed) console.warn(`[sw] ${failed}/${SHELL.length} assets non précachés`);
+      })
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -72,16 +90,17 @@ self.addEventListener('fetch', (e) => {
   // On ne gère que les requêtes GET du même scope
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
 
-  // Cache-first pour l'app shell, les assets locaux ET MediaPipe (URLs
-  // versionnées immuables). Le premier chargement en ligne met le tout en cache
-  // → offline complet dès la 2e session.
   e.respondWith(
     caches.match(e.request).then((cached) => {
       if (cached) return cached;
       return fetch(e.request)
         .then((res) => {
-          const isLocalAsset = url.pathname.includes('/styles/') || url.pathname.includes('/modules/');
-          if (res && res.ok && (isLocalAsset || MEDIAPIPE_HOSTS.has(url.hostname))) {
+          // Runtime cache de rattrapage : assets locaux du scope (styles/modules)
+          // servis en ligne → offline complet après la 1re navigation.
+          const isLocalAsset = url.pathname.includes('/styles/')
+            || url.pathname.includes('/modules/')
+            || url.pathname.includes('/vendor/');
+          if (res && res.ok && isLocalAsset) {
             const clone = res.clone();
             caches.open(CACHE).then((c) => c.put(e.request, clone));
           }

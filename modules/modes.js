@@ -6,11 +6,20 @@
    3 profils de vitesse, angle face/dos worldLandmarks.
    ============================================================ */
 
-import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+// MediaPipe tasks-vision 0.10.14 versionné LOCALEMENT (vendor/) : bundle ESM,
+// WASM (SIMD + nosimd) et modèle .task précachés par le service worker →
+// offline réel dès le premier lancement (voir vendor/README.md pour la
+// provenance + sha256 et OFFLINE-STATUS.md).
+import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/0.10.14/vision_bundle.mjs';
 import { video } from './video.js';
 import { scheduler } from './pose-scheduler.js';
 
-const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
+// Base absolue dérivée d'import.meta.url : insensible au chemin de déploiement
+// (résolue contre modules/modes.js, pas contre la page — un chemin relatif
+// fourni à FilesetResolver serait résolu contre l'URL de la page et casserait
+// l'app dès qu'elle n'est pas servie à la racine de l'origine).
+const VENDOR_BASE = new URL('../vendor/mediapipe/0.10.14/', import.meta.url).href;
+const MODEL_URL = VENDOR_BASE + 'pose_landmarker_lite.task';
 
 /* ---------- Profils de vitesse (validés terrain) ---------- */
 
@@ -179,9 +188,7 @@ function loadModel(onProgress) {
   if (loadPromise) return loadPromise;
   if (onProgress) onProgress('Chargement du modèle…');
   loadPromise = (async () => {
-    const fileset = await FilesetResolver.forVisionTasks(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-    );
+    const fileset = await FilesetResolver.forVisionTasks(VENDOR_BASE + 'wasm/');
     try {
       landmarker = await PoseLandmarker.createFromOptions(fileset, {
         baseOptions: {
