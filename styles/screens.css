@@ -82,7 +82,7 @@
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  overflow: hidden; /* évite le scroll vertical — tout tient à l'écran */
+  overflow: hidden;
 }
 
 .home-header {
@@ -119,36 +119,75 @@
 .home-scroll {
   flex: 1;
   min-height: 0;
-  overflow: hidden; /* pas de scroll vertical */
+  overflow-y: auto;
+  overflow-x: hidden;
   padding: var(--space-xs) var(--space-md) var(--space-md);
   display: flex;
   flex-direction: column;
-  justify-content: center; /* centre verticalement quand on a de la place */
+  gap: var(--space-md);
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.home-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Zone Hero (Défi du jour + Pour toi) */
+.home-hero {
+  display: flex;
+  flex-direction: column;
   gap: var(--space-sm);
 }
 
-/* Cartes modes swipeables */
+.home-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-xs);
+  margin-bottom: -6px;
+}
+
+.home-section-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+/* Cartes modes verticales (plus de scroll horizontal !) */
 .mode-strip {
   display: flex;
+  flex-direction: column;
   gap: var(--space-sm);
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  margin: 0 calc(-1 * var(--space-md));
-  padding: 0 var(--space-md);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.mode-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mode-strip .mode-card {
+  width: 100%;
+  min-width: 0;
+  scroll-snap-align: none;
 }
 
 /* Mode "Pour toi" (recommandation) */
 .for-you {
-  border: 1px solid var(--primary);
-  background: rgba(225, 29, 72, 0.08);
+  border: 1px solid rgba(225, 29, 72, 0.4);
+  background: rgba(225, 29, 72, 0.1);
+  box-shadow: 0 4px 20px rgba(225, 29, 72, 0.15);
 }
 
 .for-you .for-you-icon {
-  font-size: 26px;
-  width: 48px;
-  height: 48px;
+  font-size: 24px;
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   background: var(--primary-grad);
@@ -164,63 +203,95 @@
 }
 
 .for-you-label {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: var(--secondary);
 }
 
 .for-you-name {
   font-weight: 700;
-  font-size: 16px;
-}
-
-.mode-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.mode-strip .mode-card {
-  scroll-snap-align: start;
-  min-width: min(78vw, 340px);
+  font-size: 15px;
 }
 
 /* Défi du jour (bandeau CTA rose) */
 .daily-challenge {
   background: var(--primary-grad);
   border-radius: var(--radius-xl);
-  padding: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
   cursor: pointer;
-  box-shadow: var(--shadow-md);
-  transition: transform var(--dur-normal) var(--ease-spring-standard);
+  box-shadow: var(--shadow-md), 0 8px 24px rgba(225, 29, 72, 0.25);
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    box-shadow var(--dur-normal) var(--ease-out);
   border: none;
   color: #fff;
   text-align: left;
+  position: relative;
+  overflow: hidden;
+}
+
+.daily-challenge::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  right: -20%;
+  width: 140px;
+  height: 140px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.15) 0%, transparent 70%);
+  pointer-events: none;
+  border-radius: 50%;
+}
+
+.daily-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .daily-challenge:active {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 .daily-label {
   text-transform: uppercase;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 800;
   letter-spacing: 0.08em;
-  opacity: 0.85;
+  opacity: 0.9;
+}
+
+.daily-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: rgba(255, 255, 255, 0.22);
+  backdrop-filter: blur(4px);
+  padding: 2px 8px;
+  border-radius: var(--radius-full);
 }
 
 .daily-title {
-  font-weight: 800;
-  font-size: 18px;
+  font-weight: 850;
+  font-size: 19px;
+  letter-spacing: -0.01em;
 }
 
 .daily-hint {
-  font-size: 13px;
+  font-size: 12px;
   opacity: 0.9;
+}
+
+@media (min-width: 640px) {
+  .mode-strip {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-md);
+  }
 }
 
 /* Footer nav (Stats / Historique / Magique) */
@@ -259,6 +330,160 @@
 
 .nav-item:active {
   transform: scale(0.95);
+}
+
+/* ============================================================
+   LIQUID GLASS — HOME (Refonte iOS 26)
+   Surfaces translucides, bordures spectrales, respiration.
+   ============================================================ */
+
+/* Couche de réfraction liquide en fond (SVG feTurbulence+DisplacementMap).
+   Halos colorés déformés par le filtre → profondeur organique subtile. */
+#screen-home .home-refraction {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  filter: url(#liquid-glitch);
+  background:
+    radial-gradient(120% 60% at 20% 0%, rgba(225, 29, 72, 0.14), transparent 60%),
+    radial-gradient(120% 60% at 85% 20%, rgba(0, 163, 255, 0.1), transparent 60%),
+    radial-gradient(120% 80% at 50% 110%, rgba(251, 113, 133, 0.10), transparent 60%);
+}
+
+#screen-home > *:not(.home-refraction) {
+  position: relative;
+  z-index: 1;
+}
+
+/* Header : verre translucide + bordure basse spectrale fine */
+#screen-home .home-header {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: var(--glass-inner-glow);
+  position: sticky;
+  top: 0;
+  padding-top: calc(var(--safe-top) + var(--space-sm));
+  padding-bottom: var(--space-xs);
+}
+
+/* Cartes modes en verre (la base .mode-card vit dans components.css,
+   on surcharge ici le fond/bordure pour la Home) */
+#screen-home .mode-card {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
+  position: relative;
+  overflow: hidden;
+}
+
+#screen-home .mode-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--glass-inner-glow);
+  pointer-events: none;
+}
+
+#screen-home .mode-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--glass-shadow);
+}
+
+#screen-home .mode-card:active {
+  transform: scale(0.98);
+}
+
+#screen-home .mode-card.selected {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.35), rgba(251, 113, 133, 0.28));
+  border: var(--glass-border-strong);
+}
+
+#screen-home .mode-card-emoji {
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  box-shadow: var(--glass-inner-glow);
+}
+
+/* Carte "Pour toi" — verre teinté rose */
+#screen-home .for-you {
+  background: rgba(225, 29, 72, 0.16);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 20px rgba(225, 29, 72, 0.18);
+}
+
+/* Défi du jour — conserve le gradient rose, couche glass par-dessus + reflet spectral */
+.daily-challenge {
+  background: linear-gradient(135deg, #E11D48 0%, #FB7185 100%);
+}
+
+.daily-challenge::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  z-index: 0;
+  pointer-events: none;
+}
+
+.daily-challenge > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* --- Footer : pilule flottante détachée --- */
+#screen-home .home-footer {
+  position: sticky;
+  bottom: calc(var(--safe-bottom) + var(--space-sm));
+  margin: 0 12px;
+  width: calc(100% - 24px);
+  display: flex;
+  border-radius: var(--radius-xl);
+  padding: var(--space-xs);
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border: var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  gap: var(--space-xs);
+  z-index: 10;
+}
+
+/* Bordure spectrale animée sur la pilule footer (desktop uniquement, perf) */
+#screen-home .home-footer.glass-spectral-anim::before {
+  border-radius: calc(var(--radius-xl) + 1px);
+}
+
+/* Items nav : halo lumineux circulaire au tap */
+#screen-home .nav-item {
+  border-radius: var(--radius-lg);
+  padding: var(--space-sm) 0;
+  gap: 4px;
+  position: relative;
+  overflow: hidden;
+}
+
+#screen-home .nav-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg-elevated);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+#screen-home .nav-item:active::before {
+  opacity: 1;
 }
 
 /* ============================================================

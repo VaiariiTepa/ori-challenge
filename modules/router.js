@@ -56,7 +56,7 @@ class Router {
   _pushState(id) { try { history.pushState({ screen: id }, ''); } catch { /* ignore */ } }
   _replaceState(id) { try { history.replaceState({ screen: id }, ''); } catch { /* ignore */ } }
 
-  show(id, { transition = 'forward', replace = false } = {}) {
+  show(id, { transition = 'forward', replace = false, origin = null } = {}) {
     const target = this._el(id);
     if (!target) {
       console.warn(`[router] écran introuvable: ${id}`);
@@ -64,15 +64,24 @@ class Router {
     }
 
     const prevEl = this._current ? this._el(this._current) : null;
+    const isMorphing = transition === 'morph' || transition === 'morph-back';
 
-    // Désactiver tout écran actif (couvre le splash initial au 1er show)
+    // Position du point d'origine du morphing (bouton cliqué)
+    if (origin) {
+      target.style.setProperty('--morph-x', `${origin.x}px`);
+      target.style.setProperty('--morph-y', `${origin.y}px`);
+      if (prevEl) {
+        prevEl.style.setProperty('--morph-x', `${origin.x}px`);
+        prevEl.style.setProperty('--morph-y', `${origin.y}px`);
+      }
+    }
+
+    // Retirer active des autres écrans (sauf en cas de morphing pour superposition pendant l'anim)
     document.querySelectorAll('.screen.active').forEach((el) => {
-      if (el !== target) el.classList.remove('active');
+      if (el !== target && !isMorphing) el.classList.remove('active');
     });
 
-    // Pile d'historique : on ne pousse QUE lors d'une navigation avant.
-    // Un retour vers l'accueil vide la pile (reset propre).
-    const goingBack = transition === 'back';
+    const goingBack = transition === 'back' || transition === 'morph-back';
     if (!replace && !goingBack && this._current) {
       this._history.push(this._current);
       this._pushState(id);
@@ -83,56 +92,69 @@ class Router {
       this._replaceState(id);
     }
 
-    // Mettre à jour l'état
     this._current = id;
     state.set({ currentScreen: id });
 
-    // Désactiver l'écran précédent avec transition sortie
+    // Nettoyer les classes de transitions précédentes
+    document.querySelectorAll('.screen').forEach((el) => {
+      if (el !== target && !isMorphing) el.classList.remove('active');
+      el.classList.remove(
+        'screen-enter-forward', 'screen-enter-back', 'screen-fade',
+        'screen-exit-forward', 'screen-exit-back',
+        'screen-morph-enter', 'screen-morph-exit'
+      );
+    });
+
     if (prevEl && prevEl !== target) {
-      prevEl.classList.remove('active');
-      // classes de sortie de transition
-      const exitCls =
-        transition === 'back' ? 'screen-exit-back'
-        : transition === 'fade' ? 'screen-fade'
-        : 'screen-exit-forward';
-      const enterCls =
-        transition === 'back' ? 'screen-enter-back'
-        : transition === 'fade' ? 'screen-fade'
-        : 'screen-enter-forward';
-
-      // Animation d'entrée sur le nouveau
-      target.classList.remove('screen-enter-forward', 'screen-enter-back', 'screen-fade',
-        'screen-exit-forward', 'screen-exit-back');
-      // forcer reflow pour relancer animation
-      void target.offsetWidth;
-      target.classList.add(enterCls);
+      if (transition === 'morph') {
+        prevEl.classList.add('active');
+        target.classList.add('active', 'screen-morph-enter');
+        setTimeout(() => {
+          if (this._current === id) {
+            prevEl.classList.remove('active');
+          }
+        }, 420);
+      } else if (transition === 'morph-back') {
+        target.classList.add('active');
+        prevEl.classList.add('active', 'screen-morph-exit');
+        setTimeout(() => {
+          prevEl.classList.remove('active', 'screen-morph-exit');
+        }, 400);
+      } else {
+        prevEl.classList.remove('active');
+        const enterCls =
+          transition === 'back' ? 'screen-enter-back'
+          : transition === 'fade' ? 'screen-fade'
+          : 'screen-enter-forward';
+        void target.offsetWidth;
+        target.classList.add('active', enterCls);
+      }
+    } else {
+      target.classList.add('active');
     }
-
-    target.classList.add('active');
   }
 
   back() {
-    // Écran actif ou terminal (countdown/run/résultat) : back = abandon → accueil.
-    // show('home', {back}) vide la pile (reset) et remplace l'entrée navigateur.
+    const isSettings = this._current === 'settings';
+
     if (TERMINAL.has(this._current)) {
       this._cleanup(this._current);
       this.show('home', { transition: 'back' });
       return;
     }
 
-    // On ne "retourne" jamais sur un écran transitoire
     let prev;
     while ((prev = this._history.pop()) && TRANSIENT.has(prev)) {}
 
     this._cleanup(this._current);
 
+    const backTrans = isSettings ? 'morph-back' : 'back';
+
     if (prev) {
-      this.show(prev, { transition: 'back' });
+      this.show(prev, { transition: backTrans });
     } else if (this._current !== 'home') {
-      // Pile vide : retour garanti à l'accueil
-      this.show('home', { transition: 'back' });
+      this.show('home', { transition: backTrans });
     }
-    // Déjà sur l'accueil : no-op (back non stop → on y reste)
   }
 
   get current() {

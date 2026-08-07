@@ -150,12 +150,12 @@ def run():
         step('historique -> home (back)', wait_screen(page, 'home'))
 
         page.click('[data-action="nav-magic"]')
-        toast2 = page.evaluate('''() => {
-          const t = document.getElementById('toast');
-          return t ? (t.textContent || '') : '';
+        sheet_open = page.evaluate('''() => {
+          const overlay = document.getElementById('pack-overlay');
+          return overlay ? overlay.classList.contains('open') : false;
         }''')
-        step('magique (toast à venir)', 'à venir' in toast2 and active_screen(page) == 'home',
-             f'toast="{toast2[:40]}"')
+        step('magique (pack sheet)', sheet_open and active_screen(page) == 'home')
+        page.click('#pack-overlay')
 
         # ---------- B. Cartes mode -> config + back ----------
         for mode_id, screen, back_id in [

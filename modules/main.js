@@ -39,8 +39,9 @@ function renderHome() {
       <span class="mode-card-emoji">${m.emoji}</span>
       <span class="mode-card-body">
         <span class="mode-card-title">${m.name}</span>
-        <span class="mode-card-sub">${m.tagline}${record > 0 ? ` · Record : ${record}` : ''}</span>
+        <span class="mode-card-sub">${m.tagline}</span>
       </span>
+      ${record > 0 ? `<span class="mode-card-record">Record ${record}</span>` : ''}
       <span class="mode-card-chevron" aria-hidden="true">›</span>
     `;
     card.addEventListener('click', () => onSelectMode(m.id));
@@ -134,10 +135,17 @@ function bindActions() {
     el.addEventListener('click', () => {
       const a = el.dataset.action;
       switch (a) {
-        case 'settings':
+        case 'settings': {
           renderSettings();
-          router.show('settings', { transition: 'forward' });
+          const btn = document.querySelector('[data-action="settings"]');
+          let origin = null;
+          if (btn) {
+            const rect = btn.getBoundingClientRect();
+            origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          }
+          router.show('settings', { transition: 'morph', origin });
           break;
+        }
         case 'daily':
           renderDaily();
           showToast('Nouveau défi du jour ! 🌺');

@@ -174,3 +174,53 @@
   font-size: 13px;
   padding: var(--space-sm) var(--space-lg);
 }
+
+/* ============================================================
+   LIQUID GLASS — PARAMÈTRES + ONBOARDING (Refonte iOS 26)
+   ============================================================ */
+
+/* Rangées groupées en panneaux verre */
+#screen-settings .settings-row {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
+}
+
+#screen-settings .settings-input {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+}
+
+/* Toggles en verre : rail translucide + knob avec glow */
+#screen-settings .toggle {
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
+}
+
+#screen-settings .toggle::after {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 6px rgba(255, 255, 255, 0.4);
+}
+
+#screen-settings .toggle[aria-checked="true"] {
+  background: linear-gradient(135deg, #22C55E, #4ADE80);
+  border-color: rgba(74, 222, 128, 0.5);
+  box-shadow: 0 0 14px rgba(34, 197, 94, 0.4), var(--glass-inner-glow);
+}
+
+/* Onboarding : carte verre translucide */
+.onboarding-card {
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border: var(--glass-border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-shadow);
+}

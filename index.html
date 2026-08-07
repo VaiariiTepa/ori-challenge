@@ -28,6 +28,18 @@
 </head>
 <body>
 
+  <!-- Affecte le filter de réfraction liquide (fond subtil, refonte iOS 26) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <filter id="liquid-glitch" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.006 0.01" numOctaves="2"
+          seed="7" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="14"
+          xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
   <!-- ==================== SPLASH ==================== -->
   <section id="screen-splash" class="screen active">
     <div class="splash-inner">
@@ -55,6 +67,7 @@
 
   <!-- ==================== HOME ==================== -->
   <section id="screen-home" class="screen">
+    <div class="home-refraction" aria-hidden="true"></div>
     <header class="home-header">
       <div class="home-brand">
         <span class="home-brand-title">Fa'arapu</span>
@@ -64,18 +77,32 @@
     </header>
 
     <div class="home-scroll">
-      <!-- Mode "Pour toi" -->
-      <button class="mode-card for-you hidden" id="for-you" aria-label="Mode recommandé"></button>
+      <!-- Zone Hero : Défi du jour & Recommandation -->
+      <div class="home-hero">
+        <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
+          <div class="daily-header-row">
+            <span class="daily-label">🌺 Défi du jour</span>
+            <span class="daily-badge">Flash</span>
+          </div>
+          <span class="daily-title" id="daily-title">—</span>
+          <span class="daily-hint" id="daily-hint">Ta dose d'ori du jour 🌺</span>
+        </button>
 
+        <!-- Mode "Pour toi" (recommandation dynamique) -->
+        <button class="mode-card for-you hidden" id="for-you" aria-label="Mode recommandé"></button>
+      </div>
+
+      <!-- Titre de section -->
+      <div class="home-section-head">
+        <h2 class="home-section-title">Modes de jeu</h2>
+      </div>
+
+      <!-- Liste des modes (verticale, sans scroll horizontal) -->
       <div class="mode-strip" id="mode-strip"></div>
-      <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
-        <span class="daily-label">Défi du jour</span>
-        <span class="daily-title" id="daily-title">—</span>
-        <span class="daily-hint" id="daily-hint">Ta dose d'ori du jour 🌺</span>
-      </button>
     </div>
 
-    <nav class="home-footer" aria-label="Navigation">
+    <nav class="home-footer glass-spectral-anim" aria-label="Navigation">
+      <span class="glass-shimmer" aria-hidden="true"></span>
       <button class="nav-item" data-action="nav-stats" aria-label="Stats">
         <span class="nav-icon">📊</span>
         <span>Stats</span>

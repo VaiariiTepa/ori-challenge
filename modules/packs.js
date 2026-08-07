@@ -8,8 +8,11 @@
 
 import { getSettings, saveSettings } from './storage.js';
 import { magic, PACKS } from './magic.js';
+import { showToast } from './toast.js';
 
 const $ = (s) => document.querySelector(s);
+
+let closeTimer = null;
 
 /** Pack courant (validé — retombe sur Étoiles si le réglage est invalide). */
 function currentPackId() {
@@ -23,10 +26,148 @@ function setCurrentPack(packId) {
   updatePackTriggers();
 }
 
+/** Synthèse audio Web Audio API pour le retour sonore thématique */
+function playPackChime(packId) {
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    const ctx = new AudioContext();
+
+    const freqs = {
+      etoiles:   [523.25, 659.25, 783.99],
+      feu:       [300, 450, 600],
+      ocean:     [440, 554.37, 659.25],
+      fleur:     [587.33, 698.46, 880],
+      arc:       [523.25, 587.33, 659.25, 783.99],
+      fun:       [400, 600, 800],
+      halloween: [220, 261.63, 311.13],
+      noel:      [659.25, 783.99, 1046.50],
+      premium:   [523.25, 659.25, 783.99, 1046.50]
+    }[packId] || [523.25, 659.25, 783.99];
+
+    freqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = packId === 'feu' ? 'sawtooth' : (packId === 'ocean' ? 'sine' : 'triangle');
+      osc.frequency.setValueAtTime(freq, ctx.currentTime + idx * 0.08);
+
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + idx * 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.08 + 0.35);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(ctx.currentTime + idx * 0.08);
+      osc.stop(ctx.currentTime + idx * 0.08 + 0.38);
+    });
+
+    setTimeout(() => ctx.close(), 600);
+  } catch (e) {}
+}
+
+/** Retour haptique tactile */
+function triggerHaptics() {
+  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    navigator.vibrate([12, 35, 18]);
+  }
+}
+
+/** Explosion d'émojis thématique s'envolant depuis le bouton cliqué vers le haut */
+function triggerPackBurst(packId, clickRect = null) {
+  const p = PACKS[packId];
+  if (!p || !p.emojis || p.emojis.length === 0) return;
+
+  // 1. Halo lumineux d'ambiance sur l'overlay
+  const overlay = $('#pack-overlay');
+  if (overlay) {
+    overlay.className = 'sheet-overlay open glow-' + packId;
+  }
+
+  // 2. Retour sonore et haptique
+  playPackChime(packId);
+  triggerHaptics();
+
+  // 3. Conteneur d'émojis
+  let container = $('#pack-burst-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'pack-burst-container';
+    document.body.appendChild(container);
+  }
+
+  container.innerHTML = '';
+
+  // Point de départ : depuis la carte cliquée si disponible
+  let originX = window.innerWidth / 2;
+  let originY = window.innerHeight - 120;
+  if (clickRect) {
+    originX = clickRect.left + clickRect.width / 2;
+    originY = clickRect.top + clickRect.height / 2;
+  } else {
+    const sheet = $('#pack-sheet');
+    if (sheet) originY = sheet.getBoundingClientRect().top + 20;
+  }
+
+  const emojis = p.emojis;
+  const totalCount = 45;
+
+  for (let i = 0; i < totalCount; i++) {
+    setTimeout(() => {
+      if (!container.parentElement) return;
+      const el = document.createElement('span');
+      const emoji = emojis[Math.floor(Math.random() * emojis.length)];
+
+      const startX = Math.max(2, Math.min(95, (originX / window.innerWidth) * 100 + (Math.random() - 0.5) * 45));
+      const startY = originY + (Math.random() - 0.5) * 30;
+      const driftX = (Math.random() - 0.5) * 140;
+      const fontPx = Math.floor(22 + Math.random() * 28);
+      const duration = 1200 + Math.random() * 850;
+
+      el.textContent = emoji;
+      el.className = `pack-burst-particle ${packId}`;
+      el.style.cssText = `
+        left: ${startX}vw;
+        top: ${startY}px;
+        font-size: ${fontPx}px;
+        --drift-x: ${driftX}px;
+        --target-y: -${startY + 60}px;
+        --burst-dur: ${duration}ms;
+      `;
+
+      container.appendChild(el);
+
+      setTimeout(() => {
+        el.remove();
+      }, duration + 100);
+    }, Math.random() * 1400);
+  }
+}
+
 /** Sélection utilisateur : persiste (magicPack) puis applique + met à jour le label. */
-function selectPack(packId) {
+function selectPack(packId, clickRect = null) {
   saveSettings({ magicPack: packId });
   setCurrentPack(packId);
+
+  // Mise à jour visuelle immédiate de l'élément sélectionné dans la grille + shockwave pop
+  const grid = $('#pack-grid');
+  if (grid) {
+    grid.querySelectorAll('.pack-item').forEach((item) => {
+      const isSelected = item.dataset.pack === packId;
+      item.classList.toggle('selected', isSelected);
+      if (isSelected && clickRect) {
+        item.style.transform = 'scale(1.12)';
+        setTimeout(() => { item.style.transform = ''; }, 250);
+      }
+    });
+  }
+
+  const p = PACKS[packId];
+  if (p) {
+    showToast(`Pack "${p.label}" sélectionné ! ✨`);
+  }
+
+  // Déclenche l'explosion thématique complète
+  triggerPackBurst(packId, clickRect);
 }
 
 function renderPackGrid() {
@@ -45,21 +186,34 @@ function renderPackGrid() {
       <span class="pack-label">${p.label}</span>
     `;
     b.addEventListener('click', () => {
-      selectPack(id);
-      closePackSheet();
+      const rect = b.getBoundingClientRect();
+      selectPack(id, rect);
+      if (closeTimer) clearTimeout(closeTimer);
+      closeTimer = setTimeout(() => {
+        closePackSheet();
+      }, 2000);
     });
     grid.appendChild(b);
   }
 }
 
 function openPackSheet() {
+  if (closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
   renderPackGrid();
   $('#pack-overlay')?.classList.add('open');
   $('#pack-sheet')?.classList.add('open');
 }
 
 function closePackSheet() {
-  $('#pack-overlay')?.classList.remove('open');
+  if (closeTimer) {
+    clearTimeout(closeTimer);
+    closeTimer = null;
+  }
+  const overlay = $('#pack-overlay');
+  if (overlay) overlay.className = 'sheet-overlay';
   $('#pack-sheet')?.classList.remove('open');
 }
 

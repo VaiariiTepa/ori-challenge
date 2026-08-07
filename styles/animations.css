@@ -76,3 +76,262 @@
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.05); }
 }
+
+/* --- Explosion d'émojis du modal Magique (Pack Selection Burst) --- */
+#pack-burst-container {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  overflow: hidden;
+}
+
+.pack-burst-particle {
+  position: absolute;
+  user-select: none;
+  will-change: transform, opacity;
+  animation: emojiFlyUp var(--burst-dur, 1500ms) cubic-bezier(0.15, 0.8, 0.3, 1) forwards;
+}
+
+/* Animations thématiques par pack */
+.pack-burst-particle.feu {
+  animation-name: emojiFlyFeu;
+  filter: drop-shadow(0 0 8px rgba(239, 68, 68, 0.8));
+}
+
+.pack-burst-particle.ocean {
+  animation-name: emojiFlyOcean;
+  filter: drop-shadow(0 0 6px rgba(14, 165, 233, 0.7));
+}
+
+.pack-burst-particle.fleur {
+  animation-name: emojiFlyFleur;
+  filter: drop-shadow(0 0 6px rgba(244, 114, 182, 0.6));
+}
+
+.pack-burst-particle.premium {
+  animation-name: emojiFlyPremium;
+  filter: drop-shadow(0 0 10px rgba(234, 179, 8, 0.9));
+}
+
+.pack-burst-particle.halloween {
+  animation-name: emojiFlyHalloween;
+  filter: drop-shadow(0 0 8px rgba(139, 92, 246, 0.8));
+}
+
+@keyframes emojiFlyUp {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg);
+    opacity: 0;
+    filter: blur(2px);
+  }
+  15% {
+    opacity: 1;
+    transform: translate3d(calc(var(--drift-x) * 0.2), calc(var(--target-y) * 0.15), 0) scale(1.3) rotate(15deg);
+    filter: blur(0px);
+  }
+  60% {
+    opacity: 0.9;
+    transform: translate3d(calc(var(--drift-x) * 0.7), calc(var(--target-y) * 0.65), 0) scale(1) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.5) rotate(90deg);
+    filter: blur(5px);
+  }
+}
+
+@keyframes emojiFlyFeu {
+  0% { transform: translate3d(0, 0, 0) scale(0.2) rotate(0deg); opacity: 0; }
+  10% { opacity: 1; transform: translate3d(calc(var(--drift-x) * 0.3), calc(var(--target-y) * 0.2), 0) scale(1.6) rotate(-20deg); }
+  50% { opacity: 1; transform: translate3d(calc(var(--drift-x) * 0.8), calc(var(--target-y) * 0.6), 0) scale(1.2) rotate(30deg); }
+  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.3) rotate(90deg); filter: blur(6px); }
+}
+
+@keyframes emojiFlyOcean {
+  0% { transform: translate3d(0, 0, 0) scale(0.4) rotate(0deg); opacity: 0; }
+  20% { opacity: 1; transform: translate3d(calc(var(--drift-x) + 25px), calc(var(--target-y) * 0.25), 0) scale(1.1) rotate(10deg); }
+  50% { opacity: 0.95; transform: translate3d(calc(var(--drift-x) - 25px), calc(var(--target-y) * 0.55), 0) scale(1.2) rotate(-15deg); }
+  80% { opacity: 0.7; transform: translate3d(calc(var(--drift-x) + 15px), calc(var(--target-y) * 0.85), 0) scale(0.9) rotate(20deg); }
+  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.5) rotate(45deg); }
+}
+
+@keyframes emojiFlyFleur {
+  0% { transform: translate3d(0, 0, 0) scale(0.3) rotateY(0deg) rotate(0deg); opacity: 0; }
+  25% { opacity: 1; transform: translate3d(calc(var(--drift-x) + 30px), calc(var(--target-y) * 0.3), 0) scale(1.3) rotateY(90deg) rotate(20deg); }
+  65% { opacity: 0.9; transform: translate3d(calc(var(--drift-x) - 20px), calc(var(--target-y) * 0.7), 0) scale(1.1) rotateY(270deg) rotate(-20deg); }
+  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.6) rotateY(360deg) rotate(45deg); }
+}
+
+@keyframes emojiFlyPremium {
+  0% { transform: translate3d(0, 0, 0) scale(0.2) rotate(0deg); opacity: 0; }
+  15% { opacity: 1; transform: translate3d(calc(var(--drift-x) * 0.2), calc(var(--target-y) * 0.2), 0) scale(1.7) rotate(30deg); }
+  60% { opacity: 1; transform: translate3d(calc(var(--drift-x) * 0.7), calc(var(--target-y) * 0.65), 0) scale(1.2) rotate(-30deg); }
+  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.4) rotate(180deg); }
+}
+
+@keyframes emojiFlyHalloween {
+  0% { transform: translate3d(0, 0, 0) scale(0.3) rotate(-15deg); opacity: 0; }
+  30% { opacity: 1; transform: translate3d(calc(var(--drift-x) - 20px), calc(var(--target-y) * 0.35), 0) scale(1.4) rotate(15deg); }
+  70% { opacity: 0.8; transform: translate3d(calc(var(--drift-x) + 20px), calc(var(--target-y) * 0.75), 0) scale(0.9) rotate(-15deg); }
+  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.5) rotate(30deg); }
+}
+
+/* Halos lumineux d'ambiance sur l'overlay */
+#pack-overlay.glow-etoiles { background: radial-gradient(circle at 50% 100%, rgba(251, 191, 36, 0.35), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-feu { background: radial-gradient(circle at 50% 100%, rgba(239, 68, 68, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-ocean { background: radial-gradient(circle at 50% 100%, rgba(14, 165, 233, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-fleur { background: radial-gradient(circle at 50% 100%, rgba(244, 114, 182, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-arc { background: radial-gradient(circle at 50% 100%, rgba(168, 85, 247, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-fun { background: radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-halloween { background: radial-gradient(circle at 50% 100%, rgba(139, 92, 246, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-noel { background: radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.4), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-premium { background: radial-gradient(circle at 50% 100%, rgba(234, 179, 8, 0.45), rgba(10, 10, 10, 0.75) 75%); }
+
+/* --- Morphing Transition Écran Réglages (Shape Morphing) --- */
+.screen-morph-enter {
+  animation: screenMorphIn 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  z-index: 50 !important;
+}
+
+.screen-morph-exit {
+  animation: screenMorphOut 380ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  z-index: 50 !important;
+}
+
+@keyframes screenMorphIn {
+  0% {
+    clip-path: circle(0px at var(--morph-x, 90%) var(--morph-y, 40px));
+    transform: scale(0.92) rotate(-8deg);
+    opacity: 0.3;
+    filter: blur(8px);
+  }
+  50% {
+    opacity: 1;
+    filter: blur(0px);
+  }
+  100% {
+    clip-path: circle(160vmax at var(--morph-x, 90%) var(--morph-y, 40px));
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    filter: blur(0px);
+  }
+}
+
+@keyframes screenMorphOut {
+  0% {
+    clip-path: circle(160vmax at var(--morph-x, 90%) var(--morph-y, 40px));
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+    filter: blur(0px);
+  }
+  100% {
+    clip-path: circle(0px at var(--morph-x, 90%) var(--morph-y, 40px));
+    transform: scale(0.9) rotate(8deg);
+    opacity: 0;
+    filter: blur(10px);
+  }
+}
+
+/* ============================================================
+   LIQUID GLASS — animations (refonte iOS 26)
+   ============================================================ */
+
+/* Respiration : pulse très doux du glow/box-shadow (~4s, subtil) */
+@keyframes glassBreath {
+  0%, 100% {
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25),
+      inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  }
+  50% {
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.32),
+      0 0 24px rgba(255, 255, 255, 0.06),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+}
+
+[data-theme="light"] .glass-breath {
+  animation: glassBreathLight 4.2s ease-in-out infinite;
+}
+
+@keyframes glassBreathLight {
+  0%, 100% {
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  50% {
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.14),
+      0 0 24px rgba(255, 255, 255, 0.6),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+}
+
+/* Rotation lente du gradient conic (bordure spectrale vivante) */
+@keyframes spectralRotate {
+  0%   { --spectral-angle: 0deg; }
+  100% { --spectral-angle: 360deg; }
+}
+
+/* Scintillement / reflet traversant la surface */
+@keyframes glassShimmer {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  55% {
+    transform: translateX(120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(120%) skewX(-18deg);
+  }
+}
+
+/* Classes d'application des animations glass */
+.glass-breath {
+  animation: glassBreath 4.2s ease-in-out infinite;
+}
+
+.glass-spectral-anim {
+  position: relative;
+  overflow: hidden;
+}
+
+.glass-spectral-anim::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--glass-spectral);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: spectralRotate 8s linear infinite;
+  pointer-events: none;
+}
+
+.glass-shimmer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background: linear-gradient(
+    105deg,
+    transparent,
+    rgba(255, 255, 255, 0.12),
+    transparent
+  );
+  animation: glassShimmer 5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* Cap performance mobile : verre allégé, JAMAIS désactivé (blur conservé).
+   La rotation spectrale et le reflet sont les effets les plus coûteux en GPU
+   — coupés sur les appareils tactiles bas de gamme, le glass reste intact. */
+@media (hover: none) and (max-width: 900px) {
+  .glass-spectral-anim::before {
+    animation: none;
+  }
+  .glass-shimmer {
+    display: none;
+  }
+}
