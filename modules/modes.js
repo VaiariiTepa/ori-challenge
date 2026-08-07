@@ -8,6 +8,7 @@
 
 import { FilesetResolver, PoseLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
 import { video } from './video.js';
+import { scheduler } from './pose-scheduler.js';
 
 const MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
@@ -169,6 +170,7 @@ export const counter = new Counter();
 let landmarker = null;
 let modelReady = false;
 let lastLandmarks = null;
+let lastWLandmarks = null; // worldLandmarks de la dernière pose (rendu/angle)
 let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurrent)
 
 function loadModel(onProgress) {
@@ -210,11 +212,25 @@ function loadModel(onProgress) {
 
 function detect(timestamp) {
   if (!landmarker || !video.videoWidth) return null;
-  const res = landmarker.detectForVideo(video, timestamp);
+  // §6.1 : une seule inférence active, cap ~24 Hz. Si non autorisé → dernière pose.
+  const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
+  if (!scheduler.canInfer(now)) {
+    if (scheduler.inferenceInFlight) return null; // inférence en cours → pas de résultat ce tick
+    return lastLandmarks ? { landmarks: lastLandmarks, worldLandmarks: lastWLandmarks, cached: true } : null;
+  }
+  const inferStart = performance ? performance.now() : Date.now();
+  let res;
+  try {
+    res = landmarker.detectForVideo(video, now);
+  } finally {
+    scheduler.endInference(performance ? performance.now() : Date.now());
+    scheduler.recordDuration(now, (performance ? performance.now() : Date.now()) - inferStart);
+  }
   lastLandmarks = res?.landmarks?.[0] || null;
+  lastWLandmarks = res?.worldLandmarks?.[0] || null;
   return {
     landmarks: lastLandmarks,
-    worldLandmarks: res?.worldLandmarks?.[0] || null
+    worldLandmarks: lastWLandmarks
   };
 }
 
