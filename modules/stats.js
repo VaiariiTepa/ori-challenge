@@ -19,6 +19,45 @@ function allSessions() {
   return getHistory();
 }
 
+/* ---------- Fuseau horaire : découpe des jours en Pacific/Tahiti ---------- */
+
+const TAHITI_TZ = 'Pacific/Tahiti';
+let _tahitiFmt = null;
+
+function tahitiFormatter() {
+  if (!_tahitiFmt) {
+    try {
+      _tahitiFmt = new Intl.DateTimeFormat('en-CA', {
+        timeZone: TAHITI_TZ, year: 'numeric', month: '2-digit', day: '2-digit'
+      });
+    } catch { _tahitiFmt = null; }
+  }
+  return _tahitiFmt;
+}
+
+/** Clé de jour (YYYY-MM-DD) d'une date/heure dans le fuseau Pacific/Tahiti. */
+function dayKeyTahiti(isoOrDate) {
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return String(isoOrDate).slice(0, 10);
+  const fmt = tahitiFormatter();
+  if (fmt) {
+    const p = {};
+    for (const part of fmt.formatToParts(d)) p[part.type] = part.value;
+    return `${p.year}-${p.month}-${p.day}`;
+  }
+  // Repli sans ICU : découpe UTC documentée (environnements exotiques).
+  return d.toISOString().slice(0, 10);
+}
+
+/** Horloge injectable pour des tests déterministes autour de minuit Tahiti. */
+let _now = null;
+function __setNow(isoStr) {
+  _now = isoStr ? new Date(isoStr) : null;
+}
+function now() {
+  return _now || new Date();
+}
+
 function records() {
   const h = allSessions();
   const res = {};
@@ -29,17 +68,20 @@ function records() {
   return res;
 }
 
-/** Streak : jours consécutifs avec session (hier inclus si pas de session aujourd'hui) */
+/** Streak : jours consécutifs avec session (hier inclus si pas de session aujourd'hui).
+ *  Les jours sont découpés en Pacific/Tahiti, jamais en UTC (critère ST-04).
+ *  Le pas est de 24 h exactes (ms) : insensible aux DST du fuseau local de l'appareil. */
+const DAY_MS = 86400000;
 function streak() {
   const h = allSessions();
-  const days = new Set(h.map((s) => (s.date ? s.date.slice(0, 10) : null)).filter(Boolean));
+  const days = new Set(h.map((s) => (s.date ? dayKeyTahiti(s.date) : null)).filter(Boolean));
   if (days.size === 0) return 0;
   let count = 0;
-  const d = new Date();
-  if (!days.has(iso(d))) d.setDate(d.getDate() - 1);
-  while (days.has(iso(d))) {
+  const d = now();
+  if (!days.has(dayKeyTahiti(d))) d.setTime(d.getTime() - DAY_MS);
+  while (days.has(dayKeyTahiti(d))) {
     count++;
-    d.setDate(d.getDate() - 1);
+    d.setTime(d.getTime() - DAY_MS);
   }
   return count;
 }
@@ -64,16 +106,15 @@ function avgPerMode() {
   return res;
 }
 
-/** Courbe : score moyen par jour sur les n derniers jours */
+/** Courbe : score moyen par jour sur les n derniers jours (découpe Tahiti). */
 function progression(days) {
   const h = allSessions();
-  const now = new Date();
+  const today = now();
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    const key = iso(d);
-    const daySessions = h.filter((s) => s.date && s.date.slice(0, 10) === key);
+    const d = new Date(today.getTime() - i * DAY_MS);
+    const key = dayKeyTahiti(d);
+    const daySessions = h.filter((s) => s.date && dayKeyTahiti(s.date) === key);
     const scores = daySessions.map((s) => s.score || 0).filter((v) => v > 0);
     out.push({
       date: key,
@@ -107,11 +148,11 @@ const ACHIEVEMENTS = [
 ];
 
 function streakFrom(all) {
-  const days = new Set(all.map((s) => (s.date ? s.date.slice(0, 10) : null)).filter(Boolean));
+  const days = new Set(all.map((s) => (s.date ? dayKeyTahiti(s.date) : null)).filter(Boolean));
   let count = 0;
-  const d = new Date();
-  if (!days.has(iso(d))) d.setDate(d.getDate() - 1);
-  while (days.has(iso(d))) { count++; d.setDate(d.getDate() - 1); }
+  const d = now();
+  if (!days.has(dayKeyTahiti(d))) d.setTime(d.getTime() - DAY_MS);
+  while (days.has(dayKeyTahiti(d))) { count++; d.setTime(d.getTime() - DAY_MS); }
   return count;
 }
 
@@ -200,5 +241,6 @@ function sessionsByMode(mode) {
 export {
   records, streak, totalTime, avgPerMode, progression,
   achievements, downloadCSV, sessionsByMode,
-  MODE_LABELS, masteryLevel
+  MODE_LABELS, masteryLevel,
+  dayKeyTahiti, __setNow
 };

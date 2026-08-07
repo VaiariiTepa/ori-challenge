@@ -92,4 +92,4 @@ function maybeShowOnboarding(finishCb) {
   }
 }
 
-export { initOnboarding, maybeShowOnboarding };
+export { initOnboarding, maybeShowOnboarding, showOnboarding };

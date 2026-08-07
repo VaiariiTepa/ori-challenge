@@ -13,9 +13,11 @@ import {
   getCalibration, clearCalibration,
   getName, setName,
   isOnboardingDone, markOnboardingDone,
-  clearHistory
+  clearHistory, clearVideos, purgeAllData
 } from './storage.js';
 import { updatePackTriggers } from './packs.js';
+import { showOnboarding } from './onboarding.js';
+import { showToast } from './toast.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -116,19 +118,31 @@ function initSettings() {
     renderSettings();
   });
 
-  // Onboarding : rejouer
+  // Onboarding : rejouer — §13 : s'ouvre immédiatement, sans rechargement.
   $('#set-onboarding')?.addEventListener('click', () => {
-    // On force le replay au prochain chargement
-    localStorage.removeItem('ori-onboarding');
-    router.show('home', { transition: 'back' });
+    showOnboarding(() => router.show('home', { transition: 'back' }));
   });
 
-  // Données : vider l'historique (avec confirmation)
-  $('#set-clear-history')?.addEventListener('click', () => {
-    if (confirm('Vider tout l’historique ? Cette action est irréversible.')) {
-      clearHistory();
-      renderSettings();
-    }
+  // Données : vider l'historique (+ vidéos liées, avec confirmation)
+  $('#set-clear-history')?.addEventListener('click', async () => {
+    if (!confirm('Vider tout l’historique ? Cette action est irréversible.')) return;
+    clearHistory();
+    let videosOk = true;
+    try { await clearVideos(); } catch { videosOk = false; }
+    renderSettings();
+    showToast(videosOk ? 'Historique effacé' : 'Historique effacé, vidéos non supprimées (stockage indisponible)');
+  });
+
+  // §5.10 — purge globale « Vider mes données » : historique + vidéos + calibration + préférences + nom
+  $('#set-purge-all')?.addEventListener('click', async () => {
+    if (!confirm('Vider TOUTES mes données (historique, vidéos, calibration, préférences, nom) ?\nCette action est irréversible.')) return;
+    const res = await purgeAllData();
+    renderSettings();
+    // Préférences purgées → thème par défaut (sombre)
+    document.documentElement.dataset.theme = 'dark';
+    showToast(res.videosCleared
+      ? 'Toutes tes données ont été effacées'
+      : 'Données locales effacées ; vidéos non supprimées (stockage indisponible)');
   });
 }
 

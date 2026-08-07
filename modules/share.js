@@ -5,6 +5,7 @@
    ============================================================ */
 
 import { recording } from './video.js';
+import { getName } from './storage.js';
 
 const MODE_META = {
   challenge: { label: 'Ori Challenge', icon: '🏆', color: '#E11D48' },
@@ -69,7 +70,11 @@ function generateShareCard(result) {
   ctx.fillText(`Cadence : ${(result.avg ?? 0).toFixed(1)} tours/s`, 450, 770);
   ctx.fillText(`Régularité : ${Math.round((result.reg ?? 0) * 100)}%`, 450, 830);
 
-  // Footer
+  // Footer — nom du danseur (texte canvas : aucun risque d'injection HTML)
+  const name = (getName() || 'Danseur').slice(0, 20);
+  ctx.font = '600 28px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FAFAFA';
+  ctx.fillText(`Bravo ${name} !`, 450, 1130);
   ctx.font = '500 26px Archivo, system-ui, sans-serif';
   ctx.fillStyle = '#A3A3A3';
   ctx.fillText('Ori Challenge • Fa’arapu', 450, 1180);
@@ -124,8 +129,12 @@ async function shareFiles(files) {
     a.download = f.name;
     document.body.appendChild(a);
     a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 3000);
+    // Retrait différé : retirer l'ancre immédiatement après click() peut annuler
+    // le download dans certains navigateurs (race) — on laisse la navigation partir.
+    setTimeout(() => {
+      a.remove();
+      URL.revokeObjectURL(url);
+    }, 1500);
   }
   return { ok: true, method: 'download' };
 }

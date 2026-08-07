@@ -119,12 +119,14 @@ const DEFAULT_SETTINGS = {
   haptics: true,
   magicPack: 'etoiles',
   loopVideo: true,
-  durationRecord: 15,
   reducedMotion: false
 };
 
 function getSettings() {
-  return { ...DEFAULT_SETTINGS, ...(get(KEYS.settings, {})) };
+  const merged = { ...DEFAULT_SETTINGS, ...(get(KEYS.settings, {})) };
+  // §5.9 : durationRecord était un réglage fantôme (aucune UI ne le consomme) — purge.
+  delete merged.durationRecord;
+  return merged;
 }
 
 function saveSettings(patch) {
@@ -218,6 +220,36 @@ async function trimVideos(max = 5) {
   return listVideos();
 }
 
+/** Vide le store vidéos IndexedDB (toutes les vidéos enregistrées). */
+function clearVideos() {
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+    tx.objectStore(STORE_VIDEOS).clear();
+    tx.oncomplete = () => { try { db.close(); } catch { /* ignore */ } resolve(true); };
+    tx.onerror = () => { try { db.close(); } catch { /* ignore */ } reject(tx.error || new Error('clearVideos failed')); };
+  }));
+}
+
+/**
+ * §5.10 — purge globale « Vider mes données » : historique, vidéos IndexedDB,
+ * calibration, préférences, nom et onboarding. L'échec IndexedDB est signalé
+ * (videosCleared=false) sans bloquer la purge des données locales.
+ */
+async function purgeAllData() {
+  let videosCleared = true;
+  try {
+    await clearVideos();
+  } catch {
+    videosCleared = false;
+  }
+  remove(KEYS.history);
+  remove(KEYS.calibration);
+  remove(KEYS.settings);
+  remove(KEYS.onboarding);
+  remove(KEYS.name);
+  return { ok: videosCleared, historyCleared: true, videosCleared };
+}
+
 export {
   get, set,
   getHistory, saveSession, updateSession, deleteSession, clearHistory, getRecord,
@@ -226,5 +258,6 @@ export {
   isOnboardingDone, markOnboardingDone,
   getName, setName,
   saveVideo,
-  listVideos, deleteVideo, trimVideos
+  listVideos, deleteVideo, trimVideos,
+  clearVideos, purgeAllData
 };
