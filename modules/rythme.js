@@ -80,6 +80,33 @@ function renderTrackPills() {
   imp.textContent = rythme.userTrack ? `🎵 ${rythme.userTrack.name}` : '📁 Importer…';
   imp.addEventListener('click', () => $('#rythme-file').click());
   wrap.appendChild(imp);
+
+  // §8 : BPM de la piste utilisateur — « BPM estimé » assumé, ajustable par le danseur.
+  if (rythme.trackId === 'user' && rythme.userTrack) {
+    const row = document.createElement('div');
+    row.className = 'rythme-bpm-row';
+    const label = document.createElement('label');
+    label.className = 'config-label';
+    label.textContent = 'BPM estimé';
+    label.htmlFor = 'rythme-bpm';
+    const range = document.createElement('input');
+    range.type = 'range';
+    range.id = 'rythme-bpm';
+    range.min = 60;
+    range.max = 180;
+    range.step = 1;
+    range.value = rythme.userTrack.bpm || 100;
+    const val = document.createElement('span');
+    val.className = 'rythme-bpm-value';
+    val.textContent = `${range.value} BPM`;
+    range.addEventListener('input', () => {
+      rythme.userTrack.bpm = Number(range.value);
+      rythme.userTrack.bpmEstimated = false; // ajusté : l'étiquette « estimé » reste honnête
+      val.textContent = `${range.value} BPM`;
+    });
+    row.append(label, range, val);
+    wrap.appendChild(row);
+  }
 }
 
 function renderLoopControls() {
@@ -417,7 +444,11 @@ function startRythmeRun() {
   const start = rythme.useLoop ? rythme.loopStart : 0;
   const end = rythme.useLoop ? rythme.loopEnd : 0;
   const trackId = rythme.trackId === 'user' ? 'user' : rythme.trackId;
-  playTrack(trackId, { start, end, rate: 1 });
+  // §5.8/§8 : vérifier le retour de playTrack — un échec audio donne une session
+  // silencieuse explicitement signalée, jamais un échec silencieux.
+  if (!playTrack(trackId, { start, end, rate: 1 })) {
+    showToast('Audio indisponible — session silencieuse');
+  }
   earcon('go');
 
   // Mode Magique : activable en Rythmé (défaut ON, bouton live visible)
@@ -426,10 +457,12 @@ function startRythmeRun() {
   magic.setFunBoost(false);
   updateMagicSurface();
 
-  // Éléments BPM
+  // Éléments BPM — §8 : piste utilisateur → « BPM estimé » assumé, jamais un faux 100 silencieux.
   rythme.rateEl = $('#run-bpm');
   if (rythme.rateEl) {
-    rythme.rateEl.textContent = `${TRACKS[trackId]?.bpm || 100} BPM`;
+    const isUser = rythme.trackId === 'user';
+    const baseBpm = isUser ? (rythme.userTrack?.bpm || 100) : (TRACKS[trackId]?.bpm || 100);
+    rythme.rateEl.textContent = `${baseBpm} BPM${isUser ? ' estimé' : ''}`;
     rythme.rateEl.classList.remove('hidden');
   }
   const wave = $('#run-wave');
@@ -514,8 +547,9 @@ function tickRythme(t) {
     rythme.lastRate = rate;
     rythme.lastCadence = cad;
     if (rythme.rateEl) {
-      const baseBpm = TRACKS[rythme.trackId]?.bpm || 100;
-      rythme.rateEl.textContent = `${rateToBpm(baseBpm, rate)} BPM · ${rate.toFixed(2)}×`;
+      const isUser = rythme.trackId === 'user';
+      const baseBpm = isUser ? (rythme.userTrack?.bpm || 100) : (TRACKS[rythme.trackId]?.bpm || 100);
+      rythme.rateEl.textContent = `${rateToBpm(baseBpm, rate)} BPM${isUser ? ' (estimé)' : ''} · ${rate.toFixed(2)}×`;
     }
   }
 

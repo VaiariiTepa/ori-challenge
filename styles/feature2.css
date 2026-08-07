@@ -592,6 +592,38 @@
   width: 100%;
 }
 
+/* --- Rythmé : BPM estimé de la piste utilisateur (§8) --- */
+.rythme-bpm-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-xs);
+}
+
+.rythme-bpm-row .config-label {
+  flex: none;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.rythme-bpm-row input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--primary);
+  height: 32px;
+}
+
+.rythme-bpm-value {
+  flex: none;
+  min-width: 64px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
 .hidden {
   display: none !important;
 }

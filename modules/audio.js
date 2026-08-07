@@ -241,18 +241,31 @@ function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
   }
   if (!buffer) return false;
 
+  // §5.8 : valider la plage avant de boucler — exiger 0 <= start < end <= durée.
+  // Plage invalide → repli sur la boucle complète plutôt qu'un bouclage corrompu.
+  let loopStart = Math.max(0, start);
+  let loopEnd = end > 0 ? Math.min(end, buffer.duration) : buffer.duration;
+  if (!(loopStart < loopEnd)) {
+    loopStart = 0;
+    loopEnd = buffer.duration;
+  }
+
   playback.buffer = buffer;
   playback.trackId = trackId;
   playback.baseBpm = baseBpm;
   playback.rate = rate;
-  playback.loopStart = start;
-  playback.loopEnd = end > 0 ? Math.min(end, buffer.duration) : buffer.duration;
+  playback.loopStart = loopStart;
+  playback.loopEnd = loopEnd;
   playback.startOffset = playback.loopStart;
 
   playback.source = c.createBufferSource();
   playback.source.buffer = buffer;
   playback.source.playbackRate.value = rate;
   playback.source.loop = true;
+  // §5.8 : la boucle porte réellement sur le passage sélectionné (sinon elle
+  // repartait du début du buffer entier).
+  playback.source.loopStart = loopStart;
+  playback.source.loopEnd = loopEnd;
 
   playback.gain = c.createGain();
   playback.gain.gain.value = 0.0;
@@ -260,7 +273,7 @@ function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
 
   playback.source.connect(playback.gain);
   playback.startCtxTime = c.currentTime;
-  playback.source.start(0, playback.loopStart);
+  playback.source.start(0, loopStart);
   playback.source.stop(c.currentTime + 9999); // garde en vie
 
   // fade in 300ms
@@ -311,7 +324,8 @@ async function importUserTrack(file) {
   playback.userTrack = {
     name: file.name.replace(/\.(mp3|wav|ogg|m4a)$/i, ''),
     buffer,
-    bpm: 100 // estimé par défaut (pas d'analyse BPM en v1)
+    bpm: 100, // §8 : étiquette honnête « BPM estimé » — pas d'analyse réelle en v1
+    bpmEstimated: true
   };
   return playback.userTrack;
 }
