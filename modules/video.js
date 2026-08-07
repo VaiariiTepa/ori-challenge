@@ -47,6 +47,24 @@ function lockPortrait() {
   } catch { /* non supporté / non autorisé */ }
 }
 
+/**
+ * Mirroring caméra frontale (skill on-device-pose-counting : "apply
+ * scaleX(-1) on the <video> and the overlay canvas"). Le score/timer restent
+ * en <div> (non inversés) ; seuls la vidéo et les canvas squelette/particules
+ * sont reflétés pour correspondre à l'effet miroir attendu en caméra frontale.
+ */
+function applyMirror() {
+  try {
+    video.style.transform = mirror ? 'scaleX(-1)' : '';
+    const hosts = [...document.querySelectorAll('#cal-video-host, #run-stage')];
+    hosts.forEach((h) => {
+      h.querySelectorAll('canvas').forEach((c) => {
+        c.style.transform = mirror ? 'scaleX(-1)' : '';
+      });
+    });
+  } catch { /* ignore */ }
+}
+
 function unlockOrientation() {
   try {
     if (screen.orientation && typeof screen.orientation.unlock === 'function') {
@@ -60,12 +78,15 @@ async function openCamera(opts = {}) {
   // fallback bare video:true (skill on-device-pose-counting)
   const useFacing = opts.facing || facing;
   const deviceId = opts.deviceId;
+  // Contraintes VALIDÉES portrait (source 9:16, cohérence écran + canvas
+  // d'enregistrement 540×960). ideal (jamais exact), pas de frameRate.min,
+  // fallback bare video:true (skill on-device-pose-counting).
   let constraints = {
     audio: false,
     video: {
       facingMode: { ideal: useFacing },
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
+      width: { ideal: 720 },
+      height: { ideal: 1280 },
       frameRate: { ideal: 60 }
     }
   };
@@ -100,6 +121,7 @@ async function openCamera(opts = {}) {
   } catch { /* zoom non supporté */ }
 
   lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
+  applyMirror(); // effet miroir caméra frontale
 
   return { mirror };
 }
