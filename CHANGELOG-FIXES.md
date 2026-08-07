@@ -126,10 +126,33 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | E2E flaky `#detail-delete` (DOM stale avant re-render async) | `test-back-full.py` : `wait_for_function` sur le re-rendu au lieu d'un sélecteur déjà présent | E2E stable |
 | CSS : classes BPM manquantes | `feature2.css` : `.rythme-bpm-row` / `.rythme-bpm-value` définies | audit-css : non définies repassées à 1 (artefact `glow-` connu) |
 
-## Fichiers modifiés (passe 3)
+## Passe audit (2026-08-06) — vérification du code réel, 5 livrables
 
-`modules/audio.js` · `modules/storage.js` · `modules/stats.js` · `modules/settings.js` ·
-`modules/share.js` · `modules/rythme.js` · `modules/onboarding.js` · `index.html` ·
-`styles/feature2.css` · `package.json` ·
-`tests/test-audio-loop.js` (nouveau) · `tests/test-storage.js` (nouveau) ·
-`tests/test-stats-timezone.js` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`
+| Cause | Correction | Test |
+|---|---|---|
+| **A-01 P0** `magic.trigger` appelée par challenge/fun/rythme mais inexistante → TypeError en plein run (magic ON) | `magic.js` : méthode `trigger(lmPoint, intensity)` ajoutée (spawn ancré, intensité 1-5/2-8, garde `!lmPoint`) + skip dessin si `document.hidden` | `test-magic.js` 17/17 (nouveau) |
+| **A-02 P0** Rythmé n'appelait JAMAIS `startRec` → aucun replay/vidéo sauvegardé | `rythme.js` : `startRec(audioOk ? createAudioCapture() : null)` au début du run | lint + E2E 26/26 ; preuve blob audio device |
+| **A-03 P0** import audio sans limite (taille/MIME) | `audio.js` : `validateAudioFile` (≤50 Mo, MIME audio, extension, non vide) + message explicite dans le handler | `test-audio-loop.js` 7 assertions |
+| **A-04 P0** replay muet (captureStream vidéo seule) | `audio.js` : `createAudioCapture()` (MediaStreamAudioDestinationNode sur masterGain) ; `video.js startRec(audioStream)` ajoute les pistes audio ; fallback propre | `test-audio-loop.js` (capture) ; preuve device |
+| **A-05 P0** sw.js « offline complet » trompeur | SHELL complété (calibration/pose-scheduler/transform) + cache runtime `cdn.jsdelivr.net`/`storage.googleapis.com` + commentaire honnête | E2E (install SW) ; limite documentée OFFLINE-STATUS.md |
+| **A-06 P1** historique : données stockées via innerHTML | `history.js` : titre/sous-titre via `textContent` | E2E historique |
+| **A-07 P2** RAF overlay non suivis (challenge) | `scheduleOverlayDraw()` + cancel dans `stopCalLoop` | lint |
+| **A-09 P2** pas de fade de silence en Rythmé | `audio.js` : `markMovement/updateSilenceFade/resumeAudioFromMovement` câblés (2s→0 en 1,5s ; reprise 0,5s) | `test-audio-loop.js` 5 assertions |
+| **A-10 P2** Safari <14.1 : `masterGain.disconnect(captureDest)` déconnecte TOUTES les sorties → son muet définitif après un replay | `audio.js stopAudioCapture` : `disconnect()` sans argument puis rebranchement `ctx.destination` (masterGain ne se connecte qu'à destination + captureDest) | lint + `test-audio-loop.js` (stop/recréation capture) |
+| **A-11 P2** fin Rythmé : `stopPlayback()` immédiat après `fadeOut(1.5)` coupait la rampe → coupure sèche | `rythme.js finishRythme` : `setTimeout(() => stopPlayback(), 1600)` — arrêt APRÈS le fade (§5.4) ; sûr car un nouveau run ne peut démarrer qu'après un countdown ≥ 2,9 s et stopPlayback est idempotent | lint + E2E |
+
+## Fichiers modifiés (passe audit)
+
+`modules/magic.js` · `modules/audio.js` · `modules/video.js` · `modules/rythme.js` ·
+`modules/history.js` · `modules/challenge.js` · `sw.js` · `package.json` ·
+`tests/test-magic.js` (nouveau) · `tests/test-audio-loop.js` (étendu) ·
+`AUDIT-CODE-REEL.md` (nouveau) · `RESOURCE-LIFECYCLE.md` (nouveau) ·
+`OFFLINE-STATUS.md` (nouveau) · `SECURITY-STATUS.md` (nouveau) ·
+`CODE-DOCUMENTATION-DELTA.md` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`
+
+## Passe audit bis — revue code (2026-08-06)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Safari <14.1** `masterGain.disconnect(captureDest)` déconnecte toutes les sorties (muet définitif) | `stopAudioCapture` : `disconnect()` global + rebranchement `ctx.destination` (portable partout) | lint + `test-audio-loop.js` 39/39 |
+| **fin Rythmé** `stopPlayback()` coupait le fade de 1,5 s dès l'affichage de Résultat | arrêt de la source reporté à +1,6 s (après la rampe, §5.4) — aucun nouveau `playTrack` possible avant un countdown ≥ 2,9 s | lint + E2E 26/26 |

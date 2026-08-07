@@ -17,6 +17,7 @@
 | `96717ba` | Perf | pose-scheduler (une inférence 24Hz, métriques) + rendu découplé |
 | `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
 | *(passe 3, non commité)* | Audio/P0 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat |
+| *(passe audit, non commité)* | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
 
 ## Preuves de tests exécutés (baseline finale passe 3)
 
@@ -29,7 +30,9 @@
 - `node tests/test-audio-loop.js` — 22/22 **(nouveau — P0 §5.8)**
 - `node tests/test-storage.js` — 21/21 **(nouveau — P0 §5.10 / §5.9)**
 - `node tests/test-stats-timezone.js` — 11/11 **(nouveau — §9.2)**
-- `python tests/test-back-full.py` — 26/26 OK, aucune régression (CONSOLE_ERRORS: 0) ; section I `#detail-delete` stabilisée (wait_for_function sur le re-rendu async) ; section J (nouvelle) : purge « Vider mes données » + onboarding immédiat
+- `node tests/test-magic.js` — 17/17 **(nouveau — passe audit : magic.trigger, cap particules, boucle contrôlée)**
+- `node tests/test-audio-loop.js` — 39/39 (22 base + 17 passe audit : import fichier, capture replay, fade silence)
+- `python tests/test-back-full.py` — 26/26 OK, aucune régression (CONSOLE_ERRORS: 0) ; section I `#detail-delete` stabilisée ; section J (nouvelle) : purge « Vider mes données » + onboarding immédiat
 - `python tests/audit-exports.py` — propre (informationnel ; les exports `__setNow`/`dayKeyTahiti` sont des hooks de test utilisés par `test-stats-timezone.js` — signalés mais non bloquants)
 - `python tests/audit-css.py` — 197 classes définies, 1 non définie (artefact `glow-` connu, template literal)
 - `python tests/test-version.py` / `check-boot.py` — OK
@@ -55,7 +58,8 @@
 
 ### P0 5.4 — fermer les ressources avant Résultat
 - Code : `fun.js` / `challenge.js` / `rythme.js` — `closeCamera()` + révocation Object URL replay avant `router.show('result')` ; `stopPlayback()` en Rythmé.
-- Statut : **Fermé** (commits `16829ae`, `482d3af`) — le fader complet multi-audio reste triché par stop direct (documenté).
+- Passe audit bis : en Rythmé, `stopPlayback()` est désormais reporté après la rampe de fade (1,6 s) — la coupure sèche du fade est corrigée (A-11).
+- Statut : **Fermé** (commits `16829ae`, `482d3af` + passe audit bis).
 
 ### P0 §5.5 — miroir/projection unifiés
 - Code : `transform.js` + `magic.setSurface` (contain) + `drawOverlay` coords CSS + échelle DPR ; miroir explicite `mirrored:false` dans calibration quand le CSS scaleX gère déjà l'inversion.
@@ -112,7 +116,7 @@
 - Test multi-FPS identique à tolérance définie : **Partiel** (à écrire sur trajectoire synthétique 15/30/60).
 
 ## Mode Rythmé
-- Fade 1,5 s / reprise / lissage rate / boucle segment : boucle segment **Fermé** (P0 §5.8) ; fade-1,5 s présent ; « reprise progressive » et « fade vers zéro après 2 s sans cadence » **Partiel** (reprise = re-cadence immédiate ; silence prolongé non fade-out).
+- Fade 1,5 s / reprise / lissage rate / boucle segment : boucle segment **Fermé** (P0 §5.8) ; fade vers zéro après 2 s sans cadence **Fermé** (passe audit, A-09 : `markMovement/updateSilenceFade/resumeAudioFromMovement`, testé 5 assertions) ; reprise progressive 0,5 s **Fermé** ; arrêt de la source APRÈS le fade **Fermé** (A-11, passe audit bis).
 - Piste utilisateur « BPM estimé » : **Fermé** (passe 3) — étiquette honnête « BPM estimé » + curseur 60-180 ajustable, plus aucun faux 100 silencieux.
 - Audio présent dans replay : **Partiel** (dépend du MediaRecorder ; à corroborer sur device).
 - Test latence cadence→rate : **Partiel**.
@@ -135,16 +139,18 @@
 |---|---|
 | P0 5.1/5.2/5.4, §6.1/§6.2 | **Fermé** (testé) |
 | P0 5.8, 5.9, 5.10, §9.2 Tahiti, §13 onboarding | **Fermé** (passe 3, testé) |
-| P0 5.3/5.5/5.6/5.7, Fun multi-FPS, Rythmé replay/fade, records typés | Partiel (code présent, device ou test supplémentaire requis) |
-| §11 PWA offline réel, §14 sécurité (CSP/limites), §12.4/§12.6 accessibilité avancée | **Ouvert** |
+| Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
+| P0 5.3/5.5/5.6/5.7, Fun multi-FPS, records typés | Partiel (code présent, device ou test supplémentaire requis) |
+| §11 PWA offline au 1er lancement (MediaPipe local), §14 CSP, §12.4/§12.6 accessibilité avancée, E2E Fun/Rythmé (A-13) | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
-- test device réel (alignement <8 px, flip, caméra back/front) — **indisponible headless** ;
-- PWA offline complet (MediaPipe local + hashes + offline) ;
-- fade audio Rythmé vers zéro après silence + test latence cadence→rate ;
+- test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
+- PWA offline dès le premier lancement (télécharger/versionner WASM + modèle) ;
+- E2E parcours Fun et Rythmé (c'est pourquoi A-01/A-02 avaient survécu) ;
 - test score Fun identique 15/30/60 fps (tolérance définie) ;
 - schéma records typés `metricType` formel ;
-- refonte « grammaire iOS » (SVG icons, OKLCH, tokens) et accessibilité avancée (axe, dynamic type 200 %).
+- refonte « grammaire iOS » + accessibilité avancée ;
+- réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
 
 ## Go/No-Go
 **No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée et stats sont fermées et testées, mais les critères device (alignement, offline réel, perf), le replay audio et la refonte « grammaire iOS » ne sont pas prouvés. Relance de cette ligne après A/B device.
