@@ -14,7 +14,7 @@ import { initViews, openStats, openHistory } from './views.js';
 import { initHistory } from './history.js';
 import { initSettings, renderSettings, VERSION } from './settings.js';
 import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
-import { initPackSheet } from './packs.js';
+import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
 
@@ -149,7 +149,8 @@ function bindActions() {
           openHistory();
           break;
         case 'nav-magic':
-          showToast('Mode Magique — à venir (Feature 7)');
+          // Ouvre le sélecteur de pack d'effets (Mode Magique)
+          openPackSheet();
           break;
         case 'nav-back':
           router.back();

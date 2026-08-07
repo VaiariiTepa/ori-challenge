@@ -4,7 +4,7 @@
    Offline complet (PW-04), mise à jour avec force update (PW-07).
    ============================================================ */
 
-const CACHE = 'ori-challenge-v14';
+const CACHE = 'ori-challenge-v15';
 const SHELL = [
   './',
   './index.html',

@@ -145,4 +145,4 @@ function initPackSheet() {
   enableSwipeDown('#pack-sheet');
 }
 
-export { initPackSheet, updatePackTriggers };
+export { initPackSheet, updatePackTriggers, openPackSheet, closePackSheet };
