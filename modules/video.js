@@ -451,9 +451,19 @@ function setLastLandmarks(lm) {
   lastLandmarks = lm;
 }
 
+/** État caméra courant (source de vérité §5.5) : facing + miroir + dimensions. */
+function getCameraState() {
+  return {
+    facing,
+    mirror,
+    videoWidth: video.videoWidth || 0,
+    videoHeight: video.videoHeight || 0
+  };
+}
+
 export {
   overlay, recording,
   openCamera, closeCamera, nextCamera,
   cameraError, startRec, paintRec, stopRec,
-  setLastLandmarks, drawSkeleton
+  setLastLandmarks, drawSkeleton, getCameraState
 };

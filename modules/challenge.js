@@ -9,13 +9,14 @@ import { state } from './state.js';
 import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
+import { cameraKey } from './calibration.js';
 import { showToast } from './toast.js';
 
 /* ---------- État de session ---------- */
@@ -309,7 +310,20 @@ function tickCalibration(t) {
       }
       amps.sort((a, b) => a - b);
       counter.setCalibration(amps[1]); // médiane de 3
-      saveCalibration({ calAmp: counter.calAmp });
+      // §6.2 : calibration versionnée (cameraKey pour revalidation au flip).
+      // Quality = confiance moyenne des 3 cycles de calibration.
+      const calQuality = counter.cycles.reduce((s, c) => s + (c.conf ?? 0), 0) / Math.max(1, counter.cycles.length);
+      const cam = getCameraState();
+      saveCalibration({
+        schemaVersion: 2,
+        calAmp: counter.calAmp,
+        quality: calQuality,
+        cameraKey: cameraKey({ facingMode: cam.facing, videoWidth: cam.videoWidth, videoHeight: cam.videoHeight }),
+        facingMode: cam.facing,
+        videoWidth: cam.videoWidth,
+        videoHeight: cam.videoHeight,
+        modelVersion: 'pose_landmarker_lite'
+      });
       session.calibrationOk = true;
       setStatus('Calibration réussie ! Lancement…');
       const okToken = calSessionToken;
