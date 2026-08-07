@@ -30,9 +30,10 @@
 - `node tests/test-audio-loop.js` — 22/22 **(nouveau — P0 §5.8)**
 - `node tests/test-storage.js` — 21/21 **(nouveau — P0 §5.10 / §5.9)**
 - `node tests/test-stats-timezone.js` — 11/11 **(nouveau — §9.2)**
-- `node tests/test-magic.js` — 17/17 **(nouveau — passe audit : magic.trigger, cap particules, boucle contrôlée)**
+- `node tests/test-magic.js` — 17/17 **(nouveau — passe audit : magic.trigger, cap particules, boucle contrôlée)** puis **23/23** (passe E2E : + explosion/exposionAtNormalized, A-12)
 - `node tests/test-audio-loop.js` — 39/39 (22 base + 17 passe audit : import fichier, capture replay, fade silence)
 - `python tests/test-back-full.py` — 26/26 OK, aucune régression (CONSOLE_ERRORS: 0) ; section I `#detail-delete` stabilisée ; section J (nouvelle) : purge « Vider mes données » + onboarding immédiat
+- `python tests/test-fun-rythme-e2e.py` — **6/6 OK (nouveau)** : parcours complets Fun ET Rythmé en headless (landmarks synthétiques injectés via route interception de `modes.js`, tout le reste réel) ; a prouvé A-01 (magic.trigger) et A-02 (replay Rythmé) et **découvert A-12** (`magic.explosion()` inexistante — TypeError en finalisation Rythmé) ; CONSOLE_ERRORS: 0
 - `python tests/audit-exports.py` — propre (informationnel ; les exports `__setNow`/`dayKeyTahiti` sont des hooks de test utilisés par `test-stats-timezone.js` — signalés mais non bloquants)
 - `python tests/audit-css.py` — 197 classes définies, 1 non définie (artefact `glow-` connu, template literal)
 - `python tests/test-version.py` / `check-boot.py` — OK
@@ -140,13 +141,14 @@
 | P0 5.1/5.2/5.4, §6.1/§6.2 | **Fermé** (testé) |
 | P0 5.8, 5.9, 5.10, §9.2 Tahiti, §13 onboarding | **Fermé** (passe 3, testé) |
 | Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
+| E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
 | P0 5.3/5.5/5.6/5.7, Fun multi-FPS, records typés | Partiel (code présent, device ou test supplémentaire requis) |
-| §11 PWA offline au 1er lancement (MediaPipe local), §14 CSP, §12.4/§12.6 accessibilité avancée, E2E Fun/Rythmé (A-13) | **Ouvert** |
+| §11 PWA offline au 1er lancement (MediaPipe local), §14 CSP, §12.4/§12.6 accessibilité avancée | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
 - PWA offline dès le premier lancement (télécharger/versionner WASM + modèle) ;
-- E2E parcours Fun et Rythmé (c'est pourquoi A-01/A-02 avaient survécu) ;
+- ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
 - test score Fun identique 15/30/60 fps (tolérance définie) ;
 - schéma records typés `metricType` formel ;
 - refonte « grammaire iOS » + accessibilité avancée ;

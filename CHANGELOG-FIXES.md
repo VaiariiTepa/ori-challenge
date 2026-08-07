@@ -148,7 +148,8 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 `tests/test-magic.js` (nouveau) · `tests/test-audio-loop.js` (étendu) ·
 `AUDIT-CODE-REEL.md` (nouveau) · `RESOURCE-LIFECYCLE.md` (nouveau) ·
 `OFFLINE-STATUS.md` (nouveau) · `SECURITY-STATUS.md` (nouveau) ·
-`CODE-DOCUMENTATION-DELTA.md` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`
+`CODE-DOCUMENTATION-DELTA.md` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md` ·
+`tests/test-fun-rythme-e2e.py` (nouveau — passe E2E Fun/Rythmé)
 
 ## Passe audit bis — revue code (2026-08-06)
 
@@ -156,3 +157,13 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 |---|---|---|
 | **Safari <14.1** `masterGain.disconnect(captureDest)` déconnecte toutes les sorties (muet définitif) | `stopAudioCapture` : `disconnect()` global + rebranchement `ctx.destination` (portable partout) | lint + `test-audio-loop.js` 39/39 |
 | **fin Rythmé** `stopPlayback()` coupait le fade de 1,5 s dès l'affichage de Résultat | arrêt de la source reporté à +1,6 s (après la rampe, §5.4) — aucun nouveau `playTrack` possible avant un countdown ≥ 2,9 s | lint + E2E 26/26 |
+
+## Passe E2E Fun/Rythmé (2026-08-06) — les modes que l'E2E ne couvrait pas
+
+| Cause | Correction | Test |
+|---|---|---|
+| **A-01/A-02 invisibles** : l'E2E ne couvrait que Challenge — les bugs Fun/Rythmé (magic.trigger, startRec jamais appelé) survivaient | nouveau `tests/test-fun-rythme-e2e.py` : parcours complets Fun ET Rythmé en headless avec **landmarks synthétiques injectés** (route interception de `modes.js` : `__oriFakeDetect`/`__oriFakeModel` → detect/loadModel court-circuités, tout le reste réel : counter, magic, fun, rythme, video, storage) + **assertions console strictes** (0 erreur/pageerror) | E2E Fun/Rythmé **6/6** (nouveau, câblé `npm test`) |
+| **A-12 P0** `magic.explosion()` appelée par `explosionAtNormalized()` mais inexistante → TypeError en pleine finalisation Rythmé (le résultat ne s'affichait jamais) et sur la dizaine Fun | `magic.js` : méthode `explosion(x, y, count)` radiale ajoutée (cap 200 respecté) — découverte par le nouvel E2E, invisible en Challenge (magic OFF par défaut) | `test-magic.js` 23/23 (6 assertions explosion) + E2E 6/6 |
+| Rythmé : cadence→BPM live vérifié dans le navigateur (pas seulement en unitaire) | assertion E2E `#run-bpm` visible + contient « BPM » pendant le run | E2E 6/6 |
+| Rythmé : enregistrement réel vérifié (A-02) | assertion E2E replay visible = blob produit par `startRec` (avant fix : caché) + session historique `count >= 1` | E2E 6/6 |
+| Fun : points réellement calculés (combine bassin+bras) + replay + historique | assertions E2E `#run-score > 0`, label « points Fun », replay visible, `pointsFun > 0` persisté | E2E 6/6 |
