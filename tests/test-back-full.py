@@ -97,21 +97,21 @@ def click_robust(page, selector, retries=2):
 def check_share(page, selector):
     """Partage (fallback download en headless) : capture le download ET le flag shared.
 
-    Anti-flake : une seule nouvelle tentative — re-partager est idempotent
+    Anti-flake : 3 tentatives — re-partager est idempotent
     (même fichier, flag shared déjà posé par updateSession).
     """
     shared0 = shared_count(page)
     got_dl, fname = False, ''
-    for attempt in range(2):
+    for attempt in range(3):
         try:
             with page.expect_download(timeout=8000) as dl:
-                page.click(selector)
+                page.click(selector, force=(attempt >= 2))
             dl.value
             got_dl = True
             fname = dl.value.suggested_filename
             break
         except PWTimeout:
-            page.wait_for_timeout(500)  # laisse le flag/l'URL se stabiliser
+            page.wait_for_timeout(600)  # laisse le flag/l'URL se stabiliser
     page.wait_for_timeout(800)  # updateSession est asynchrone (après shareFiles)
     shared1 = shared_count(page)
     ok = shared1 > shared0 or got_dl

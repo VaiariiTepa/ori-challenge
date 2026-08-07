@@ -108,5 +108,26 @@ console.log('Test Mode Magique — trigger, boucle contrôlée, limites');
   assert('re-arrêtée proprement', magic.raf === null);
 }
 
+/* --- 7. E2E Fun/Rythmé : explosionAtNormalized appelait this.explosion() qui
+         n'existait pas → TypeError (crash de finishRythme, résultat jamais
+         affiché, dizaine Fun cassée). --- */
+{
+  assert('explosion est une fonction (TypeError corrigé)', typeof magic.explosion === 'function');
+  magic.setEnabled(true);
+  const before = magic.particles.length;
+  let threw = null;
+  try { magic.explosionAtNormalized({ x: 0.5, y: 0.5 }, 10); }
+  catch (e) { threw = String(e); }
+  assert('explosionAtNormalized ne throw pas', threw === null, threw);
+  assert('explosionAtNormalized spawn des particules', magic.particles.length > before,
+    `${before}->${magic.particles.length}`);
+  assert('explosion garde le cap 200', magic.particles.length <= 200);
+  magic.explosion(10, 10, 500); // explosion directe au-delà du cap
+  assert('explosion directe plafonnée à 200', magic.particles.length <= 200,
+    `len=${magic.particles.length}`);
+  magic.setEnabled(false);
+  assert('particules vidées après disable', magic.particles.length === 0);
+}
+
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);

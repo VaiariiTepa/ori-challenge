@@ -219,6 +219,29 @@ class MagicSystem {
     }
   }
 
+  /**
+   * Explosion radiale depuis un point CANVAS (coordonnées physiques) —
+   * l'explosion finale des runs et la dizaine Fun appellent cette méthode via
+   * explosionAtNormalized(). Ajoutée par la passe E2E Fun/Rythmé : elle était
+   * appelée mais inexistante → TypeError (crash de finishRythme en pleine
+   * finalisation, le résultat ne s'affichait jamais).
+   */
+  explosion(x, y, count = 12) {
+    if (!this.enabled || !this.canvas) return;
+    const pack = PACKS[this.currentPack] || PACKS.etoiles;
+    for (let i = 0; i < count; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
+      const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
+      const p = new MagicParticle(x, y, emoji, { scale: 1.25 });
+      const angle = (i / count) * Math.PI * 2;
+      const speed = 7 + Math.random() * 4;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed - 1;
+      p.lifetime = 650 + Math.random() * 300;
+      this.particles.push(p);
+    }
+  }
+
   /** Explosion de claquement de mains */
   clapExplosion(lmPoint) {
     if (!this.enabled || !this.canvas) return;
