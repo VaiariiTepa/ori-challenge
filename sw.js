@@ -1,8 +1,16 @@
 /* ============================================================
    ORI-CHALLENGE — SERVICE WORKER (Feature 6)
    Stratégie cache-first pour l'app shell, réseau pour le reste.
-   Offline complet (PW-04), mise à jour avec force update (PW-07).
+   OFFLINE (statut honnête, voir OFFLINE-STATUS.md) :
+   - shell + styles + modules JS locaux : précachés (cache-first) ;
+   - MediaPipe (WASM + modèle .task) : mis en cache au 1er chargement
+     RÉUSSI (URLs versionnées, immuables) → offline complet ensuite ;
+   - le modèle n'est PAS embarqué : impossible d'être offline au tout
+     premier lancement sans réseau (limite documentée).
+   Mise à jour avec force update (PW-07).
    ============================================================ */
+
+const MEDIAPIPE_HOSTS = new Set(['cdn.jsdelivr.net', 'storage.googleapis.com']);
 
 const CACHE = 'ori-challenge-v15';
 const SHELL = [
@@ -39,7 +47,10 @@ const SHELL = [
   './modules/onboarding.js',
   './modules/packs.js',
   './modules/toast.js',
-  './modules/pwa.js'
+  './modules/pwa.js',
+  './modules/calibration.js',
+  './modules/pose-scheduler.js',
+  './modules/transform.js'
 ];
 
 self.addEventListener('install', (e) => {
@@ -61,13 +72,16 @@ self.addEventListener('fetch', (e) => {
   // On ne gère que les requêtes GET du même scope
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
 
-  // Cache-first pour l'app shell et les assets locaux
+  // Cache-first pour l'app shell, les assets locaux ET MediaPipe (URLs
+  // versionnées immuables). Le premier chargement en ligne met le tout en cache
+  // → offline complet dès la 2e session.
   e.respondWith(
     caches.match(e.request).then((cached) => {
       if (cached) return cached;
       return fetch(e.request)
         .then((res) => {
-          if (res && res.ok && (url.pathname.includes('/styles/') || url.pathname.includes('/modules/'))) {
+          const isLocalAsset = url.pathname.includes('/styles/') || url.pathname.includes('/modules/');
+          if (res && res.ok && (isLocalAsset || MEDIAPIPE_HOSTS.has(url.hostname))) {
             const clone = res.clone();
             caches.open(CACHE).then((c) => c.put(e.request, clone));
           }

@@ -62,17 +62,23 @@ async function renderHistory() {
     const item = document.createElement('div');
     item.className = 'history-item';
     item.dataset.id = s.id;
+    // P1 audit §13 : données stockées rendues via textContent (jamais innerHTML
+    // — un localStorage altéré ne peut pas injecter de HTML).
     item.innerHTML = `
       <div class="history-thumb">
         ${modeIcon(s.mode)}
         ${s.recordBreak ? '<span class="history-record">🏆</span>' : ''}
       </div>
       <div class="history-body">
-        <div class="history-title">${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}</div>
-        <div class="history-sub">${fmtDate(s.date)} · ${Math.round((s.duration || 0) / 1000)}s</div>
+        <div class="history-title"></div>
+        <div class="history-sub"></div>
       </div>
       <button class="history-delete" aria-label="Supprimer">🗑️</button>
     `;
+    item.querySelector('.history-title').textContent =
+      `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}`;
+    item.querySelector('.history-sub').textContent =
+      `${fmtDate(s.date)} · ${Math.round((s.duration || 0) / 1000)}s`;
 
     // Tap → détail
     item.addEventListener('click', (e) => {

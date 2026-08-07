@@ -16,16 +16,21 @@ function assert(name, cond, detail = '') {
 /* ---------- Faux AudioContext partagé (audio.js mémorise son instance) ---------- */
 
 const sources = [];
-const gain = () => ({
-  gain: {
-    value: 0,
-    setValueAtTime() {}, linearRampToValueAtTime() {},
-    exponentialRampToValueAtTime() {}, cancelScheduledValues() {},
-    setTargetAtTime() {}
-  },
-  connect: () => null,
-  disconnect: () => {}
-});
+const createdGains = [];
+const gain = () => {
+  const g = {
+    gain: {
+      value: 0,
+      setValueAtTime() {}, linearRampToValueAtTime() {},
+      exponentialRampToValueAtTime() {}, cancelScheduledValues() {},
+      setTargetAtTime() {}
+    },
+    connect: () => null,
+    disconnect: () => {}
+  };
+  createdGains.push(g); // gains[0] = masterGain (créé au 1er ensureCtx)
+  return g;
+};
 const ctx = {
   state: 'running',
   currentTime: 0,
@@ -48,14 +53,18 @@ const ctx = {
     type: '', frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
     connect: () => null, start: () => {}, stop: () => {}
   }),
-  createBiquadFilter: () => ({ type: '', frequency: { value: 0 }, connect: () => null })
+  createBiquadFilter: () => ({ type: '', frequency: { value: 0 }, connect: () => null }),
+  createMediaStreamDestination: () => ({ stream: { getAudioTracks: () => [{}] } })
 };
 globalThis.window = { AudioContext: function () { return ctx; } };
 
 const lastSource = () => sources[sources.length - 1];
 
-const { playTrack, stopPlayback, setRate, cadenceToRate, rateToBpm } =
-  await import('../modules/audio.js');
+const {
+  playTrack, stopPlayback, setRate, cadenceToRate, rateToBpm, ensureCtx,
+  validateAudioFile, createAudioCapture, stopAudioCapture,
+  markMovement, updateSilenceFade, resumeAudioFromMovement
+} = await import('../modules/audio.js');
 
 console.log('Test audio — boucle sur passage (P0 §5.8) et mapping cadence');
 
@@ -139,6 +148,69 @@ assert('rateToBpm 80×0.7 = 56', rateToBpm(80, 0.7) === 56, `bpm=${rateToBpm(80,
   assert('setRate 0.5 clampé à 0.7', calls[0] === 0.7, `rate=${calls[0]}`);
   assert('setRate 2.0 clampé à 1.5', calls[1] === 1.5, `rate=${calls[1]}`);
   assert('setRate 1.2 conservé', calls[2] === 1.2, `rate=${calls[2]}`);
+}
+
+/* ---------- P0 §18-9 : validation du fichier audio importé ---------- */
+
+console.log('Test audio — import fichier (P0) + capture replay + fade silence');
+
+{
+  let err = null;
+  try { validateAudioFile(null); } catch (e) { err = e.message; }
+  assert('fichier null rejeté', err === 'Aucun fichier sélectionné', err);
+  try { validateAudioFile({ size: 0, name: 'a.mp3', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
+  assert('fichier vide rejeté', err === 'Fichier vide', err);
+  try { validateAudioFile({ size: 51 * 1024 * 1024, name: 'a.mp3', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
+  assert('>50 Mo rejeté (message clair)', !!err && err.includes('trop volumineux'), err);
+  assert('mp3 valide accepté', validateAudioFile({ size: 1024, name: 'chanson.mp3', type: 'audio/mpeg' }) === true);
+  try { validateAudioFile({ size: 1024, name: 'a.html', type: 'text/html' }); } catch (e) { err = e.message; }
+  assert('MIME text/html rejeté', err === 'Format audio non supporté', err);
+  try { validateAudioFile({ size: 1024, name: 'a.txt', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
+  assert('extension inconnue rejetée', !!err && err.includes('Extension'), err);
+  assert('type vide + extension .wav accepté', validateAudioFile({ size: 1024, name: 'a.wav', type: '' }) === true);
+}
+
+/* ---------- P0 §18-7 : capture audio pour le replay ---------- */
+
+{
+  const cap1 = createAudioCapture();
+  assert('capture = null sans support MediaStreamAudioDestinationNode', cap1 === null, String(cap1));
+  globalThis.window.MediaStreamAudioDestinationNode = function () {};
+  const cap2 = createAudioCapture();
+  assert('capture retourne un flux (avec support)', cap2 !== null && typeof cap2.getAudioTracks === 'function');
+  const cap3 = createAudioCapture();
+  assert('capture singleton (même flux)', cap3 === cap2);
+  stopAudioCapture();
+  assert('stopAudioCapture sans throw', true);
+  const cap4 = createAudioCapture();
+  assert('capture recréable après stop', cap4 !== null);
+  delete globalThis.window.MediaStreamAudioDestinationNode;
+}
+
+/* ---------- P0 audit §9 : fade de silence Rythmé ---------- */
+
+{
+  ensureCtx(); // garantit masterGain existant (créé au 1er ensureCtx)
+  const mg = createdGains[0];
+  const calls = [];
+  mg.gain.cancelScheduledValues = (t) => calls.push(['cancel', t]);
+  mg.gain.setValueAtTime = (v, t) => calls.push(['set', v, t]);
+  mg.gain.linearRampToValueAtTime = (v, t) => calls.push(['ramp', v, t]);
+  const now = performance.now();
+  markMovement(now);
+  updateSilenceFade(now + 500);   // mouvement récent → pas de fade
+  assert('pas de fade si mouvement < 2s', !calls.some((c) => c[0] === 'ramp' && c[1] === 0));
+  updateSilenceFade(now + 3000);  // silence 3s → fade vers zéro en 1,5s
+  assert('fade vers zéro après 2s de silence', calls.some((c) => c[0] === 'ramp' && c[1] === 0), JSON.stringify(calls));
+  const afterFade = calls.length;
+  updateSilenceFade(now + 3100);  // déjà en fade → aucun re-déclenchement
+  assert('fade déclenché une seule fois', calls.length === afterFade, `calls=${calls.length}`);
+  resumeAudioFromMovement();      // reprise au retour du mouvement → 0,9
+  assert('reprise rampe vers 0.9', calls.some((c) => c[0] === 'ramp' && c[1] === 0.9), JSON.stringify(calls));
+  const afterResume = calls.length;
+  markMovement(now + 3200);       // mouvement à nouveau
+  updateSilenceFade(now + 3400);  // 200ms après mouvement → pas de fade
+  assert('plus de fade après retour du mouvement', calls.length === afterResume, `calls=${calls.length}`);
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

@@ -230,7 +230,7 @@ function pickMime() {
   return c.find((m) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(m)) || '';
 }
 
-function startRec() {
+function startRec(audioStream) {
   if (!recording.on || !window.MediaRecorder || !video.videoWidth) return;
   try {
     if (!recording.canvas) {
@@ -242,6 +242,11 @@ function startRec() {
     recording.chunks = [];
     recording.lastBlob = null; // pas de vidéo périmée à partager si l'enregistrement échoue
     const s = recording.canvas.captureStream(30);
+    // P0 audit §18-7 : ajouter les pistes audio (ex. musique Rythmé) au flux
+    // enregistré — sinon le replay annoncé « avec audio » n'a qu'une piste vidéo.
+    if (audioStream && typeof s.addTrack === 'function') {
+      for (const track of audioStream.getAudioTracks()) s.addTrack(track);
+    }
     recording.recorder = new MediaRecorder(s, {
       mimeType: pickMime(),
       videoBitsPerSecond: 3_500_000

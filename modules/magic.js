@@ -190,6 +190,18 @@ class MagicSystem {
     return n;
   }
 
+  /**
+   * P0 audit : `trigger()` était appelée par challenge.js / fun.js / rythme.js
+   * mais n'existait pas → TypeError au premier déclenchement pendant un run
+   * avec Mode Magique actif. Spawn d'émojis depuis un landmark projeté,
+   * intensité 1-5 (ou 2-8 en Fun boosté).
+   */
+  trigger(lmPoint, intensity = 1) {
+    if (!this.enabled || !this.canvas || !lmPoint) return;
+    const { x, y } = this._anchor(lmPoint);
+    this._spawn(x, y, this.countForIntensity(intensity));
+  }
+
   /** Giclée / Jet d'émojis aux hanches au changement de direction (fa'arapu) */
   hipJet(lmPoint) {
     if (!this.enabled || !this.canvas) return;
@@ -313,6 +325,12 @@ class MagicSystem {
 
   loop() {
     if (!this.enabled) return;
+    // P2 audit : onglet caché → on garde le RAF vivant (reprise) mais on ne
+    // dessine pas (zéro coût GPU/batterie hors écran).
+    if (typeof document !== 'undefined' && document.hidden) {
+      this.raf = requestAnimationFrame(() => this.loop());
+      return;
+    }
     const now = performance.now();
     const ctx = this.ctx;
     if (ctx) {

@@ -311,23 +311,129 @@ function stopPlayback() {
     playback.gain = null;
   }
   playback.playing = false;
+  stopAudioCapture();
   void c;
+}
+
+/* ---------- Fade de silence (P0 audit §9 / mode Rythmé) ---------- */
+
+let lastMovementAt = 0;
+let silenceFadeStarted = false;
+const SILENCE_MS = 2000;  // sans mouvement pendant 2s → fade vers zéro
+const FADE_OUT_S = 1.5;   // en 1,5s
+const FADE_IN_S = 0.5;    // reprise progressive au retour du mouvement
+
+/** À appeler à chaque frame avec mouvement détecté. */
+function markMovement(now = performance.now()) {
+  lastMovementAt = now;
+  silenceFadeStarted = false;
+}
+
+/** Appelé à chaque tick : fade vers zéro si plus de 2s sans mouvement. */
+function updateSilenceFade(now = performance.now()) {
+  if (!masterGain || !ctx) return;
+  if (now - lastMovementAt < SILENCE_MS || silenceFadeStarted) return;
+  silenceFadeStarted = true;
+  const t = ctx.currentTime;
+  masterGain.gain.cancelScheduledValues(t);
+  masterGain.gain.setValueAtTime(masterGain.gain.value, t);
+  masterGain.gain.linearRampToValueAtTime(0, t + FADE_OUT_S);
+}
+
+/** Reprise progressive au retour du mouvement (après un fade). */
+function resumeAudioFromMovement() {
+  if (!masterGain || !ctx || !silenceFadeStarted) return;
+  silenceFadeStarted = false;
+  const t = ctx.currentTime;
+  masterGain.gain.cancelScheduledValues(t);
+  masterGain.gain.setValueAtTime(masterGain.gain.value, t);
+  masterGain.gain.linearRampToValueAtTime(0.9, t + FADE_IN_S);
 }
 
 /* ---------- Import utilisateur ---------- */
 
+/** Taille max d'un import audio : 50 Mo (P0 audit §13 / §18-9). */
+const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
+
+/** Types MIME audio acceptés (P0 audit §13). */
+const ALLOWED_AUDIO_MIME = new Set([
+  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav',
+  'audio/ogg', 'audio/webm', 'audio/mp4', 'audio/x-m4a'
+]);
+
+const ALLOWED_AUDIO_EXT = /\.(mp3|wav|ogg|webm|m4a|mp4)$/i;
+
+/**
+ * P0 audit §18-9 : valide un fichier audio AVANT import (taille, MIME,
+ * extension). Renvoie true ou lève une Error avec un message compréhensible.
+ */
+function validateAudioFile(file) {
+  if (!file) throw new Error('Aucun fichier sélectionné');
+  if (file.size <= 0) throw new Error('Fichier vide');
+  if (file.size > MAX_AUDIO_BYTES) {
+    throw new Error('Le fichier audio est trop volumineux (max 50 Mo)');
+  }
+  if (file.type && !ALLOWED_AUDIO_MIME.has(file.type)) {
+    throw new Error('Format audio non supporté');
+  }
+  if (!ALLOWED_AUDIO_EXT.test(file.name)) {
+    throw new Error('Extension audio non reconnue (.mp3, .wav, .ogg, .webm, .m4a)');
+  }
+  return true;
+}
+
 async function importUserTrack(file) {
+  validateAudioFile(file);
   const c = ensureCtx();
   if (!c) return null;
   const arrayBuffer = await file.arrayBuffer();
   const buffer = await c.decodeAudioData(arrayBuffer);
   playback.userTrack = {
-    name: file.name.replace(/\.(mp3|wav|ogg|m4a)$/i, ''),
+    name: file.name.replace(/\.(mp3|wav|ogg|m4a|webm|mp4)$/i, ''),
     buffer,
     bpm: 100, // §8 : étiquette honnête « BPM estimé » — pas d'analyse réelle en v1
     bpmEstimated: true
   };
   return playback.userTrack;
+}
+
+/* ---------- Capture audio pour le replay (P0 audit §18-7) ---------- */
+
+let captureDest = null; // MediaStreamAudioDestinationNode (audio du replay)
+
+/**
+ * Retourne un flux audio (MediaStream) issu du masterGain, prêt à être ajouté
+ * au flux vidéo du MediaRecorder — l'audio entendu pendant le run est alors
+ * réellement présent dans la vidéo. Null si non supporté.
+ */
+function createAudioCapture() {
+  const c = ensureCtx();
+  if (!c || !window.MediaStreamAudioDestinationNode) return null;
+  try {
+    if (!captureDest) {
+      captureDest = c.createMediaStreamDestination();
+      masterGain.connect(captureDest);
+    }
+    return captureDest.stream;
+  } catch {
+    return null;
+  }
+}
+
+/** Coupe la capture (fin d'enregistrement / stopPlayback).
+ *  Compatibilité Safari : `disconnect(destinationNode)` n'est fiable qu'à
+ *  partir de Safari 14.1 — avant, il déconnectait TOUTES les sorties (donc
+ *  aussi ctx.destination → plus aucun son ensuite). On déconnecte tout puis
+ *  on rebranche la destination : portable partout, et masterGain ne se
+ *  connecte qu'à ctx.destination et à captureDest. */
+function stopAudioCapture() {
+  if (captureDest && masterGain) {
+    try {
+      masterGain.disconnect();
+      if (ctx) masterGain.connect(ctx.destination);
+    } catch { /* ignore */ }
+  }
+  captureDest = null;
 }
 
 /* ---------- Earcons (sons d'interaction, CDC §11.2) ---------- */
@@ -385,5 +491,7 @@ function earcon(kind) {
 
 export {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
-  cadenceToRate, rateToBpm, importUserTrack, earcon
+  cadenceToRate, rateToBpm, importUserTrack, earcon,
+  validateAudioFile, createAudioCapture, stopAudioCapture,
+  markMovement, updateSilenceFade, resumeAudioFromMovement
 };

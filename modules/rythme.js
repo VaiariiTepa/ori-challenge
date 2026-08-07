@@ -20,7 +20,8 @@ import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
-  cadenceToRate, rateToBpm, importUserTrack, earcon
+  cadenceToRate, rateToBpm, importUserTrack, earcon,
+  createAudioCapture, markMovement, updateSilenceFade, resumeAudioFromMovement
 } from './audio.js';
 import { showToast } from './toast.js';
 
@@ -446,9 +447,11 @@ function startRythmeRun() {
   const trackId = rythme.trackId === 'user' ? 'user' : rythme.trackId;
   // §5.8/§8 : vérifier le retour de playTrack — un échec audio donne une session
   // silencieuse explicitement signalée, jamais un échec silencieux.
-  if (!playTrack(trackId, { start, end, rate: 1 })) {
+  const audioOk = playTrack(trackId, { start, end, rate: 1 });
+  if (!audioOk) {
     showToast('Audio indisponible — session silencieuse');
   }
+  markMovement(); // fenêtre de grâce 2s avant le 1er fade de silence
   earcon('go');
 
   // Mode Magique : activable en Rythmé (défaut ON, bouton live visible)
@@ -467,6 +470,10 @@ function startRythmeRun() {
   }
   const wave = $('#run-wave');
   if (wave) wave.classList.remove('hidden');
+
+  // P0 audit §18-7 : démarrer l'enregistrement — il manquait en Rythmé (aucun
+  // replay/vidéo sauvegardée) ; la piste audio est ajoutée si la musique a démarré.
+  startRec(audioOk ? createAudioCapture() : null);
 
   runRunning = true;      // P1.D : cycle de vie boucle run
   runFinishing = false;
@@ -539,9 +546,11 @@ function tickRythme(t) {
   timer.classList.toggle('warning', remain < 5000 && remain >= 3000);
   timer.classList.toggle('danger', remain < 3000);
 
-  // Mapping cadence → BPM live (le danseur est DJ)
+  // Mapping cadence → BPM live (le danseur est DJ) + fade de silence (§9 audit)
   const cad = liveCadence();
   if (cad > 0) {
+    markMovement(t);
+    resumeAudioFromMovement();
     const rate = cadenceToRate(cad);
     setRate(rate, { smooth: 0.2 });
     rythme.lastRate = rate;
@@ -552,6 +561,8 @@ function tickRythme(t) {
       rythme.rateEl.textContent = `${rateToBpm(baseBpm, rate)} BPM${isUser ? ' (estimé)' : ''} · ${rate.toFixed(2)}×`;
     }
   }
+  // 2s sans cadence → fade vers zéro en 1,5s ; reprise progressive au mouvement.
+  updateSilenceFade(t);
 
   paintRec({ landmarks: lm, count, startAt: rythme.startAt, duration: rythme.duration, fps: 60 });
 
@@ -643,9 +654,12 @@ function finishRythme() {
     wrap.classList.add('hidden');
   }
 
-  // P0 5.4 : fermer la caméra AVANT d'afficher Résultat + couper définitivement le son
+  // P0 5.4 : fermer la caméra AVANT d'afficher Résultat.
   closeCamera();
-  stopPlayback();
+  // §5.4 : arrêter la source APRÈS le fade (1,5s) — stopPlayback immédiat
+  // coupait la rampe de fade dès l'affichage de Résultat (coupure sèche).
+  // stopPlayback est idempotent : un Back/résultat pendant les 1,6s est sans risque.
+  setTimeout(() => stopPlayback(), 1600);
 
   saveSession({
     id: sessionId,
@@ -712,10 +726,10 @@ function initRythme() {
         renderLoopControls();
         earcon('ok');
       }
-    } catch {
+    } catch (err) {
       earcon('error');
       const el = $('#rythme-file-msg');
-      if (el) el.textContent = 'Fichier audio non lisible.';
+      if (el) el.textContent = err?.message || 'Fichier audio non lisible.';
     }
   }));
 

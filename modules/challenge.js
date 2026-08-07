@@ -218,10 +218,22 @@ function startCalLoop() {
   else calRaf = requestAnimationFrame(step);
 }
 
+let pendingOverlayRaf = null; // P2 audit : RAF de dessin possédé + annulable
+
+/** Programme un dessin d'overlay (un seul en attente max, annulé au back). */
+function scheduleOverlayDraw() {
+  if (pendingOverlayRaf) return;
+  pendingOverlayRaf = requestAnimationFrame(() => {
+    pendingOverlayRaf = null;
+    drawOverlay();
+  });
+}
+
 function stopCalLoop() {
   if (calVfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(calVfc);
   if (calRaf) cancelAnimationFrame(calRaf);
-  calVfc = calRaf = null;
+  if (pendingOverlayRaf) cancelAnimationFrame(pendingOverlayRaf);
+  calVfc = calRaf = pendingOverlayRaf = null;
 }
 
 function renderChecks() {
@@ -267,7 +279,7 @@ function tickCalibration(t) {
   window.__lastLm = lm;
   if (!lm) {
     calValidFrames = 0; // pose perdue → re-arme la fenêtre
-    requestAnimationFrame(drawOverlay);
+    scheduleOverlayDraw();
     return;
   }
 
@@ -283,12 +295,12 @@ function tickCalibration(t) {
   // P0.C : fenêtre stable de frames valides avant d'accepter un échantillon
   if (!(checks.pose && checks.frame)) {
     calValidFrames = 0;
-    requestAnimationFrame(drawOverlay);
+    scheduleOverlayDraw();
     return;
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) {
-    requestAnimationFrame(drawOverlay);
+    scheduleOverlayDraw();
     return;
   }
 
@@ -305,7 +317,7 @@ function tickCalibration(t) {
         setStatus('Amplitude de calibration invalide. Réessaie.', true);
         const failTok = calSessionToken;
         setTimeout(() => { if (failTok === calSessionToken) enterCalibration(true); }, 1200);
-        requestAnimationFrame(drawOverlay);
+        scheduleOverlayDraw();
         return;
       }
       amps.sort((a, b) => a - b);
@@ -346,7 +358,7 @@ function tickCalibration(t) {
       }, 1500);
     }
   }
-  requestAnimationFrame(drawOverlay);
+  scheduleOverlayDraw();
 }
 
 /* ---------- Countdown ---------- */
