@@ -34,6 +34,7 @@
 - `node tests/test-audio-loop.js` — 39/39 (22 base + 17 passe audit : import fichier, capture replay, fade silence)
 - `python tests/test-back-full.py` — 26/26 OK, aucune régression (CONSOLE_ERRORS: 0) ; section I `#detail-delete` stabilisée ; section J (nouvelle) : purge « Vider mes données » + onboarding immédiat
 - `python tests/test-fun-rythme-e2e.py` — **6/6 OK (nouveau)** : parcours complets Fun ET Rythmé en headless (landmarks synthétiques injectés via route interception de `modes.js`, tout le reste réel) ; a prouvé A-01 (magic.trigger) et A-02 (replay Rythmé) et **découvert A-12** (`magic.explosion()` inexistante — TypeError en finalisation Rythmé) ; CONSOLE_ERRORS: 0
+- `python tests/test-fun-fps-e2e.py` — **4/4 OK (nouveau, passe FPS)** : score Fun sur trajectoire synthétique identique à 15/30/60 fps, tolérance ≤ 1 %, écart **0,00 %** (6791/6791/6791) ; a révélé 2 dépendances FPS réelles corrigées dans `fun.js` (gate par créneaux + horloge canonique) avec preuve A/B (réverté → 19,14 %)
 - `python tests/audit-exports.py` — propre (informationnel ; les exports `__setNow`/`dayKeyTahiti` sont des hooks de test utilisés par `test-stats-timezone.js` — signalés mais non bloquants)
 - `python tests/audit-css.py` — 197 classes définies, 1 non définie (artefact `glow-` connu, template literal)
 - `python tests/test-version.py` / `check-boot.py` — OK
@@ -114,7 +115,7 @@
 ## Mode Fun
 - Machine d'état défis (pending/active/succeeded/failed/expired) + condition mesurable + bonus réel : **Fermé** (`16829ae`).
 - activeTypes alimenté ; variété 4+ définie ; score FPS-indépendant (vélocités/s).
-- Test multi-FPS identique à tolérance définie : **Partiel** (à écrire sur trajectoire synthétique 15/30/60).
+- Test multi-FPS identique à tolérance définie : **Fermé** (passe FPS) — `test-fun-fps-e2e.py` : trajectoire synthétique bande-limitée identique pilotée à 15/30/60 fps (stub VFC + Date.now en lockstep + Math.random constant, code réel), tolérance définie ≤ 1 % ; scores 6791/6791/6791 (**0,00 %**) après correction ; A/B prouvé (fun.js réverté → 19,14 % FAIL).
 
 ## Mode Rythmé
 - Fade 1,5 s / reprise / lissage rate / boucle segment : boucle segment **Fermé** (P0 §5.8) ; fade vers zéro après 2 s sans cadence **Fermé** (passe audit, A-09 : `markMovement/updateSilenceFade/resumeAudioFromMovement`, testé 5 assertions) ; reprise progressive 0,5 s **Fermé** ; arrêt de la source APRÈS le fade **Fermé** (A-11, passe audit bis).

@@ -141,6 +141,19 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | **A-10 P2** Safari <14.1 : `masterGain.disconnect(captureDest)` déconnecte TOUTES les sorties → son muet définitif après un replay | `audio.js stopAudioCapture` : `disconnect()` sans argument puis rebranchement `ctx.destination` (masterGain ne se connecte qu'à destination + captureDest) | lint + `test-audio-loop.js` (stop/recréation capture) |
 | **A-11 P2** fin Rythmé : `stopPlayback()` immédiat après `fadeOut(1.5)` coupait la rampe → coupure sèche | `rythme.js finishRythme` : `setTimeout(() => stopPlayback(), 1600)` — arrêt APRÈS le fade (§5.4) ; sûr car un nouveau run ne peut démarrer qu'après un countdown ≥ 2,9 s et stopPlayback est idempotent | lint + E2E |
 
+## Passe FPS — score Fun indépendant du FPS (2026-08-06)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Gate d'événements quantifié par la grille de frames** : `t - lastMovementT > 150` déclenchait ~1 événement/200 ms à 15 fps vs ~150 ms à 60 fps (quantification du seuil par le timestamp de frame) | `fun.js` : gate par **créneau de temps de trajectoire** `Math.floor(t/150) > lastMoveSlot` — au plus 1 événement par créneau de 150 ms, quel que soit le FPS | `test-fun-fps-e2e.py` (nouveau) : avant 15,2 % d'écart, après 0,00 % |
+| **Fenêtres de score chronométrées sur le timestamp de frame** : dans un même créneau, la frame tombe à 133 ms (15 fps) vs 33 ms (60 fps) → cadMult/riff/défis calculés sur des horloges différentes | `fun.js` : `now` **canonique** = `Date.now() - (t - slotStart)` (début du créneau, même époque) passé à `scoreEvent`/`advanceChallenge`/`maybeSpawnChallenge` | `test-fun-fps-e2e.py` : écart 0,00 % (6791/6791/6791) |
+| **A/B nécessaire** (règle 11 : ne pas changer sans preuve) | `git stash` de fun.js → écart 19,14 % (FAIL) ; corrigé → 0,00 % (PASS). Les deux corrections sont requises | A/B exécuté avant validation finale |
+| **Trajectoire de test hors bande** : main à 5,1 Hz aliasée à 15/30 fps (corde entre frames < tangente près des pics → `'bras'` détecté par intermittence) | trajectoire synthétique **bande-limitée** : main à 3 Hz (≪ Nyquist 7,5 Hz à 15 fps), hanches 3 Hz — la vélocité frame-à-frame ne s'applique qu'aux signaux dans la bande de détection | `test-fun-fps-e2e.py` 4/4 |
+| **État Fun partagé entre runs** : `lastMovementT`/`lastMoveSlot` jamais remis à zéro dans `startFunRun` | reset `fun.lastMovementT = 0` + `fun.lastMoveSlot = -1` au début de chaque run | lint + `test-fun-fps-e2e.py` (contexte neuf par FPS : aucun leak entre runs) |
+| Rechargement de page cassait le seam de test (SW/cache servait modes.js non patché → detect null → score 0) | chaque FPS tourne dans un **contexte navigateur neuf** (pas de reload) | `test-fun-fps-e2e.py` 4/4 |
+
+**Preuve** : `python tests/test-fun-fps-e2e.py` — scores 15/30/60 = 6791/6791/6791, écart relatif **0,00 % ≤ tolérance 1 %**, CONSOLE_ERRORS 0.
+
 ## Fichiers modifiés (passe audit)
 
 `modules/magic.js` · `modules/audio.js` · `modules/video.js` · `modules/rythme.js` ·
@@ -149,7 +162,8 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 `AUDIT-CODE-REEL.md` (nouveau) · `RESOURCE-LIFECYCLE.md` (nouveau) ·
 `OFFLINE-STATUS.md` (nouveau) · `SECURITY-STATUS.md` (nouveau) ·
 `CODE-DOCUMENTATION-DELTA.md` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md` ·
-`tests/test-fun-rythme-e2e.py` (nouveau — passe E2E Fun/Rythmé)
+`tests/test-fun-rythme-e2e.py` (nouveau — passe E2E Fun/Rythmé) ·
+`modules/fun.js` (passe FPS) · `tests/test-fun-fps-e2e.py` (nouveau — passe FPS)
 
 ## Passe audit bis — revue code (2026-08-06)
 

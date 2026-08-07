@@ -82,6 +82,7 @@ const fun = {
   challengeDone: false,
   challengeCount: 0,
   lastMovementT: 0,
+  lastMoveSlot: -1,  // P1.C bis : créneau 150 ms du gate d'événements (FPS-indépendant)
   prevT: 0,           // P1.C : timestamp précédent (ms) pour vélocités/s
   result: null,
   prevLm: null,
@@ -401,6 +402,8 @@ function startFunRun() {
   fun.challengeCount = 0;
   fun.prevLm = null;
   fun.prevT = 0;         // P1.C : repart de zéro (pas de dt abusif au 1er tick)
+  fun.lastMovementT = 0; // P1.C bis : reset du gate entre deux runs
+  fun.lastMoveSlot = -1; // P1.C bis : reset du créneau (état module partagé)
   funRunning = true;      // P1.D : cycle de vie de la boucle
   funFinishing = false;
 
@@ -557,13 +560,26 @@ function tickFun(t) {
     // Déclencheurs gestuels magiques avancés (hanches, mains, bras)
     magic.processLandmarks(lm);
 
-    if (types.size > 0 && t - fun.lastMovementT > 150) {
+    // P1.C bis : gate d'événements par CRÉNEAU de temps de trajectoire (150 ms),
+    // indépendant de la grille de frames. L'ancien seuil `t - lastMovementT > 150`
+    // était quantifié par la frame : à 15 fps l'écart réel entre événements
+    // passait à ~200 ms (vs ~150 ms à 60 fps) → score dépendant du FPS (prouvé
+    // par tests/test-fun-fps-e2e.py : écart 15,2 % avant correction).
+    if (types.size > 0 && Math.floor(t / 150) > fun.lastMoveSlot) {
+      fun.lastMoveSlot = Math.floor(t / 150);
       fun.lastMovementT = t;
-      const score = scoreEvent(types, Date.now());
+      // P1.C bis : les fenêtres de score (cadence 3 s, riff, défi) doivent être
+      // chronométrées sur le DÉBUT du créneau, pas sur le timestamp de frame :
+      // la frame tombe à 133 ms (15 fps) vs 33 ms (60 fps) dans le même créneau
+      // → cadMult/riff variaient avec le FPS. `now` = Date.now() recentré sur le
+      // début du créneau : mêmes horloges pour les 3 FPS, même époque Date.now.
+      const slotStart = fun.lastMoveSlot * 150;
+      const now = Date.now() - (t - slotStart);
+      const score = scoreEvent(types, now);
       fun.points += score.points;
 
       // P0 §7 : progression du défi actif (condition mesurable)
-      advanceChallenge(types);
+      advanceChallenge(types, now);
 
       // Mode Magique : spawn depuis les points du squelette (intensité = nb types)
       const intensity = types.size;
@@ -581,7 +597,7 @@ function tickFun(t) {
       }
 
       // Défi surprise aléatoire (≥1 par session, CDC FN-04)
-      maybeSpawnChallenge();
+      maybeSpawnChallenge(now);
     }
 
     // Accélération → traînée d'effets supplémentaires
@@ -611,10 +627,10 @@ function tickFun(t) {
   if (remain <= 0) finishFun();
 }
 
-function maybeSpawnChallenge() {
-  if (fun.activeChallenge && Date.now() < fun.challengeUntil && fun.activeChallenge.state === 'active') return;
+function maybeSpawnChallenge(now) {
+  if (fun.activeChallenge && now < fun.challengeUntil && fun.activeChallenge.state === 'active') return;
   // P1.C : garantir ≥1 défi par session ; machine d'état P0 §7.
-  const elapsed = Date.now() - fun.startAt;
+  const elapsed = now - fun.startAt;
   const force = fun.challengeCount === 0 && elapsed > 2000;
   if (!force && Math.random() > 0.03) return; // suivants : probabilistes
   const pick = CHALLENGES[Math.floor(Math.random() * CHALLENGES.length)];
@@ -622,9 +638,9 @@ function maybeSpawnChallenge() {
     ...pick,
     progress: 0,
     state: 'active',     // pending → active → succeeded | failed | expired
-    startAt: Date.now()
+    startAt: now
   };
-  fun.challengeUntil = Date.now() + 8000;
+  fun.challengeUntil = now + 8000;
   fun.challengeDone = false;
   fun.challengeCount++;
   showToast(`🎯 Défi : ${pick.label} (×${pick.mult})`, 2500);
@@ -632,10 +648,10 @@ function maybeSpawnChallenge() {
 }
 
 /** Fait progresser le défi actif et détecte réussite/échec. Retourne true si un défi vient de réussir. */
-function advanceChallenge(types) {
+function advanceChallenge(types, now) {
   const ch = fun.activeChallenge;
   if (!ch || ch.state !== 'active') return false;
-  if (Date.now() >= fun.challengeUntil) {
+  if (now >= fun.challengeUntil) {
     ch.state = 'expired'; // délai écoulé sans condition remplie
     return false;
   }
