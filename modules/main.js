@@ -18,7 +18,7 @@ import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
 
-const SPLASH_MS = 2400;
+const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
 /* ---------- Rendu Home ---------- */
 
@@ -36,13 +36,15 @@ function renderHome() {
     card.dataset.mode = id;
     card.setAttribute('aria-label', m.name);
     card.innerHTML = `
-      <span class="mode-card-emoji">${m.emoji}</span>
-      <span class="mode-card-body">
+      <div class="mode-card-top">
+        <span class="mode-card-emoji">${m.emoji}</span>
+        <span class="mode-card-chevron" aria-hidden="true">›</span>
+      </div>
+      <div class="mode-card-body">
         <span class="mode-card-title">${m.name}</span>
         <span class="mode-card-sub">${m.tagline}</span>
-      </span>
+      </div>
       ${record > 0 ? `<span class="mode-card-record">Record ${record}</span>` : ''}
-      <span class="mode-card-chevron" aria-hidden="true">›</span>
     `;
     card.addEventListener('click', () => onSelectMode(m.id));
     strip.appendChild(card);
@@ -200,9 +202,28 @@ function init() {
     void e;
   });
 
+  // Splash court + préchauffage du modèle en tâche de fond (P2.F) :
+  // le splash ne bloque plus Home 2.4 s ; le modèle est chargé en idle
+  // pour un lancement de session instantané après le préchauffage réussi.
   setTimeout(() => {
     maybeShowOnboarding(() => goToHome());
   }, SPLASH_MS);
+  prewarmModel();
+}
+
+/** Préchauffe MediaPipe après l'affichage (idle task) — jamais avant geste caméra. */
+function prewarmModel() {
+  try {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => {
+        import('./modes.js').then((m) => m.loadModel()).catch(() => { /* échec silencieux : retentative au lancement */ });
+      }, { timeout: 4000 });
+    } else {
+      setTimeout(() => {
+        import('./modes.js').then((m) => m.loadModel()).catch(() => { /* idem */ });
+      }, 1500);
+    }
+  } catch { /* préchauffage optionnel */ }
 }
 
 // Version sur splash

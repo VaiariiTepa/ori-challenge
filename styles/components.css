@@ -242,8 +242,11 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: var(--surface-solid);
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  background: rgba(18, 14, 28, 0.78);
+  backdrop-filter: blur(40px) saturate(220%);
+  -webkit-backdrop-filter: blur(40px) saturate(220%);
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 32px 32px 0 0;
   padding: var(--space-lg);
   padding-bottom: calc(var(--space-lg) + var(--safe-bottom));
   transform: translateY(100%);
@@ -251,9 +254,9 @@
   transition: transform var(--dur-normal) var(--ease-spring-standard),
     visibility 0s linear var(--dur-normal);
   z-index: 101;
-  max-height: 80dvh;
+  max-height: 85dvh;
   overflow-y: auto;
-  box-shadow: var(--shadow-lg);
+  box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .sheet.open {
@@ -265,7 +268,7 @@
 .sheet-handle {
   width: 40px;
   height: 4px;
-  background: var(--border);
+  background: rgba(255, 255, 255, 0.3);
   border-radius: var(--radius-full);
   margin: 0 auto var(--space-md);
 }
@@ -299,11 +302,14 @@
   top: calc(var(--safe-top) + var(--space-lg));
   left: 50%;
   transform: translateX(-50%) translateY(-100px);
-  background: var(--surface-solid);
+  background: rgba(25, 20, 35, 0.85);
+  backdrop-filter: blur(25px) saturate(200%);
+  -webkit-backdrop-filter: blur(25px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
   color: var(--text);
   padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-full);
-  box-shadow: var(--shadow-lg);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   z-index: 200;
   transition: transform var(--dur-normal) var(--ease-spring-standard);
   max-width: 90vw;
@@ -316,7 +322,6 @@
 }
 
 /* --- Pack sheet (ROADMAP §4.4 : 9 packs d'effets) --- */
-/* Le contenu est court : on laisse le geste vertical à l'app (swipe-down) */
 #pack-sheet {
   touch-action: none;
 }
@@ -335,12 +340,22 @@
   justify-content: center;
   gap: 6px;
   padding: var(--space-md) var(--space-xs);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  min-height: 84px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  min-height: 88px;
   transition: transform var(--dur-fast) var(--ease-spring-standard),
-    background var(--dur-fast) var(--ease-out);
+    background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.pack-item:hover {
+  border-color: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .pack-preview {
@@ -370,8 +385,10 @@
 }
 
 .pack-item.selected {
-  background: var(--primary-grad);
-  border-color: transparent;
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.9) 0%, rgba(251, 113, 133, 0.9) 100%);
+  border-color: rgba(255, 255, 255, 0.4);
+  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transform: scale(1.04);
 }
 
 .pack-item.selected .pack-label {

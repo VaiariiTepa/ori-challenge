@@ -5,6 +5,8 @@
    MediaRecorder (enregistrement 540×960), overlay canvas.
    ============================================================ */
 
+import { computeVideoTransform, mapLandmark, FIT } from './transform.js';
+
 export const video = document.createElement('video');
 video.playsInline = true;
 video.muted = true;
@@ -73,57 +75,81 @@ function unlockOrientation() {
   } catch { /* ignore */ }
 }
 
+let openPromise = null; // anti double-ouverture concurrente (P1.E)
+
 async function openCamera(opts = {}) {
-  // Contraintes validées terrain : ideal (jamais exact), pas de frameRate.min,
-  // fallback bare video:true (skill on-device-pose-counting)
-  const useFacing = opts.facing || facing;
-  const deviceId = opts.deviceId;
-  // Contraintes VALIDÉES portrait (source 9:16, cohérence écran + canvas
-  // d'enregistrement 540×960). ideal (jamais exact), pas de frameRate.min,
-  // fallback bare video:true (skill on-device-pose-counting).
-  let constraints = {
-    audio: false,
-    video: {
-      facingMode: { ideal: useFacing },
-      width: { ideal: 720 },
-      height: { ideal: 1280 },
-      frameRate: { ideal: 60 }
+  // Empêcher deux ouvertures concurrentes (P1.E)
+  if (openPromise) return openPromise;
+  openPromise = (async () => {
+    // Arrêter l'ancien stream AVANT d'en ouvrir un nouveau (P1.E)
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      stream = null;
     }
-  };
-  if (deviceId) {
-    constraints.video.deviceId = { exact: deviceId };
-    delete constraints.video.facingMode;
-  }
-  try {
-    stream = await navigator.mediaDevices.getUserMedia(constraints);
-  } catch (firstErr) {
+    video.srcObject = null;
+
+    const useFacing = opts.facing || facing;
+    const deviceId = opts.deviceId;
+    let constraints = {
+      audio: false,
+      video: {
+        facingMode: { ideal: useFacing },
+        width: { ideal: 720 },
+        height: { ideal: 1280 },
+        frameRate: { ideal: 60 }
+      }
+    };
+    if (deviceId) {
+      constraints.video.deviceId = { exact: deviceId };
+      delete constraints.video.facingMode;
+    }
+    let newStream;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-    } catch {
-      throw firstErr;
+      newStream = await navigator.mediaDevices.getUserMedia(constraints);
+    } catch (firstErr) {
+      try {
+        newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
+      } catch {
+        throw firstErr;
+      }
     }
-  }
 
-  video.srcObject = stream;
+    stream = newStream;
+    video.srcObject = stream;
 
-  // Miroir : détecter caméra frontale via label ou facing
-  const track = stream.getVideoTracks()[0];
-  mirror = opts.mirror !== undefined ? opts.mirror
-    : (deviceId ? isFront(track.label) : useFacing === 'user');
-  facing = useFacing;
+    // Miroir : détecter caméra frontale via label ou facing
+    const track = stream.getVideoTracks()[0];
+    mirror = opts.mirror !== undefined ? opts.mirror
+      : (deviceId ? isFront(track.label) : useFacing === 'user');
+    facing = useFacing;
 
-  // Reset zoom au champ le plus large (skill : caps.zoom.min)
-  try {
-    const caps = track.getCapabilities && track.getCapabilities();
-    if (caps && caps.zoom && caps.zoom.min !== undefined) {
-      await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+    // Reset zoom au champ le plus large (skill : caps.zoom.min)
+    try {
+      const caps = track.getCapabilities && track.getCapabilities();
+      if (caps && caps.zoom && caps.zoom.min !== undefined) {
+        await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+      }
+    } catch { /* zoom non supporté */ }
+
+    // Attendre les métadonnées / pouvoir lire (P1.E)
+    if (video.readyState < 1) {
+      await new Promise((resolve) => {
+        const onMeta = () => { video.removeEventListener('loadedmetadata', onMeta); resolve(); };
+        video.addEventListener('loadedmetadata', onMeta);
+        setTimeout(resolve, 1500); // timeout de sécurité (ne bloque jamais)
+      });
     }
-  } catch { /* zoom non supporté */ }
+    // Lancer la lecture SANS bloquer le flux (P1.E) : en headless/fixture sans
+    // vraie frame, play() peut rester pending indéfiniment.
+    try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
 
-  lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
-  applyMirror(); // effet miroir caméra frontale
+    lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
+    applyMirror(); // effet miroir caméra frontale
 
-  return { mirror };
+    return { mirror, videoWidth: video.videoWidth, videoHeight: video.videoHeight };
+  })().finally(() => { openPromise = null; });
+
+  return openPromise;
 }
 
 async function nextCamera() {
@@ -228,41 +254,38 @@ function startRec() {
   }
 }
 
-/* paintRec : appelé à chaque frame du run — dessine vidéo + squelette + score + timer */
+/* paintRec : appelé à chaque frame du run — dessine vidéo + squelette + score + timer.
+   La vidéo, le squelette et les ancres partagent le MÊME transform de surface
+   (cover 540×960, source = dimensions vidéo réelle). */
 let lastLandmarks = null;
 function paintRec({ landmarks, count, startAt, duration, fps }) {
+  if (!recording.on || !recording.canvas) return; // garde : pas de surface d'enregistrement
+  const ctx = recording.ctx;
   const W = recording.canvas.width;
   const H = recording.canvas.height;
-  const ctx = recording.ctx;
-  if (!ctx) return;
+  if (!ctx || !W || !H) return;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
   ctx.fillStyle = '#0A0A0A';
   ctx.fillRect(0, 0, W, H);
 
-  // Vidéo (contain 9:16)
-  const vr = video.videoWidth / video.videoHeight;
-  const sr = W / H;
-  let dw, dh, ox = 0, oy = 0;
-  if (vr > sr) { dh = H; dw = H * vr; ox = (W - dw) / 2; } else { dw = W; dh = W / vr; oy = (H - dh) / 2; }
-  try { ctx.drawImage(video, ox, oy, dw, dh); } catch { /* pas de frame */ }
+  // Transform unique pour la surface d'enregistrement (cover = remplit sans barres)
+  const tf = computeVideoTransform({
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    boxWidth: W,
+    boxHeight: H,
+    fit: FIT.COVER,
+    mirrored: false // l'enregistrement reflète vidéo+squelette de façon identique (pas de miroir appliqué ici)
+  });
+  // Dessiner la vidéo avec le transform (cover → crop latéral)
+  try {
+    ctx.drawImage(video, tf.offsetX, tf.offsetY, tf.drawWidth, tf.drawHeight);
+  } catch { /* pas de frame */ }
 
-  // Squelette (derniers landmarks)
+  // Squelette (même transform : aligné avec la vidéo)
   if (landmarks) {
-    const lm = landmarks;
-    const P = (i) => ({ x: lm[i].x * W, y: lm[i].y * H });
-    const a = P(11), b = P(12), c = P(23), e = P(24);
-    ctx.strokeStyle = 'rgba(0,163,255,.55)';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-    ctx.moveTo(c.x, c.y); ctx.lineTo(e.x, e.y);
-    ctx.moveTo(a.x, a.y); ctx.lineTo(c.x, c.y);
-    ctx.moveTo(b.x, b.y); ctx.lineTo(e.x, e.y);
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,90,5,.8)';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(c.x, c.y); ctx.lineTo(e.x, e.y);
-    ctx.stroke();
+    drawSkeleton(ctx, landmarks, tf, { isCalibrating: false });
   }
 
   // Score overlay
@@ -290,6 +313,99 @@ function paintRec({ landmarks, count, startAt, duration, fps }) {
     ctx.font = 'bold 14px Archivo, system-ui, sans-serif';
     ctx.fillText(`${Math.round(fps)} fps`, W / 2, H - 96);
   }
+}
+
+/**
+ * Dessine un squelette néon dynamique complet MediaPipe. Les landmarks sont
+ * projetés via un transform (source unique de vérité) pour l'alignement avec
+ * la vidéo. Accepte un transform existant OU construit le sien via box/fit/mirror.
+ */
+function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
+  if (!ctx || !lm) return;
+  const { isCalibrating = false } = opts;
+  let tf;
+  if (tfOrBox && typeof tfOrBox.scale === 'number') {
+    tf = tfOrBox; // transform déjà calculé
+  } else {
+    // Passage d'une box { width, height, fit, mirrored }
+    const box = tfOrBox || {};
+    tf = computeVideoTransform({
+      sourceWidth: video.videoWidth || box.sourceWidth || 1,
+      sourceHeight: video.videoHeight || box.sourceHeight || 1,
+      boxWidth: box.width ?? box.boxWidth ?? 1,
+      boxHeight: box.height ?? box.boxHeight ?? 1,
+      fit: box.fit || FIT.CONTAIN,
+      mirrored: box.mirrored !== undefined ? box.mirrored : (box.mirror ?? mirror)
+    });
+  }
+  const P = (i) => (lm[i] ? { ...mapLandmark(lm[i], tf), vis: lm[i].visibility ?? 1 } : null);
+
+  const nose = P(0), ls = P(11), rs = P(12), le = P(13), re = P(14), lw = P(15), rw = P(16);
+  const lh = P(23), rh = P(24), lk = P(25), rk = P(26), la = P(27), ra = P(28);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  // Connexions principales du squelette
+  const connections = [
+    [ls, rs], // Épaules
+    [ls, le], [le, lw], // Bras gauche
+    [rs, re], [re, rw], // Bras droit
+    [ls, lh], [rs, rh], // Torso
+    [lh, rh], // Bassin
+    [lh, lk], [lk, la], // Jambe gauche
+    [rh, rk], [rk, ra]  // Jambe droite
+  ];
+
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = isCalibrating ? 'rgba(0, 243, 255, 0.85)' : 'rgba(255, 255, 255, 0.75)';
+  ctx.shadowColor = isCalibrating ? '#00f3ff' : '#fb7185';
+  ctx.shadowBlur = 8;
+
+  ctx.beginPath();
+  for (const [p1, p2] of connections) {
+    if (p1 && p2 && p1.vis > 0.35 && p2.vis > 0.35) {
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+    }
+  }
+  ctx.stroke();
+
+  // Highlight spécifique du pivot des hanches (Fa'arapu line)
+  if (lh && rh && lh.vis > 0.35 && rh.vis > 0.35) {
+    ctx.beginPath();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(225, 29, 72, 0.95)';
+    ctx.shadowColor = '#e11d48';
+    ctx.shadowBlur = 12;
+    ctx.moveTo(lh.x, lh.y);
+    ctx.lineTo(rh.x, rh.y);
+    ctx.stroke();
+  }
+
+  // Tête (Cercle néon au visage)
+  if (nose && nose.vis > 0.35) {
+    ctx.beginPath();
+    ctx.arc(nose.x, nose.y, 14, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(0, 243, 255, 0.7)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Articulations (Jointures lumineuses)
+  const joints = [ls, rs, le, re, lw, rw, lh, rh, lk, rk, la, ra];
+  for (const j of joints) {
+    if (j && j.vis > 0.35) {
+      ctx.beginPath();
+      ctx.arc(j.x, j.y, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#00f3ff';
+      ctx.shadowColor = '#00f3ff';
+      ctx.shadowBlur = 6;
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
 }
 
 function stopRec() {
@@ -320,5 +436,5 @@ export {
   overlay, recording,
   openCamera, closeCamera, nextCamera,
   cameraError, startRec, paintRec, stopRec,
-  setLastLandmarks
+  setLastLandmarks, drawSkeleton
 };

@@ -157,11 +157,11 @@
   margin: 0;
 }
 
-/* Cartes modes verticales (plus de scroll horizontal !) */
+/* Layout Grid iOS Control Center / Widget style pour la Home */
 .mode-strip {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-md);
   width: 100%;
   margin: 0;
   padding: 0;
@@ -171,10 +171,145 @@
   display: none;
 }
 
-.mode-strip .mode-card {
+/* --- Carte Hero: Ori Challenge (Pleine largeur sur 2 colonnes) --- */
+.mode-strip .mode-card[data-mode="challenge"] {
+  grid-column: span 2;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: 104px;
+  padding: var(--space-md) var(--space-lg);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.28) 0%, rgba(251, 113, 133, 0.12) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  backdrop-filter: blur(30px) saturate(210%);
+  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  box-shadow: 0 12px 40px rgba(225, 29, 72, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  border-radius: 26px;
+  position: relative;
+  overflow: hidden;
+}
+
+.mode-strip .mode-card[data-mode="challenge"]::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2) 0%, transparent 65%);
+  pointer-events: none;
+}
+
+.mode-strip .mode-card[data-mode="challenge"] .mode-card-top {
+  display: flex;
+  align-items: center;
+}
+
+.mode-strip .mode-card[data-mode="challenge"] .mode-card-top .mode-card-chevron {
+  display: none;
+}
+
+.mode-strip .mode-card[data-mode="challenge"] .mode-card-emoji {
+  width: 58px;
+  height: 58px;
+  font-size: 32px;
+  background: rgba(225, 29, 72, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 20px rgba(225, 29, 72, 0.35);
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mode-strip .mode-card[data-mode="challenge"] .mode-card-body {
+  flex: 1;
+}
+
+.mode-strip .mode-card[data-mode="challenge"] .mode-card-title {
+  font-size: 19px;
+  font-weight: 850;
+  letter-spacing: 0.03em;
+}
+
+/* --- Cartes Carrées iOS: Fun & Rythmé (2 boutons carrés côte à côte) --- */
+.mode-strip .mode-card[data-mode="fun"],
+.mode-strip .mode-card[data-mode="rythme"] {
+  grid-column: span 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-height: 144px;
+  padding: var(--space-md);
+  border-radius: 26px;
+  backdrop-filter: blur(30px) saturate(210%);
+  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  position: relative;
+  overflow: hidden;
+}
+
+.mode-strip .mode-card[data-mode="fun"] .mode-card-top,
+.mode-strip .mode-card[data-mode="rythme"] .mode-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
-  min-width: 0;
-  scroll-snap-align: none;
+}
+
+.mode-strip .mode-card[data-mode="fun"] .mode-card-emoji,
+.mode-strip .mode-card[data-mode="rythme"] .mode-card-emoji {
+  width: 48px;
+  height: 48px;
+  font-size: 26px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mode-strip .mode-card[data-mode="fun"] .mode-card-body,
+.mode-strip .mode-card[data-mode="rythme"] .mode-card-body {
+  margin-top: auto;
+  margin-bottom: var(--space-xs);
+}
+
+.mode-strip .mode-card[data-mode="fun"] .mode-card-title,
+.mode-strip .mode-card[data-mode="rythme"] .mode-card-title {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.mode-strip .mode-card[data-mode="fun"] .mode-card-sub,
+.mode-strip .mode-card[data-mode="rythme"] .mode-card-sub {
+  font-size: 11px;
+  opacity: 0.85;
+}
+
+/* Card Fun (Purple/Violet Gloss) */
+.mode-strip .mode-card[data-mode="fun"] {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(139, 92, 246, 0.12) 100%);
+  border: 1px solid rgba(168, 85, 247, 0.4);
+  box-shadow: 0 10px 32px rgba(168, 85, 247, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.mode-strip .mode-card[data-mode="fun"] .mode-card-emoji {
+  background: rgba(168, 85, 247, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+/* Card Rythmé (Cyan/Ocean Gloss) */
+.mode-strip .mode-card[data-mode="rythme"] {
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(56, 189, 248, 0.12) 100%);
+  border: 1px solid rgba(14, 165, 233, 0.4);
+  box-shadow: 0 10px 32px rgba(14, 165, 233, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.mode-strip .mode-card[data-mode="rythme"] .mode-card-emoji {
+  background: rgba(14, 165, 233, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
 /* Mode "Pour toi" (recommandation) */
@@ -218,16 +353,16 @@
 /* Défi du jour (bandeau CTA rose) */
 .daily-challenge {
   background: var(--primary-grad);
-  border-radius: var(--radius-xl);
+  border-radius: 26px;
   padding: var(--space-md) var(--space-lg);
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
   cursor: pointer;
-  box-shadow: var(--shadow-md), 0 8px 24px rgba(225, 29, 72, 0.25);
+  box-shadow: var(--shadow-md), 0 8px 30px rgba(225, 29, 72, 0.3);
   transition: transform var(--dur-normal) var(--ease-spring-standard),
     box-shadow var(--dur-normal) var(--ease-out);
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.3);
   color: #fff;
   text-align: left;
   position: relative;
@@ -241,7 +376,7 @@
   right: -20%;
   width: 140px;
   height: 140px;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.15) 0%, transparent 70%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.25) 0%, transparent 70%);
   pointer-events: none;
   border-radius: 50%;
 }
@@ -286,26 +421,22 @@
   opacity: 0.9;
 }
 
-@media (min-width: 640px) {
-  .mode-strip {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-md);
-  }
-}
-
-/* Footer nav (Stats / Historique / Magique) */
+/* Footer nav (Pilule Flottante iOS 26 Liquid Glass) */
 .home-footer {
-  position: sticky;
-  bottom: 0;
-  z-index: 5;
+  position: fixed;
+  bottom: calc(var(--safe-bottom) + 12px);
+  left: 16px;
+  right: 16px;
+  z-index: 10;
   display: flex;
-  padding: var(--space-sm) var(--space-md) calc(var(--safe-bottom) + var(--space-sm));
-  gap: var(--space-sm);
-  background: rgba(10, 10, 10, 0.6);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+  gap: 8px;
+  background: rgba(20, 15, 30, 0.65);
+  backdrop-filter: blur(35px) saturate(220%);
+  -webkit-backdrop-filter: blur(35px) saturate(220%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 32px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
 .nav-item {
@@ -315,12 +446,12 @@
   align-items: center;
   gap: 4px;
   padding: var(--space-sm) 0;
-  border-radius: var(--radius-md);
-  min-height: 52px;
+  border-radius: 20px;
+  min-height: 48px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
-  transition: color var(--dur-fast) var(--ease-out);
+  transition: color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
 }
 
 .nav-item .nav-icon {
@@ -330,6 +461,7 @@
 
 .nav-item:active {
   transform: scale(0.95);
+  background: rgba(255, 255, 255, 0.1);
 }
 
 /* ============================================================

@@ -4,7 +4,9 @@
 
 /* --- PARAMÈTRES --- */
 #screen-settings {
-  background: var(--bg-grad);
+  background: radial-gradient(circle at 80% 10%, rgba(225, 29, 72, 0.15) 0%, transparent 50%),
+              radial-gradient(circle at 20% 80%, rgba(139, 92, 246, 0.15) 0%, transparent 50%),
+              var(--bg);
 }
 
 .settings-scroll {
@@ -22,9 +24,18 @@
   justify-content: space-between;
   gap: var(--space-md);
   padding: var(--space-md);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(25px) saturate(200%);
+  -webkit-backdrop-filter: blur(25px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 20px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform var(--dur-fast) var(--ease-spring-standard),
+              border-color var(--dur-fast) var(--ease-out);
+}
+
+.settings-row:hover {
+  border-color: rgba(255, 255, 255, 0.3);
 }
 
 .settings-row + .settings-row {
@@ -56,13 +67,23 @@
 .settings-input {
   width: 100%;
   padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 18px;
   color: var(--text);
   font-family: var(--font-body);
   font-size: 15px;
   min-height: 48px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.settings-input:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 15px rgba(225, 29, 72, 0.3), inset 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 .settings-input::placeholder {

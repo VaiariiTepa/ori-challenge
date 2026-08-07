@@ -11,7 +11,7 @@ import { state } from './state.js';
 import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton
 } from './video.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
@@ -159,21 +159,37 @@ let calPhase = null;
 let calRaf = null;
 let calVfc = null;
 let calStart = 0;
+let calSessionToken = 0; // P0.B : ignore callbacks d'une session précédente
+let calValidFrames = 0;  // P0.C : fenêtre de frames valides
+const CAL_REQUIRED_VALID = 10;
 let launching = false; // anti double-trigger du départ direct
+let runRunning = false;   // P1.D : la boucle run tourne
+let runFinishing = false;
+let runFinishPromise = null;
 
 function enterRythmeCalibration(replace = false) {
+  // Réinitialisation complète (P0.B)
+  stopCalLoop();
+  calRaf = calVfc = null;
+  calStart = 0;
+  calValidFrames = 0;
+  calSessionToken++;
+  const token = calSessionToken;
+
   router.show('calibration', { transition: 'forward', replace });
   calPhase = 'learning';
   counter.reset();
   counter.speed = 'standard';
   setCalStatus('Préparation…');
+  const progress = $('#cal-progress');
+  if (progress) progress.textContent = '0/3';
 
-  startCamera().then(() => {
-    if (calPhase !== 'failed') {
-      setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
-      calStart = Date.now();
-      startCalLoop();
-    }
+  startCamera().then((errMsg) => {
+    if (token !== calSessionToken) return;        // session périmée
+    if (calPhase === 'failed' || errMsg) return;   // erreur déjà affichée
+    setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    calStart = Date.now();
+    startCalLoop();
   });
 }
 
@@ -201,12 +217,54 @@ function attachVideo() {
   host.appendChild(overlay);
 }
 
-/** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
+/** Affiche la caméra live sur le stage du run. */
 function attachVideoToStage() {
   const stage = $('#run-stage');
   if (!stage) return;
   video.className = 'cam-video';
   stage.appendChild(video);
+}
+
+/** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
+function updateMagicSurface() {
+  const stage = $('#run-stage');
+  if (!stage || !video.videoWidth) return;
+  const r = stage.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  magic.setSurface({
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: 'contain'
+  });
+}
+
+/** Dessine le squelette néon sur l'overlay canvas (calibration uniquement)
+ *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
+function drawOverlay(isCalibrating = false) {
+  const lm = window.__lastLm;
+  if (!lm || !overlay) return;
+  const host = overlay.parentElement;
+  if (!host) return;
+  const r = host.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const d = Math.min(devicePixelRatio || 1, 2);
+  const pw = Math.round(r.width * d);
+  const ph = Math.round(r.height * d);
+  if (overlay.width !== pw) overlay.width = pw;
+  if (overlay.height !== ph) overlay.height = ph;
+  const ctx = overlay.getContext('2d');
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+  drawSkeleton(ctx, lm, {
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: 'contain',
+    mirrored: false
+  }, { isCalibrating });
 }
 
 function setCalStatus(msg, isErr = false) {
@@ -247,10 +305,23 @@ function tickCal(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   window.__lastLm = lm;
-  if (!lm) return;
-
+  drawOverlay(true);
+  if (!lm) {
+    calValidFrames = 0;
+    return;
+  }
   const sig = buildSignal(lm, res.worldLandmarks);
-  counter.push(t, sig.signalA, sig.signalB, sig.visAvg, true);
+  const { signalA, signalB, visMin, visAvg, inFrame } = sig;
+
+  // P0.C : fenêtre stable de frames valides (pose + cadrage obligatoires)
+  if (!(visMin > 0.5 && inFrame)) {
+    calValidFrames = 0;
+    return;
+  }
+  calValidFrames++;
+  if (calValidFrames < CAL_REQUIRED_VALID) return;
+
+  counter.push(t, signalA, signalB, visAvg, true);
 
   if (calPhase === 'learning') {
     const n = counter.cycles.length;
@@ -258,21 +329,34 @@ function tickCal(t) {
     if (el) el.textContent = `${Math.min(n, 3)}/3`;
     if (n >= 3) {
       calPhase = 'done';
-      const amps = counter.cycles.map((c) => c.amp).sort((a, b) => a - b);
+      const amps = counter.cycles.map((c) => c.amp).filter((a) => Number.isFinite(a) && a > 0);
+      if (amps.length < 3) {
+        calPhase = 'failed';
+        setCalStatus('Amplitude de calibration invalide. Réessaie.', true);
+        const failTok = calSessionToken;
+        setTimeout(() => { if (failTok === calSessionToken) enterRythmeCalibration(true); }, 1200);
+        return;
+      }
+      amps.sort((a, b) => a - b);
       counter.setCalibration(amps[1]);
       saveCalibration({ calAmp: counter.calAmp });
       setCalStatus('Calibration réussie ! Lancement…');
+      const okToken = calSessionToken;
       setTimeout(() => {
+        if (okToken !== calSessionToken) return; // session périmée
         stopCalLoop();
         startRythmeCountdown();
       }, 600);
     } else if (t - calStart > 12000 && n < 2) {
       calPhase = 'failed';
       setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+      const reToken = calSessionToken;
       setTimeout(() => {
+        if (reToken !== calSessionToken) return;
         calPhase = 'learning';
         counter.reset();
         calStart = Date.now();
+        calValidFrames = 0;
       }, 1500);
     }
   }
@@ -331,6 +415,7 @@ function startRythmeRun() {
   setupMagicLive();
   magic.setEnabled(rythme.magic);
   magic.setFunBoost(false);
+  updateMagicSurface();
 
   // Éléments BPM
   rythme.rateEl = $('#run-bpm');
@@ -341,13 +426,17 @@ function startRythmeRun() {
   const wave = $('#run-wave');
   if (wave) wave.classList.remove('hidden');
 
+  runRunning = true;      // P1.D : cycle de vie boucle run
+  runFinishing = false;
   startRythmeLoop();
 }
 
 function startRythmeLoop() {
   const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
   const step = (t) => {
+    if (!runRunning) return;          // P1.D : fin coupée → ne tick pas
     tickRythme(t);
+    if (!runRunning) return;          // fin lancée pendant le tick → stop NET
     if (use) rythme.vfc = video.requestVideoFrameCallback(step);
     else rythme.raf = requestAnimationFrame(step);
   };
@@ -374,6 +463,7 @@ function tickRythme(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
+  window.__lastLm = lm;
   let hit = false;
   let p2p = 0;
   if (lm) {
@@ -381,7 +471,14 @@ function tickRythme(t) {
     const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
     hit = out.hit;
     p2p = out.p2p;
+
+    // Déclencheurs gestuels magiques (hanches, mains, bras)
+    if (magic.enabled) {
+      magic.processLandmarks(lm);
+    }
   }
+
+  // Squelette néon géré par paintRec() pendant le run
 
   // Score
   const count = counter.count;
@@ -436,12 +533,17 @@ function setupMagicLive() {
   magic.attach(canvas);
 }
 
-async function finishRythme() {
+function finishRythme() {
+  // P1.D : finalisation unique et idempotente (timer, Stop, Back, erreur).
+  if (runFinishing) return runFinishPromise;
+  runFinishing = true;
+  runRunning = false;
   stopRythmeLoop();
-  const m = counter.metrics(Date.now());
-  const blob = await stopRec();
-  fadeOut(1.5);
-  earcon('fin');
+  runFinishPromise = (async () => {
+    const m = counter.metrics(Date.now());
+    const blob = await stopRec();
+    fadeOut(1.5);
+    earcon('fin');
   // ID commun vidéo + session (replay vidéo dans l'Historique)
   const sessionId = String(Date.now());
 
@@ -510,6 +612,8 @@ async function finishRythme() {
   });
 
   router.show('result', { transition: 'forward', replace: true });
+  })();
+  return runFinishPromise;
 }
 
 /* ---------- Actions ---------- */

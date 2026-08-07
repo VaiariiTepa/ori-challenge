@@ -169,35 +169,43 @@ export const counter = new Counter();
 let landmarker = null;
 let modelReady = false;
 let lastLandmarks = null;
+let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurrent)
 
-async function loadModel(onProgress) {
-  if (landmarker) return landmarker;
+function loadModel(onProgress) {
+  // P2.F : mémorise la promesse → jamais deux chargements concurrents.
+  if (landmarker) return Promise.resolve(landmarker);
+  if (loadPromise) return loadPromise;
   if (onProgress) onProgress('Chargement du modèle…');
-  const fileset = await FilesetResolver.forVisionTasks(
-    'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-  );
-  try {
-    landmarker = await PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: MODEL_URL,
-        delegate: 'GPU'
-      },
-      runningMode: 'VIDEO',
-      numPoses: 1
-    });
-  } catch {
-    // Fallback CPU
-    landmarker = await PoseLandmarker.createFromOptions(fileset, {
-      baseOptions: {
-        modelAssetPath: MODEL_URL,
-        delegate: 'CPU'
-      },
-      runningMode: 'VIDEO',
-      numPoses: 1
-    });
-  }
-  modelReady = true;
-  return landmarker;
+  loadPromise = (async () => {
+    const fileset = await FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+    );
+    try {
+      landmarker = await PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: MODEL_URL,
+          delegate: 'GPU'
+        },
+        runningMode: 'VIDEO',
+        numPoses: 1
+      });
+    } catch {
+      // Fallback CPU
+      landmarker = await PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: MODEL_URL,
+          delegate: 'CPU'
+        },
+        runningMode: 'VIDEO',
+        numPoses: 1
+      });
+    }
+    modelReady = true;
+    return landmarker;
+  })();
+  // En cas d'échec, on permet une retentative au prochain appel
+  loadPromise.catch(() => { loadPromise = null; });
+  return loadPromise;
 }
 
 function detect(timestamp) {

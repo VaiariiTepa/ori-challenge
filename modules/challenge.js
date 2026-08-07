@@ -9,7 +9,7 @@ import { state } from './state.js';
 import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton
 } from './video.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
@@ -134,9 +134,22 @@ let calibrationPhase = null; // null | 'learning' | 'done' | 'failed'
 let calRaf = null;
 let calVfc = null;
 let calStart = 0;
+let calSessionToken = 0; // P0.B : ignore callbacks d'une session précédente
+let calValidFrames = 0;  // P0.C : fenêtre de frames valides
+const CAL_REQUIRED_VALID = 10;
 let launching = false; // anti double-trigger du départ direct
+let runRunning = false;   // P1.D : la boucle run tourne
+let runFinishing = false; // P1.D : finalisation en cours / faite
+let runFinishPromise = null;
 
 function enterCalibration(replace = false) {
+  // Réinitialisation complète (P0.B)
+  stopCalLoop();
+  calRaf = calVfc = null;
+  calStart = 0;
+  calSessionToken++;
+  const token = calSessionToken;
+
   router.show('calibration', { transition: 'forward', replace });
   calibrationPhase = 'learning';
   counter.reset();
@@ -145,12 +158,13 @@ function enterCalibration(replace = false) {
   renderChecks();
   setStatus('Préparation…');
 
-  startCameraAndModel().then(() => {
-    if (calibrationPhase !== 'failed') {
-      setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
-      calStart = Date.now();
-      startCalLoop();
-    }
+  startCameraAndModel().then((errMsg) => {
+    if (token !== calSessionToken) return;        // session périmée
+    if (calibrationPhase === 'failed') return;    // erreur déjà affichée
+    if (errMsg) { setStatus(errMsg, true); return; }
+    setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    calStart = Date.now();
+    startCalLoop();
   });
 }
 
@@ -185,6 +199,7 @@ function attachVideoToStage() {
   if (!stage) return;
   video.className = 'cam-video';
   stage.appendChild(video);
+  stage.appendChild(overlay);
 }
 
 function startCalLoop() {
@@ -219,28 +234,27 @@ function drawOverlay() {
   const host = overlay.parentElement;
   if (!host) return;
   const r = host.getBoundingClientRect();
+  if (!r.width || !r.height) return;
   const d = Math.min(devicePixelRatio || 1, 2);
-  overlay.width = r.width * d;
-  overlay.height = r.height * d;
+  const pw = Math.round(r.width * d);
+  const ph = Math.round(r.height * d);
+  // Resize uniquement si nécessaire (réinitialise le contexte)
+  if (overlay.width !== pw) overlay.width = pw;
+  if (overlay.height !== ph) overlay.height = ph;
   const ctx = overlay.getContext('2d');
-  const w = r.width, h = r.height;
+  // Échelle DPR appliquée au contexte : on dessine en coords CSS (logiques),
+  // le canvas physique (r.width*dpr) reste aligné avec la vidéo en object-fit:contain.
   ctx.setTransform(d, 0, 0, d, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const P = (i) => ({ x: lm[i].x * w, y: lm[i].y * h });
-  const a = P(11), b = P(12), c = P(23), e = P(24), k = P(25), l = P(26);
-  ctx.strokeStyle = 'rgba(0,163,255,.55)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
-  ctx.moveTo((a.x + b.x) / 2, (a.y + b.y) / 2); ctx.lineTo((c.x + e.x) / 2, (c.y + e.y) / 2);
-  ctx.moveTo(c.x, c.y); ctx.lineTo(k.x, k.y);
-  ctx.moveTo(e.x, e.y); ctx.lineTo(l.x, l.y);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255,90,5,.8)';
-  ctx.lineWidth = 5;
-  ctx.beginPath();
-  ctx.moveTo(c.x, c.y); ctx.lineTo(e.x, e.y);
-  ctx.stroke();
+  ctx.clearRect(0, 0, r.width, r.height);
+  // Box en coordonnées CSS (la vidéo est en object-fit:contain → alignée au conteneur)
+  drawSkeleton(ctx, lm, {
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: 'contain',
+    mirrored: false // le miroir front est déjà appliqué via CSS scaleX sur la vidéo + le canvas
+  }, { isCalibrating: calibrationPhase === 'learning' || calibrationPhase === 'done' });
 }
 
 function tickCalibration(t) {
@@ -249,6 +263,7 @@ function tickCalibration(t) {
   const lm = res?.landmarks;
   window.__lastLm = lm;
   if (!lm) {
+    calValidFrames = 0; // pose perdue → re-arme la fenêtre
     requestAnimationFrame(drawOverlay);
     return;
   }
@@ -262,6 +277,18 @@ function tickCalibration(t) {
   checks.light = true;
   renderChecks();
 
+  // P0.C : fenêtre stable de frames valides avant d'accepter un échantillon
+  if (!(checks.pose && checks.frame)) {
+    calValidFrames = 0;
+    requestAnimationFrame(drawOverlay);
+    return;
+  }
+  calValidFrames++;
+  if (calValidFrames < CAL_REQUIRED_VALID) {
+    requestAnimationFrame(drawOverlay);
+    return;
+  }
+
   counter.push(t, signalA, signalB, visAvg, true);
 
   if (calibrationPhase === 'learning') {
@@ -269,23 +296,36 @@ function tickCalibration(t) {
     $('#cal-progress').textContent = `${Math.min(n, 3)}/3`;
     if (n >= 3) {
       calibrationPhase = 'done';
-      const amps = counter.cycles.map((c) => c.amp);
+      const amps = counter.cycles.map((c) => c.amp).filter((a) => Number.isFinite(a) && a > 0);
+      if (amps.length < 3) {
+        calibrationPhase = 'failed';
+        setStatus('Amplitude de calibration invalide. Réessaie.', true);
+        const failTok = calSessionToken;
+        setTimeout(() => { if (failTok === calSessionToken) enterCalibration(true); }, 1200);
+        requestAnimationFrame(drawOverlay);
+        return;
+      }
       amps.sort((a, b) => a - b);
       counter.setCalibration(amps[1]); // médiane de 3
       saveCalibration({ calAmp: counter.calAmp });
       session.calibrationOk = true;
       setStatus('Calibration réussie ! Lancement…');
+      const okToken = calSessionToken;
       setTimeout(() => {
+        if (okToken !== calSessionToken) return; // session périmée
         stopCalLoop();
         startCountdown();
       }, 600);
     } else if (t - calStart > 12000 && n < 2) {
       calibrationPhase = 'failed';
       setStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+      const reToken = calSessionToken;
       setTimeout(() => {
+        if (reToken !== calSessionToken) return;
         calibrationPhase = 'learning';
         counter.reset();
         calStart = Date.now();
+        calValidFrames = 0;
         setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
       }, 1500);
     }
@@ -338,9 +378,27 @@ function startRun() {
   setupMagicLive();
   magic.setEnabled(session.magic);
   magic.setFunBoost(false);
+  updateMagicSurface();
 
   startRec();
+  runRunning = true;      // P1.D : cycle de vie boucle run
+  runFinishing = false;
   startRunLoop();
+}
+
+/** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
+function updateMagicSurface() {
+  const stage = $('#run-stage');
+  if (!stage || !video.videoWidth) return;
+  const r = stage.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  magic.setSurface({
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: 'contain'
+  });
 }
 
 function setupMagicLive() {
@@ -363,7 +421,9 @@ function setupMagicLive() {
 function startRunLoop() {
   const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
   const step = (t) => {
+    if (!runRunning) return;          // P1.D : fin coupée → ne tick pas
     tickRun(t);
+    if (!runRunning) return;          // fin lancée pendant le tick → stop NET
     if (use) session.vfc = video.requestVideoFrameCallback(step);
     else session.raf = requestAnimationFrame(step);
   };
@@ -389,12 +449,20 @@ function tickRun(t) {
     const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
     hit = out.hit;
     p2p = out.p2p;
+
+    // Déclencheurs gestuels magiques (jet aux hanches, claquement de mains, traînée des bras/mains)
+    if (magic.enabled) {
+      magic.processLandmarks(lm);
+    }
   }
+
+  // Rendu du squelette néon live sur le stage
+  drawOverlay();
 
   const count = counter.count;
   $('#run-score').textContent = String(count);
 
-  // Mode Magique : spawn sur roulement depuis les hanches (intensité cadence)
+  // Mode Magique : giclée d'émojis à chaque roulement de hanches
   if (magic.enabled && lm && hit) {
     const intensity = Math.min(5, Math.max(1, Math.round(p2p / (counter.calAmp || 0.05))));
     magic.trigger(lm[23], intensity);
@@ -412,10 +480,15 @@ function tickRun(t) {
   if (remain <= 0) finishRun();
 }
 
-async function finishRun() {
+function finishRun() {
+  // P1.D : finalisation unique et idempotente (timer, Stop, Back, erreur).
+  if (runFinishing) return runFinishPromise;
+  runFinishing = true;
+  runRunning = false;
   stopRunLoop();
-  const m = counter.metrics(Date.now());
-  const blob = await stopRec();
+  runFinishPromise = (async () => {
+    const m = counter.metrics(Date.now());
+    const blob = await stopRec();
   // ID commun vidéo + session (replay vidéo dans l'Historique)
   const sessionId = String(Date.now());
 
@@ -450,6 +523,8 @@ async function finishRun() {
     blob
   };
   showResult();
+  })();
+  return runFinishPromise;
 }
 
 function showResult() {

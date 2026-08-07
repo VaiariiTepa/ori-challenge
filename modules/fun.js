@@ -14,7 +14,7 @@ import {
 } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton
 } from './video.js';
 import { loadModel, detect, buildSignal, counter } from './modes.js';
 import { magic } from './magic.js';
@@ -68,6 +68,7 @@ const fun = {
   challengeDone: false,
   challengeCount: 0,
   lastMovementT: 0,
+  prevT: 0,           // P1.C : timestamp précédent (ms) pour vélocités/s
   result: null,
   prevLm: null
 };
@@ -116,18 +117,40 @@ let calPhase = null;
 let calRaf = null;
 let calVfc = null;
 let calStart = 0;
+let calSessionToken = 0; // cause P0.B : ignore les callbacks/anciens de session précédente
+let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter
 let launching = false; // anti double-trigger du départ direct
+let funRunning = false;   // P1.D : la boucle run tourne
+let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
+let funFinishPromise = null;
 
 function enterFunCalibration(replace = false) {
+  // --- Réinitialisation complète de l'état de calibration (P0.B) ---
+  stopCalLoop();                 // coupe l'ancienne boucle + ses callbacks
+  calVfc = calRaf = null;
+  counter.reset();               // zéro cycle, filtres remis à neuf
+  counter.speed = 'standard';    // profil neutre pour la calibration
+  calStart = 0;
+  calValidFrames = 0;
+  fun.prevLm = null;
+  calSessionToken++;             // toute callback async/detection d'avant est ignorée
+  const token = calSessionToken;
+
   router.show('calibration', { transition: 'forward', replace });
   calPhase = 'learning';
   setCalStatus('Préparation…');
+  const progress = $('#cal-progress');
+  if (progress) progress.textContent = '0/3';
+  ['pose','angle','frame','light','still'].forEach((k) => {
+    const el = document.querySelector(`[data-check="${k}"]`);
+    if (el) el.classList.remove('ok');
+  });
+
   startCamera().then(() => {
-    if (calPhase !== 'failed') {
-      setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
-      calStart = Date.now();
-      startCalLoop();
-    }
+    if (token !== calSessionToken || calPhase === 'failed') return; // session périmée
+    setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    calStart = Date.now();
+    startCalLoop();
   });
 }
 
@@ -163,6 +186,51 @@ function attachVideoToStage() {
   stage.appendChild(video);
 }
 
+/** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
+function updateMagicSurface() {
+  const stage = $('#run-stage');
+  if (!stage || !video.videoWidth) return;
+  const r = stage.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  magic.setSurface({
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: 'contain'
+  });
+}
+
+/** Dessine le squelette néon sur l'overlay canvas (calibration uniquement)
+ *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
+function drawOverlay(isCalibrating = false) {
+  const lm = window.__lastLm;
+  if (!lm || !overlay) return;
+  const host = overlay.parentElement;
+  if (!host) return;
+  const r = host.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  const d = Math.min(devicePixelRatio || 1, 2);
+  const pw = Math.round(r.width * d);
+  const ph = Math.round(r.height * d);
+  // Resize uniquement si nécessaire (réinitialise le contexte)
+  if (overlay.width !== pw) overlay.width = pw;
+  if (overlay.height !== ph) overlay.height = ph;
+  const ctx = overlay.getContext('2d');
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+  // Box en coordonnées CSS (la vidéo est en object-fit:contain → alignée au conteneur);
+  // le miroir front est déjà appliqué via CSS scaleX sur vidéo + canvas → pas de double inversion.
+  drawSkeleton(ctx, lm, {
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: 'contain',
+    mirrored: false
+  }, { isCalibrating });
+}
+
 function setCalStatus(msg, isErr = false) {
   const el = $('#cal-status');
   if (!el) return;
@@ -190,14 +258,42 @@ function stopCalLoop() {
 }
 
 // Réutilise le counter du mode Challenge pour la calibration (médiane 3 cycles)
+const CAL_REQUIRED_VALID = 10; // frames stables requises avant d'accepter un échantillon (P0.C)
 
 function tickCal(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   window.__lastLm = lm;
-  if (!lm) return;
+  drawOverlay(true);
+  if (!lm) {
+    calValidFrames = 0; // pose perdue → on re-arme la fenêtre
+    return;
+  }
   const sig = buildSignal(lm, res.worldLandmarks);
-  counter.push(t, sig.signalA, sig.signalB, sig.visAvg, true);
+  const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
+
+  // --- Validation de pose (P0.C) : checks UI = vraies conditions de comptage ---
+  const checks = {
+    pose: visMin > 0.5,
+    frame: inFrame,
+    light: true
+  };
+  ['pose', 'angle', 'frame', 'light'].forEach((k) => {
+    const el = document.querySelector(`[data-check="${k}"]`);
+    if (el) el.classList.toggle('ok', checks[k] ?? true);
+  });
+
+  // En Fun : l'angle n'est pas bloquant, mais pose + cadrage sont obligatoires.
+  const poseValid = checks.pose && checks.frame;
+  if (!poseValid) {
+    calValidFrames = 0;
+    return;
+  }
+  calValidFrames++;
+  if (calValidFrames < CAL_REQUIRED_VALID) return; // fenêtre stable insuffisante
+
+  // Envoyer au counter seulement des frames valides de la session courante
+  counter.push(t, signalA, signalB, visAvg, true);
 
   if (calPhase === 'learning') {
     const n = counter.cycles.length;
@@ -205,21 +301,34 @@ function tickCal(t) {
     if (el) el.textContent = `${Math.min(n, 3)}/3`;
     if (n >= 3) {
       calPhase = 'done';
-      const amps = counter.cycles.map((c) => c.amp).sort((a, b) => a - b);
-      counter.setCalibration(amps[1]);
+      const amps = counter.cycles.map((c) => c.amp).filter((a) => Number.isFinite(a) && a > 0);
+      if (amps.length < 3) {
+        // médiane invalide → on recommence proprement
+        calPhase = 'failed';
+        setCalStatus('Amplitude de calibration invalide. Réessaie.', true);
+        setTimeout(() => { if (calSessionToken) enterFunCalibration(true); }, 1200);
+        return;
+      }
+      amps.sort((a, b) => a - b);
+      counter.setCalibration(amps[1]); // médiane de 3
       saveCalibration({ calAmp: counter.calAmp });
       setCalStatus('Calibration réussie ! Lancement…');
+      const okToken = calSessionToken;
       setTimeout(() => {
+        if (okToken !== calSessionToken) return; // session périmée
         stopCalLoop();
         startFunCountdown();
       }, 600);
     } else if (t - calStart > 12000 && n < 2) {
       calPhase = 'failed';
       setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+      const failToken = calSessionToken;
       setTimeout(() => {
+        if (failToken !== calSessionToken) return;
         calPhase = 'learning';
         counter.reset();
         calStart = Date.now();
+        calValidFrames = 0;
       }, 1500);
     }
   }
@@ -266,11 +375,16 @@ function startFunRun() {
   fun.activeChallenge = null;
   fun.challengeUntil = 0;
   fun.challengeDone = false;
+  fun.challengeCount = 0;
   fun.prevLm = null;
+  fun.prevT = 0;         // P1.C : repart de zéro (pas de dt abusif au 1er tick)
+  funRunning = true;      // P1.D : cycle de vie de la boucle
+  funFinishing = false;
 
   // Mode Magique : non désactivable en Fun, toujours actif, 2× (CDC §13.2/§13.6)
   magic.setEnabled(true);
   magic.setFunBoost(true);
+  updateMagicSurface();
 
   // Attacher le canvas magique au stage du run
   let canvas = $('#magic-canvas');
@@ -291,7 +405,9 @@ function startFunRun() {
 function startFunLoop() {
   const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
   const step = (t) => {
+    if (!funRunning) return;              // P1.D : ne tick pas si la fin a coupé
     tickFun(t);
+    if (!funRunning) return;              // la fin a coupé pendant le tick → stop NET
     if (use) fun.vfc = video.requestVideoFrameCallback(step);
     else fun.raf = requestAnimationFrame(step);
   };
@@ -313,31 +429,43 @@ function funFps(t) {
     : (fun.fpsWindow.length - 1) * 1000 / (fun.fpsWindow.at(-1) - fun.fpsWindow[0]);
 }
 
-/** Détection des types de mouvement par vélocité des landmarks (normalisée) */
-function detectMoveTypes(lm, torso) {
+/** Détection des types de mouvement par vélocité (unités/s, normalisée par le
+ *  torse) — indépendante du FPS (P1.C). Le déplacement entre frames est divisé
+ *  par le dt réel, borné, pour obtenir une vitesse par seconde ; on lisse. */
+function detectMoveTypes(lm, torso, t) {
   const types = new Set();
+  const dtMs = fun.prevT ? (t - fun.prevT) : 1;
+  const dt = Math.min(Math.max(dtMs / 1000, 1 / 240), 1 / 8); // borné 8–240ms
+  fun.prevT = t;
   if (!fun.prevLm || !torso) {
-    fun.prevLm = lm;
+    fun.prevLm = mapLmRef(lm);
     return types;
   }
 
   const vel = (i) => {
     const a = fun.prevLm[i], b = lm[i];
-    return Math.hypot(b.x - a.x, b.y - a.y) / torso;
+    const dist = Math.hypot(b.x - a.x, b.y - a.y) / torso;
+    return dist / dt; // vitesse /s, indépendante du nombre de frames/s
   };
 
   const vHip = vel(23) + vel(24);
   const vNose = vel(0);
   const vHands = vel(15) + vel(16) + vel(11) + vel(12);
 
-  const HIP_TH = 0.05, NOSE_TH = 0.06, HAND_TH = 0.05;
-  if (vHip > HIP_TH) types.add('bassin');
-  if (vNose > NOSE_TH) types.add('tete');
-  if (vHands > HAND_TH) types.add('bras');
+  const HIP = 0.5, NOSE = 0.6, HAND = 0.5; // seuils en unités normalisées/seconde
+  if (vHip > HIP) types.add('bassin');
+  if (vNose > NOSE) types.add('tete');
+  if (vHands > HAND) types.add('bras');
 
-  fun.prevLm = lm;
+  fun.prevLm = mapLm(lm);
   return types;
 }
+
+/** Clone des landmarks (références stables pour la vélocité inter-frame). */
+function mapLmRef(lm) {
+  return lm.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility }));
+}
+const mapLm = (lm) => mapLmRef(lm);
 
 /** Score Fun d'un événement (CDC §6.10) */
 function scoreEvent(types, now) {
@@ -393,6 +521,7 @@ function tickFun(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
+  window.__lastLm = lm;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks);
     // torso approximatif pour normaliser les vélocités
@@ -400,7 +529,10 @@ function tickFun(t) {
       (lm[11].x + lm[12].x) / 2 - (lm[23].x + lm[24].x) / 2,
       (lm[11].y + lm[12].y) / 2 - (lm[23].y + lm[24].y) / 2
     ) || 1e-3;
-    const types = detectMoveTypes(lm, torso);
+    const types = detectMoveTypes(lm, torso, t);
+
+    // Déclencheurs gestuels magiques avancés (hanches, mains, bras)
+    magic.processLandmarks(lm);
 
     if (types.size > 0 && t - fun.lastMovementT > 150) {
       fun.lastMovementT = t;
@@ -426,18 +558,19 @@ function tickFun(t) {
       maybeSpawnChallenge();
     }
 
-    // Accélération → traînée d'effets
+    // Accélération → traînée d'effets supplémentaires
     if (sig.deg !== undefined && sig.deg <= 35 && fun.activeTypes.size >= 2) {
       magic.trigger(lm[23], 3);
     }
   }
 
+  // Squelette néon géré par paintRec() pendant le run
   // Affichage points Fun (compteur animé)
   fun.displayPoints += Math.ceil((fun.points - fun.displayPoints) * 0.15);
   const scoreEl = $('#run-score');
   if (scoreEl) {
     scoreEl.textContent = String(Math.floor(fun.displayPoints));
-    $('#run-label') ? $('#run-label').textContent = 'PTS FUN' : null;
+    $('#run-label') ? ($('#run-label').textContent = 'PTS FUN') : null;
   }
 
   // Timer
@@ -454,29 +587,42 @@ function tickFun(t) {
 
 function maybeSpawnChallenge() {
   if (fun.activeChallenge && Date.now() < fun.challengeUntil) return;
-  if (Math.random() > 0.02) return; // ~2% par tick de mouvement → ~1-2/session
-  fun.activeChallenge = CHALLENGES[Math.floor(Math.random() * CHALLENGES.length)];
+  // P1.C : garantir ≥1 défi par session (pas seulement probabiliste).
+  // Toute probabilité < 1 peut ne jamais déclencher ; on force un défi pilote
+  // dès les 2 premières secondes si aucun n'est encore actif.
+  const elapsed = Date.now() - fun.startAt;
+  const force = fun.challengeCount === 0 && elapsed > 2000;
+  if (!force && Math.random() > 0.03) return; // déclenchements suivants : probabilistes
+  const pick = CHALLENGES[Math.floor(Math.random() * CHALLENGES.length)];
+  fun.activeChallenge = pick;
   fun.challengeUntil = Date.now() + 8000;
   fun.challengeDone = false;
-  showToast(`🎯 Défi : ${fun.activeChallenge.label} (×${fun.activeChallenge.mult})`, 2500);
+  fun.challengeCount++;
+  showToast(`🎯 Défi : ${pick.label} (×${pick.mult})`, 2500);
   earcon('tada');
 }
 
-async function finishFun() {
+function finishFun() {
+  // P1.D : finalisation unique et idempotente. Toutes les sources (timer, Stop,
+  // Back, erreur) convergent ici — une seule sauvegarde / vidéo / navigation.
+  if (funFinishing) return funFinishPromise;
+  funFinishing = true;
+  funRunning = false;
   stopFunLoop();
-  const blob = await stopRec();
-  magic.setEnabled(false);
-  earcon('fin');
-  // ID commun vidéo + session (replay vidéo dans l'Historique)
-  const sessionId = String(Date.now());
+  funFinishPromise = (async () => {
+    const blob = await stopRec();
+    magic.setEnabled(false);
+    earcon('fin');
+    // ID commun vidéo + session (replay vidéo dans l'Historique)
+    const sessionId = String(Date.now());
 
-  // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
-  if (blob) {
-    try {
-      await saveVideo(sessionId, blob, { mode: 'fun' });
-      await trimVideos(5);
-    } catch { /* IndexedDB indisponible */ }
-  }
+    // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
+    if (blob) {
+      try {
+        await saveVideo(sessionId, blob, { mode: 'fun' });
+        await trimVideos(5);
+      } catch { /* IndexedDB indisponible */ }
+    }
 
   // Défi réussi ? (temps écoulé avec défi actif)
   const challengeWon = !!(fun.activeChallenge && !fun.challengeDone && Date.now() < fun.challengeUntil);
@@ -534,6 +680,8 @@ async function finishFun() {
   });
 
   router.show('result', { transition: 'forward', replace: true });
+  })();
+  return funFinishPromise;
 }
 
 const KEYS_FUN_TOTAL = 'fun_total_points';
