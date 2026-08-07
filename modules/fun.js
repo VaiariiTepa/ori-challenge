@@ -31,14 +31,16 @@ const MOVE_TYPES = {
   combine:  { id: 'combine', label: 'Combinaison', base: 25 }
 };
 
-/* ---------- Défis surprises (CDC §5.3) ---------- */
-
+/* ---------- Défis surprises (CDC §5.3) — machine d'état P0 §7 ----------
+   Chaque défi a une condition MESURABLE (compteur) indépendante du FPS.
+   États : pending → active → succeeded | failed | expired.
+   On n'attribue JAMAIS +50 simplement parce qu'un défi est encore affiché. */
 const CHALLENGES = [
-  { id: 'double', label: 'Double ta cadence !', mult: 2, type: 'difficile' },
-  { id: 'plus5', label: 'Fais 5 de plus !', mult: 1.5, type: 'simple' },
-  { id: 'bras', label: 'Bras en l’air !', mult: 1.5, type: 'simple' },
-  { id: 'explosif', label: 'Tout en puissance !', mult: 2, type: 'difficile' },
-  { id: 'combine', label: 'Mélange les mouvements !', mult: 1.5, type: 'simple' }
+  { id: 'double', label: 'Double ta cadence !', mult: 2, type: 'difficile', need: 3, target: 'cadence' },
+  { id: 'plus5', label: '5 départs rapides !', mult: 1.5, type: 'simple', need: 5, target: 'move' },
+  { id: 'bras', label: 'Bras en l’air !', mult: 1.5, type: 'simple', need: 4, target: 'bras' },
+  { id: 'explosif', label: 'Tout en puissance !', mult: 2, type: 'difficile', need: 3, target: 'cadence' },
+  { id: 'combine', label: 'Varie les mouvements !', mult: 1.5, type: 'simple', need: 3, target: 'variety' }
 ];
 
 const BOOSTS = [
@@ -46,6 +48,18 @@ const BOOSTS = [
   { mult: 1.5, at: 2000 },
   { mult: 2, at: 6000 }
 ];
+
+/* Machine d'état d'un défi actif */
+function challengeProgress(ch, types) {
+  // Incrémente un compteur selon la condition mesurable du défi
+  switch (ch.target) {
+    case 'move': return 1;                              // chaque départ de mouvement
+    case 'bras': return types.has('bras') ? 1 : 0;      // mouvements de bras
+    case 'cadence': return types.size >= 2 ? 1 : 0;     // intensité (multi-mouvements)
+    case 'variety': return fun.varietyTypes.size >= 2 ? 1 : 0;
+    default: return 1;
+  }
+}
 
 /* ---------- État Fun ---------- */
 
@@ -70,7 +84,8 @@ const fun = {
   lastMovementT: 0,
   prevT: 0,           // P1.C : timestamp précédent (ms) pour vélocités/s
   result: null,
-  prevLm: null
+  prevLm: null,
+  lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement)
 };
 
 const $ = (s) => document.querySelector(s);
@@ -510,9 +525,9 @@ function scoreEvent(types, now) {
   else if (distinct === 3) riff = 10;
   else if (distinct === 2) riff = 5;
 
-  // Défi actif
+  // Défi actif — le multiplicateur ne s'applique QUE si le défi est en cours (state active)
   let challMult = 1;
-  if (fun.activeChallenge && now < fun.challengeUntil) {
+  if (fun.activeChallenge && now < fun.challengeUntil && fun.activeChallenge.state === 'active') {
     challMult = fun.activeChallenge.mult;
   }
 
@@ -546,6 +561,9 @@ function tickFun(t) {
       fun.lastMovementT = t;
       const score = scoreEvent(types, Date.now());
       fun.points += score.points;
+
+      // P0 §7 : progression du défi actif (condition mesurable)
+      advanceChallenge(types);
 
       // Mode Magique : spawn depuis les points du squelette (intensité = nb types)
       const intensity = types.size;
@@ -594,20 +612,43 @@ function tickFun(t) {
 }
 
 function maybeSpawnChallenge() {
-  if (fun.activeChallenge && Date.now() < fun.challengeUntil) return;
-  // P1.C : garantir ≥1 défi par session (pas seulement probabiliste).
-  // Toute probabilité < 1 peut ne jamais déclencher ; on force un défi pilote
-  // dès les 2 premières secondes si aucun n'est encore actif.
+  if (fun.activeChallenge && Date.now() < fun.challengeUntil && fun.activeChallenge.state === 'active') return;
+  // P1.C : garantir ≥1 défi par session ; machine d'état P0 §7.
   const elapsed = Date.now() - fun.startAt;
   const force = fun.challengeCount === 0 && elapsed > 2000;
-  if (!force && Math.random() > 0.03) return; // déclenchements suivants : probabilistes
+  if (!force && Math.random() > 0.03) return; // suivants : probabilistes
   const pick = CHALLENGES[Math.floor(Math.random() * CHALLENGES.length)];
-  fun.activeChallenge = pick;
+  fun.activeChallenge = {
+    ...pick,
+    progress: 0,
+    state: 'active',     // pending → active → succeeded | failed | expired
+    startAt: Date.now()
+  };
   fun.challengeUntil = Date.now() + 8000;
   fun.challengeDone = false;
   fun.challengeCount++;
   showToast(`🎯 Défi : ${pick.label} (×${pick.mult})`, 2500);
   earcon('tada');
+}
+
+/** Fait progresser le défi actif et détecte réussite/échec. Retourne true si un défi vient de réussir. */
+function advanceChallenge(types) {
+  const ch = fun.activeChallenge;
+  if (!ch || ch.state !== 'active') return false;
+  if (Date.now() >= fun.challengeUntil) {
+    ch.state = 'expired'; // délai écoulé sans condition remplie
+    return false;
+  }
+  ch.progress += challengeProgress(ch, types);
+  if (ch.progress >= ch.need) {
+    ch.state = 'succeeded';
+    fun.challengeDone = true;
+    fun.points += 50; // bonus réel de réussite (≠ "défi encore affiché")
+    earcon('tada');
+    showToast(`🎯 Défi réussi : +50 !`, 2500);
+    return true;
+  }
+  return false;
 }
 
 function finishFun() {
@@ -632,12 +673,9 @@ function finishFun() {
       } catch { /* IndexedDB indisponible */ }
     }
 
-  // Défi réussi ? (temps écoulé avec défi actif)
-  const challengeWon = !!(fun.activeChallenge && !fun.challengeDone && Date.now() < fun.challengeUntil);
-  if (challengeWon) {
-    fun.points += 50;
-    fun.challengeDone = true;
-  }
+  // P0 §7 : le bonus +50 est déjà attribué dans advanceChallenge (state → succeeded).
+  // On persiste le VRAI nombre de défis réussis ; jamais un bonus de fin de session.
+  const challengeWon = fun.activeChallenge?.state === 'succeeded';
   const total = fun.points;
   const newCumul = fun.totalCumul + total;
   set(KEYS_FUN_TOTAL, newCumul);
@@ -668,11 +706,18 @@ function finishFun() {
   const wrap = $('#result-replay');
   if (blob) {
     const v = $('#replay-video');
-    v.src = URL.createObjectURL(blob);
+    // P0 5.4 : révoquer l'ancienne Object URL avant d'en créer une nouvelle
+    if (fun.lastReplayUrl) URL.revokeObjectURL(fun.lastReplayUrl);
+    fun.lastReplayUrl = URL.createObjectURL(blob);
+    v.src = fun.lastReplayUrl;
     wrap.classList.remove('hidden');
   } else {
     wrap.classList.add('hidden');
   }
+
+  // P0 5.4 : fermer la caméra AVANT d'afficher Résultat (zéro track actif hors run)
+  closeCamera();
+  magic.setEnabled(false);
 
   saveSession({
     id: sessionId,
@@ -761,6 +806,12 @@ function initFun() {
     if (state.get().selectedMode !== 'fun') return;
     magic.setEnabled(false);
     closeCamera();
+    // P0 §10 : révoquer l'Object URL du replay à la fermeture
+    if (fun.lastReplayUrl) {
+      URL.revokeObjectURL(fun.lastReplayUrl);
+      fun.lastReplayUrl = null;
+      $('#replay-video').src = '';
+    }
   });
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopFunLoop();
