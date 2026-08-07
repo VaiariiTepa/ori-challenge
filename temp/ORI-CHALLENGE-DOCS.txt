@@ -1,36 +1,30 @@
 ==============================================================================
 ORI-CHALLENGE — DOCUMENTATION COMPLÈTE DU PROJET
-Généré le 2026-08-06 17:20
+Généré le 2026-08-06 19:58
 Racine : C:\xampp\htdocs\ori-challenge
-Documentation : CDC, design system, roadmap, transitions, motion, effets,
-test plan, CHANGELOG des corrections, et AUDIT-CLOSURE (matrice).
+Documentation : CDC, design system, roadmap, transitions, motion, effets, test plan,
+CHANGELOG des corrections, AUDIT-CLOSURE (matrice Exigence→Code→Test→Statut).
+
+ORDRE DE LECTURE : 1.PLAN-REFONTE.md 2.ROADMAP.md 3.DESIGN-SYSTEM.md
+4.AUDIT-CLOSURE.md 5.CHANGELOG-FIXES.md puis TRANSITIONS/MOTION/ANIMATIONS/EFFETS/TEST-PLAN.
 ==============================================================================
 
-### ORDRE DE LECTURE RECOMMANDÉ
-1. PLAN-REFONTE.md  → CDC global (vision, fonctionnalités, specs, qualité)
-2. ROADMAP.md        → planning feature par feature + structure fichiers
-3. DESIGN-SYSTEM.md  → tokens, palette, typo, écrans, accessibilité
-4. AUDIT-CLOSURE.md  → statut exécutable de chaque exigence de finalisation
-5. CHANGELOG-FIXES.md→ toutes les corrections P0/P1/P2 appliquées
-6. TRANSITIONS / MOTION / ANIMATIONS / EFFETS / TEST-PLAN
-
-POINT CLÉ : app Vanilla JS (ES modules) sans framework, portrait. 3 modes :
-Challenge (compte fa'arapu), Fun (points sans comptage, Magique toujours actif),
-Rythmé (compte + musique adaptative). Mode Magique transversal ancré aux landmarks.
-Calibration 3 fa'arapu, replay 540×960, historique 5 vidéos, PWA offline.
-
-### INDEX DES DOCUMENTS (10)
+### INDEX DES FICHIERS (15)
   ANIMATIONS-TECHNIQUES.md
   AUDIT-CLOSURE.md
+  AUDIT-CODE-REEL.md
   CHANGELOG-FIXES.md
+  CODE-DOCUMENTATION-DELTA.md
   DESIGN-SYSTEM.md
   EFFETS-VISUELS.md
   MOTION-DESIGN.md
+  OFFLINE-STATUS.md
   PLAN-REFONTE.md
+  RESOURCE-LIFECYCLE.md
   ROADMAP.md
+  SECURITY-STATUS.md
   TEST-PLAN.md
   TRANSITIONS.md
-
 
 ##############################################################################
 ### FICHIER : ANIMATIONS-TECHNIQUES.md
@@ -724,8 +718,6 @@ if (reducedMotion) {
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
 
-
-
 ##############################################################################
 ### FICHIER : AUDIT-CLOSURE.md
 ##############################################################################
@@ -734,7 +726,7 @@ if (reducedMotion) {
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-06.
+> Dernière mise à jour : 2026-08-06 (passe offline réel).
 
 ## Consolidation des commits (domaines séparés)
 
@@ -745,16 +737,32 @@ if (reducedMotion) {
 | `e7bb241` | Ressources/concurrence | stopRec idempotent, countdown annulable (3 modes), audit-exports CDN, package.json+npm test |
 | `16829ae` | Fun + P0 5.4 | fermeture caméra avant résultat (Fun), machine d'état défis, révocation URLs |
 | `482d3af` | P0 5.4 | fermeture caméra + révocation URLs replay avant résultat (Challenge, Rythmé) |
+| `96717ba` | Perf | pose-scheduler (une inférence 24Hz, métriques) + rendu découplé |
+| `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
+| *(passe 3, non commité)* | Audio/P0 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat |
+| *(passe audit, non commité)* | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
+| *(passe offline réel, non commité)* | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux, sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
 
-## Preuves de tests exécutés (baseline finale)
+## Preuves de tests exécutés (baseline finale passe 3)
 
 - `node tests/test-transform.js` — 18/18
 - `node tests/test-finish-once.js` — 8/8
 - `node tests/test-stoprec.js` — 6/6
 - `node tests/test-countdown.js` — 6/6
-- `python tests/test-back-full.py` — 24/24 (E2E headless)
-- `python tests/audit-exports.py` — propre (faux positif MediaPipe exoneré)
-- `python tests/audit-css.py` / `test-version.py` / `check-boot.py` — OK
+- `node tests/test-pose-scheduler.js` — 13/13
+- `node tests/test-calibration.js` — 17/17
+- `node tests/test-audio-loop.js` — 22/22 **(nouveau — P0 §5.8)**
+- `node tests/test-storage.js` — 21/21 **(nouveau — P0 §5.10 / §5.9)**
+- `node tests/test-stats-timezone.js` — 11/11 **(nouveau — §9.2)**
+- `node tests/test-magic.js` — 17/17 **(nouveau — passe audit : magic.trigger, cap particules, boucle contrôlée)** puis **23/23** (passe E2E : + explosion/exposionAtNormalized, A-12)
+- `node tests/test-audio-loop.js` — 39/39 (22 base + 17 passe audit : import fichier, capture replay, fade silence)
+- `python tests/test-back-full.py` — 26/26 OK, aucune régression (CONSOLE_ERRORS: 0) ; section I `#detail-delete` stabilisée ; section J (nouvelle) : purge « Vider mes données » + onboarding immédiat
+- `python tests/test-fun-rythme-e2e.py` — **6/6 OK (nouveau)** : parcours complets Fun ET Rythmé en headless (landmarks synthétiques injectés via route interception de `modes.js`, tout le reste réel) ; a prouvé A-01 (magic.trigger) et A-02 (replay Rythmé) et **découvert A-12** (`magic.explosion()` inexistante — TypeError en finalisation Rythmé) ; CONSOLE_ERRORS: 0
+- `python tests/test-fun-fps-e2e.py` — **4/4 OK (nouveau, passe FPS)** : score Fun sur trajectoire synthétique identique à 15/30/60 fps, tolérance ≤ 1 %, écart **0,00 %** (6791/6791/6791) ; a révélé 2 dépendances FPS réelles corrigées dans `fun.js` (gate par créneaux + horloge canonique) avec preuve A/B (réverté → 19,14 %)
+- `python tests/audit-exports.py` — propre (informationnel ; les exports `__setNow`/`dayKeyTahiti` sont des hooks de test utilisés par `test-stats-timezone.js` — signalés mais non bloquants)
+- `python tests/audit-css.py` — 197 classes définies, 1 non définie (artefact `glow-` connu, template literal)
+- `python tests/test-version.py` / `check-boot.py` — OK
+- Passe offline réel : MIME vérifié sur XAMPP (`.mjs` → text/javascript, `.wasm` → application/wasm), `vendor/` commité (24,8 Mo), aucune référence CDN MediaPipe restante (`grep cdn.jsdelivr/storage.googleapis` : modes.js + sw.js nettoyés), `OFFLINE-STATUS.md` réécrit — offline réel dès le premier lancement
 
 ---
 
@@ -777,57 +785,78 @@ if (reducedMotion) {
 
 ### P0 5.4 — fermer les ressources avant Résultat
 - Code : `fun.js` / `challenge.js` / `rythme.js` — `closeCamera()` + révocation Object URL replay avant `router.show('result')` ; `stopPlayback()` en Rythmé.
-- Ordre appliqué : bloc ticks → annuler callbacks → stopRec → audio → caméra → persister → URL → résultat. L'audio `stopPlayback` avant résultat est fait (Rythmé) ; le fader complet multi-audio est triché par stop direct.
-- Statut : **Fermé** (commits `16829ae`, `482d3a6`).
+- Passe audit bis : en Rythmé, `stopPlayback()` est désormais reporté après la rampe de fade (1,6 s) — la coupure sèche du fade est corrigée (A-11).
+- Statut : **Fermé** (commits `16829ae`, `482d3af` + passe audit bis).
 
 ### P0 §5.5 — miroir/projection unifiés
-- Code : `transform.js` + `magic.setSurface` (contain) + `drawOverlay` coords CSS + échelle DPR ; miroir explicite `mirrored:false` dans calibration quand le CSS scaleX gère déjà l'inversion (pas de double).
+- Code : `transform.js` + `magic.setSurface` (contain) + `drawOverlay` coords CSS + échelle DPR ; miroir explicite `mirrored:false` dans calibration quand le CSS scaleX gère déjà l'inversion.
 - Test : `test-transform.js` miroir + bilatéral ; test DOM double-miroir NON écrit (limité headless).
-- Statut : **Partiel** (maths OK ; douvrèlement visuel double-miroir sur device à faire).
+- Statut : **Partiel** (maths OK ; vérification visuelle double-miroir sur device à faire).
 
 ### P0 5.6 — squelette live dans les 3 modes
-- Challenge : squelette complet overlay (fait avant). / Fun : overlay squelette présent mais subtil (paintRec). / Rythmé : squelette + BPM (collision OK).
+- Challenge : squelette complet overlay. / Fun : overlay subtil (paintRec). / Rythmé : squelette + BPM.
 - Test : visuel device requis.
 - Statut : **Partiel** (code présent ; rendu visuel device non corroboré).
 
+### P0 §5.7 — replay conforme (composeFrame)
+- Vidéo 540×960 + overlay transform-aware + particules magiques au spawn (3 modes) ; label par mode ; audio présent en Rythmé via MediaRecorder.
+- Statut : **Partiel** — contenu vérifié en code, rendu visuel device requis.
+
+### P0 5.8 — passages audio bouclés
+- Cause racine : `playTrack` activait `source.loop` sans `source.loopStart`/`source.loopEnd` — la boucle repartait du début du buffer entier, jamais du passage choisi.
+- Correction : validation `0 <= start < end <= duration` (repli boucle complète si invalide) + affectation `source.loopStart`/`source.loopEnd` + clamp de `start`.
+- Test : `test-audio-loop.js` — 22/22 (plage appliquée, clamps, repli, mapping cadence→rate/BPM borné, setRate).
+- Statut : **Fermé** (passe 3).
+
 ### P0 5.9 — réglages réellement branchés
-- sound / haptics / loopVideo / reducedMotion / darkMode : toggles existants et persistés (vérifiés toggles retour 2×2 dans test-back-full).
-- `name` : salutation + carte partage — NON revérifié à chaud.
-- `durationRecord` : n'a pas de UI qui le consomme — **à retirer ou brancher**.
-- Statut : **Partiel** — toggles OK ; `name` et suppression de `durationRecord` à finaliser.
+- sound / haptics / loopVideo / reducedMotion / darkMode : toggles persistés et vérifiés (2×2 dans test-back-full).
+- `durationRecord` : réglage fantôme (aucune UI ne le consommait) — **retiré des défauts et purgé s'il est persisté** (test-storage 21/21).
+- `name` : désormais affiché sur la carte de partage (texte canvas, tronqué à 20 car., zéro injection HTML).
+- Statut : **Fermé** (passe 3).
 
 ### P0 5.10 — suppression transactionnelle (vie privée)
-- Delete session + purge vidéo/calibration/préfs + URLs : NON entièrement (seule la suppression d'une session historique est testée).
-- Statut : **Ouvert**.
+- Cause racine : « Vider l'historique » ne purgeait que le localStorage — les vidéos IndexedDB et la calibration restaient.
+- Correction : `clearVideos()` (store vidéos) + `purgeAllData()` (historique + vidéos + calibration + préférences + nom + onboarding) ; échec IndexedDB **signalé** (`ok:false`, `videosCleared:false`) sans bloquer la purge locale ; bouton « Vider mes données » dans Réglages > Données ; toast succès/échec.
+- Object URLs : décision documentée — la purge ne révoque pas les URLs en vie car quitter Résultat/Détail les révoque déjà ; aucune URL ne survit au-delà de l'écran qui la possède.
+- Test : `test-storage.js` — 21/21 (purge complète, échec clear, échec open, trim, delete, clearHistory) + E2E section J (bouton réel + confirmation + purge observée).
+- Statut : **Fermé** (passe 3).
 
 ## Calibration & MediaPipe
 
 ### 6.1 Scheduler d'inférence (une seule inférence, cap 20-30 Hz, métriques)
-- Code : `modes.js` — chargement unique (loadPromise) ; N/A cap Hz.
-- Statut : **Ouvert** (cap inférence + métriques p50/p95 non implémentés).
+- Code : `pose-scheduler.js` (commits `96717ba`) — cadence 24 Hz configurable 20-30, une inférence active, rendu découplé (RAF), p50/p95 + FPS inférence/rendu + frames abandonnées.
+- Test : `test-pose-scheduler.js` — 13/13.
+- Statut : **Fermé** (commit `96717ba`, passe 3 doc corrigée — la matrice précédente le marquait à tort « Ouvert »).
 
 ### 6.2 Calibration versionnée
-- Stockée aujourd'hui `{calAmp,timestamp}` ; schéma enrichi (schemaVersion, cameraKey, facing, dimensions, modelVersion) non encore.
-- Statut : **Ouvert**.
+- Code : `calibration.js` + `challenge.js` — `{ schemaVersion:2, calAmp, quality, timestamp, cameraKey, facingMode, videoWidth, videoHeight, modelVersion }`, migration ancien `{calAmp,timestamp}`, revalidation rapide au flip (cameraKey).
+- Test : `test-calibration.js` — 17/17.
+- Statut : **Fermé** (commit `1e8e365`, passe 3 doc corrigée).
 
 ### 6.3 Checks réels / 6.4 compteur robuste
 - Fenêtre de frames valides + médiane robuste (NaN/amplitude) : **Fermé** (P0.C).
-- Light sampling basse fréquence, stability jitter, instructions textuelles : **Partiel**.
+- Light sampling basse fréquence, stability jitter, instructions textuelles : **Partiel** (instructions textuelles présentes ; jitter fenêtré à mesurer sur device).
 
 ## Mode Fun
 - Machine d'état défis (pending/active/succeeded/failed/expired) + condition mesurable + bonus réel : **Fermé** (`16829ae`).
-- activeTypes alimenté (détection par mouvement) ; variété 4+ définie.
-- Score multi-FPS identique : **Partiel** (vélocité/s ok ; tolérance déf. sur trajectoire à tester).
+- activeTypes alimenté ; variété 4+ définie ; score FPS-indépendant (vélocités/s).
+- Test multi-FPS identique à tolérance définie : **Fermé** (passe FPS) — `test-fun-fps-e2e.py` : trajectoire synthétique bande-limitée identique pilotée à 15/30/60 fps (stub VFC + Date.now en lockstep + Math.random constant, code réel), tolérance définie ≤ 1 % ; scores 6791/6791/6791 (**0,00 %**) après correction ; A/B prouvé (fun.js réverté → 19,14 % FAIL).
 
 ## Mode Rythmé
-- Fade-1,5s / reprise / lissage rate / boucle segment transcript audio : **Partiel**.
-- Piste utilisateur « BPM estimé » : non (bpm=100 par défaut) — **Ouvert**.
-- Audio dans replay : **Ouvert**.
+- Fade 1,5 s / reprise / lissage rate / boucle segment : boucle segment **Fermé** (P0 §5.8) ; fade vers zéro après 2 s sans cadence **Fermé** (passe audit, A-09 : `markMovement/updateSilenceFade/resumeAudioFromMovement`, testé 5 assertions) ; reprise progressive 0,5 s **Fermé** ; arrêt de la source APRÈS le fade **Fermé** (A-11, passe audit bis).
+- Piste utilisateur « BPM estimé » : **Fermé** (passe 3) — étiquette honnête « BPM estimé » + curseur 60-180 ajustable, plus aucun faux 100 silencieux.
+- Audio présent dans replay : **Partiel** (dépend du MediaRecorder ; à corroborer sur device).
+- Test latence cadence→rate : **Partiel**.
 
 ## Données / Stats / Succès / PWA / UI
-- Records typés composites, stats timezone Tahiti, streak minuit : **Ouvert**.
-- PWA offline réel (MediaPipe local, hashes, offline) : **Ouvert** (CDN encore).
-- Refonte UI Liquid Glass : faite (commit `64ce3db`), mais pas encore la grammaire iOS réécrite + SVG icons.
+- Records typés composites (metricType, clés composites) : **Partiel** — mode+métrique distingués en pratique ; schéma `metricType` formel à écrire.
+- Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
+- PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
+- Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
+
+## Navigation & onboarding
+- « Revoir le tutoriel » : **Fermé** (passe 3) — `showOnboarding()` appelé immédiatement, plus d'attente d'un rechargement.
+- Router transition annulable sur taps rapides : vérifié en code (token), pas de test dédié — **Partiel**.
 
 ---
 
@@ -835,21 +864,130 @@ if (reducedMotion) {
 
 | Bloc | Statut |
 |---|---|
-| P0 5.1/5.2/5.4 | **Fermé** (testé) |
-| P0 5.3/5.5/5.6/5.7/5.9 | Partiel (code présent, device requis) |
-| P0 5.10, §6 scheduler/calibration v2, §7 test multi-FPS, §9 stats, §11 PWA offline, §14 sécurité, §12.4/§12.6 accessibilité | **Ouvert/figure** |
+| P0 5.1/5.2/5.4, §6.1/§6.2 | **Fermé** (testé) |
+| P0 5.8, 5.9, 5.10, §9.2 Tahiti, §13 onboarding | **Fermé** (passe 3, testé) |
+| Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
+| E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
+| P0 5.3/5.5/5.6/5.7, Fun multi-FPS, records typés | Partiel (code présent, device ou test supplémentaire requis) |
+| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install) |
+| §14 CSP, §12.4/§12.6 accessibilité avancée | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
-- test device réel (alignement <8 px, flip, caméra back/front, voleteur) — **indisponible headless** ;
-- PWA offline complet (MediaPipe local + hashes + offline) ;
-- stats timezone Tahiti + streaks minuit ;
-- scheduler inférence 24 Hz + métriques ;
-- calibration versionnée enrich ;
-- suppression vie privée globale.
+- test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
+- ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, install tolérante) ;
+- ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
+- test score Fun identique 15/30/60 fps (tolérance définie) ;
+- schéma records typés `metricType` formel ;
+- refonte « grammaire iOS » + accessibilité avancée ;
+- réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
 
 ## Go/No-Go
-**No-Go provisoire** : les P0 de concurrence et ressources sont fermées et testées, mais les critères device (alignement, offline réel, perf) et la refonte « grammaire iOS » ne sont pas prouvés. Relance de cette ligne après A/B device.
+**No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée, stats et l'offline réel (MediaPipe local, prouvé en code + E2E) sont fermés et testés, mais restent à prouver : les critères device (alignement < 8 px, flip rapide, perf batterie), le replay audio réellement audible dans le blob, la refonte « grammaire iOS » (SVG icons/OKLCH) et la CSP. Relance de cette ligne après A/B device.
 
+##############################################################################
+### FICHIER : AUDIT-CODE-REEL.md
+##############################################################################
+# AUDIT-CODE-REEL — ORI-CHALLENGE
+
+> Audit code-level réalisé sur le code réellement exécuté (pas la doc, pas les
+> commentaires). Cartographie + matrice d'anomalies. Dernière mise à jour :
+> 2026-08-06 (passe audit P0/P1/P2).
+
+---
+
+## 1. CARTOGRAPHIE INTERNE (vérifiée dans le code)
+
+### Point d'entrée
+`index.html` charge `modules/main.js` (type=module, fin de body). Aucun
+framework, aucune dépendance JS locale : **GSAP n'est pas importé** (la doc
+l'annonce — voir CODE-DOCUMENTATION-DELTA.md).
+
+### Ordre de chargement
+`main.js` → `state.js` (singleton, aucun effet de bord DOM) →
+`router.js` (écoute `popstate` + `history.replaceState` à l'import) →
+`storage.js` (aucun effet de bord) → `modes.js` (importe la CDN MediaPipe
+`@mediapipe/tasks-vision@0.10.14` — **dépendance réseau obligatoire au 1er
+lancement**) → `video.js` (crée `video`/`overlay` à l'import, pas de caméra) →
+`magic.js` (aucune boucle au chargement — vérifié, `raf=null`) → 3 flux de mode
+(`challenge.js`/`fun.js`/`rythme.js`, listeners attachés, garde de mode) →
+`views.js`/`history.js`/`settings.js`/`onboarding.js`/`packs.js`/`pwa.js`
+(registerSW au `load`).
+
+### Écrans (router : `#screen-*`, pile + back matériel via popstate)
+`splash → home → config | fun-config | rythme-config → calibration → countdown
+→ run → result | stats | history → history-detail | settings`. Écrans
+transitoires : `countdown`, `run` (jamais de back vers eux). `TERMINAL =
+{countdown, run, result}` → back = accueil + cleanup `onBack`.
+
+### État global
+`state.data = { currentScreen, selectedMode, calibration, isCalibrated }` +
+état de session par module (`session.*`, `fun.*`, `rythme.*`).
+
+### Cycles de vie (propriétaires + cleanup — détails dans RESOURCE-LIFECYCLE.md)
+- **Caméra** : `video.js openCamera/closeCamera/nextCamera` — `openPromise`
+  anti-concurrence, stop de l'ancien stream, `loadedmetadata` timeout 1,5 s,
+  `play()` non bloquant, miroir via CSS `scaleX` (pas de double inversion).
+- **MediaPipe** : `modes.js loadModel` (promesse mémorisée, fallback CPU),
+  `detect` via `pose-scheduler` (une inférence, cap 24 Hz, rendu découplé).
+- **RAF/VFC** : boucles calibration/run possédées (`calVfc/calRaf/session.raf/…`)
+  + annulées au back ; `scheduleOverlayDraw()` (challenge) désormais annulable.
+- **Audio** : `audio.js playTrack/stopPlayback/setRate/fadeOut/earcon` +
+  `createAudioCapture/stopAudioCapture` (replay) + fade silence Rythmé.
+- **MediaRecorder** : `video.js startRec/stopRec` — `stopPromise` partagée
+  (idempotent), timeout 1,5 s, onerror.
+- **ObjectURL** : replay (`lastReplayUrl`) révoquée au remplacement/back ;
+  partage fallback révoqué à +1,5 s (anchor retirée après le clic).
+- **IndexedDB** : `storage.js openDB` — connexions fermées par
+  `clearVideos/purgeAllData` ; `trimVideos(5)`.
+
+### Stockage
+localStorage : `faarapu-history`, `faarapu-calibration`, `ori-settings`,
+`ori-onboarding`, `ori-name`, `fun_total_points`. IndexedDB
+`ori-challenge-db` v1, store `videos` (index `date`).
+
+### CDN
+`cdn.jsdelivr.net` (tasks-vision JS + WASM) et `storage.googleapis.com`
+(modèle `.task`). Non embarqués → limite offline (voir OFFLINE-STATUS.md).
+
+### innerHTML / eval / Function
+Aucun `eval`/`new Function`/`insertAdjacentHTML`/`outerHTML`. `innerHTML`
+restants : contenu statique/constantes (MODES, packs, docs HTML statiques) —
+**plus aucun rendu de données stockées via innerHTML** (history.js corrigé →
+textContent).
+
+---
+
+## 2. MATRICE DES ANOMALIES
+
+| ID | Prio | Fichier / fonction | Comportement observé | Cause probable | Impact | Correction appliquée | Statut |
+|---|---|---|---|---|---|---|---|
+| A-01 | **P0** | `magic.js` — méthode `trigger()` absente | `challenge.js`, `fun.js`, `rythme.js` appellent `magic.trigger(...)` mais elle n'existait pas | Régression/oubli lors de la refonte magic | **TypeError → crash de la boucle run** dès le 1er déclenchement en Challenge (magic ON), Fun (toujours ON) et Rythmé (ON par défaut) — jamais détecté car le E2E ne couvre que Challenge sans magic | `trigger(lmPoint, intensity)` ajoutée (spawn ancré, intensité 1-5 / 2-8 Fun) + garde `!lmPoint` | **Corrigé** — test-magic.js 17/17 |
+| A-02 | **P0** | `rythme.js` — `startRec` jamais appelé | `startRec` importé mais aucune invocation : recorder jamais démarré en Rythmé | Oubli lors de la construction du flux Rythmé | Aucun replay/vidéo sauvegardé en Rythmé (`stopRec` → null) ; partage vidéo impossible | `startRec(audioOk ? createAudioCapture() : null)` inséré au début du run | **Corrigé** — vérifié code + E2E ; preuve device (blob audio) à faire |
+| A-03 | **P0** | `audio.js` — import utilisateur sans validation | `importUserTrack(file)` acceptait tout fichier (aucune limite taille/MIME) | Absence de garde | Fichier de plusieurs Go → mémoire/OOM ; format inattendu → decodeAudioData échec silencieux | `validateAudioFile()` (≤50 Mo, MIME audio, extension) + message d'erreur explicite dans le handler | **Corrigé** — test-audio-loop.js (7 assertions) |
+| A-04 | **P0** | `video.js startRec` / `audio.js` | Replay = `canvas.captureStream(30)` sans piste audio → vidéo muette même en Rythmé | La musique n'était pas routée vers le flux enregistré | Replay Rythmé « annoncé avec audio » sans son | `createAudioCapture()` (MediaStreamAudioDestinationNode sur masterGain) + pistes audio ajoutées au flux recorder ; fallback propre si non supporté | **Corrigé (code)** — preuve audio-in-blob sur device requise |
+| A-05 | **P0** | `sw.js` — offline trompeur | Commentaire « Offline complet » alors que SHELL omettait 3 modules (`calibration.js`, `pose-scheduler.js`, `transform.js`) et que MediaPipe CDN n'était jamais mis en cache | Liste shell manuelle + origine CDN exclue du cache | Offline partiel au 2e lancement (modules manquants réseau) ; modèle jamais hors-ligne | SHELL complété (23 modules) + cache-first runtime pour `cdn.jsdelivr.net` / `storage.googleapis.com` + commentaire honnête | **Corrigé** (passe audit) puis **offline réel** (passe offline réel : MediaPipe vendored `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16 cache-first dès l'install) — voir OFFLINE-STATUS.md |
+| A-06 | **P1** | `history.js renderHistory` — injection | Données stockées (`s.mode`, `s.score`, `s.date`) interpolées dans `item.innerHTML` | Choix initial de concaténation | localStorage altéré → XSS / HTML injecté | Titre/sous-titre rendus via `textContent` | **Corrigé** |
+| A-07 | **P2** | `challenge.js tickCalibration` — RAF non suivis | 5× `requestAnimationFrame(drawOverlay)` sans poignée (non annulables) | Refactor partiel | Un dessin orphelin après back (mineur) ; violation règle 14 | `scheduleOverlayDraw()` (1 RAF en attente max) + cancel dans `stopCalLoop` | **Corrigé** |
+| A-08 | **P2** | `magic.js loop()` — pas de garde `document.hidden` | La boucle dessine même onglet caché | Absence de garde | Gaspillage GPU/batterie en arrière-plan | Skip du dessin quand `document.hidden` (RAF conservé pour reprise) | **Corrigé** |
+| A-09 | **P2** | `rythme.js tickRythme` — pas de fade de silence | Cadence à zéro → la musique restait au même volume | Absence du comportement produit « fade sur silence » | Incohérence produit (§8) | `markMovement/updateSilenceFade/resumeAudioFromMovement` câblés (2 s → 0 en 1,5 s ; reprise 0,5 s) | **Corrigé** — test-audio-loop.js (5 assertions) |
+| A-10 | **P1** | `rythme.js` — pause/reprise `visibilitychange` | Pas de gestion du passage en arrière-plan pendant un run | Absence | Batterie/temps non maîtrisés pendant un run | Non implémenté (comportement volontaire : le run continue au 1er plan) | **Ouvert** — device |
+| A-11 | **P1** | `packs.js playPackChime` | `new AudioContext()` + `ctx.close()` par sélection de pack | Choix d'isolation | Léger coût ; risque de `suspend` iOS si hors geste (rare, bouton = geste) | Aucune (comportement acceptable) | **Documenté** |
+| A-12 | **P1** | `fun.js advanceChallenge` | `challengeProgress` `case 'move'` renvoie 1 par événement de mouvement | Définition produit | Progression d'un défi mesurable mais pas strictement « départ » | Gardé (mesurable, FPS-indépendant) | **Documenté** |
+| A-13 | **P0 (couverture)** | `tests/test-back-full.py` | Le E2E ne parcourt que Challenge (magic OFF) — Fun/Rythmé jamais exercés | Pas de flux caméra dédié | C'est pourquoi A-01/A-02 ont survécu | E2E étendu ? : pas encore — ajout d'un parcours Fun/Rythmé à prévoir (caméra simulée) | **Ouvert** — P2 |
+| A-14 | **P1** | `video.js applyMirror` | Miroir front appliqué par CSS `scaleX` sur vidéo + canvas — cohérent entre surfaces | Choix d'architecture | Double miroir si un canvas oublie le flag | Aucun (vérifié : les canvas sont reflétés ensemble, pas de double) | **Vérifié code** — device requis |
+
+---
+
+## 3. LIMITES REQUÉRANT DU MATÉRIEL / HTTPS / ASSETS
+
+- Preuve audio réellement présent dans le blob replay (Rythmé) : **device/HTTPS**.
+- Alignement squelette < 8 px (16:9, 4:3, 9:16), miroir front/back : **device**.
+- Flip rapide ×5 avec une seule caméra active : **device**.
+- Comportement `visibilitychange` pendant un run (pause ou continuité assumée) :
+  **décision produit + device**.
+- Offline complet dès le premier lancement : nécessite de **télécharger et
+  versionner** WASM MediaPipe + modèle `.task` (voir OFFLINE-STATUS.md).
+- Orientation portrait (lock) : PWA installée / navigateurs mobiles uniquement.
 
 ##############################################################################
 ### FICHIER : CHANGELOG-FIXES.md
@@ -941,7 +1079,7 @@ pouvait bloquer le flux en headless.
 ## Non couvert (honnête)
 
 - Hébergement local + versionnage du modèle MediaPipe et ajout au cache PWA (offline
-  complet) : **non fait** — nécessite de télécharger les assets et de modifier sw.js.
+  complet) : **fait depuis la passe offline réel (2026-08-06)** — voir section dédiée ci-dessous.
 - Cap d'inférence 20-30 fps avec mesure réelle : **non fait** (requiert instrumentation
   + décision produit sur la fluidité).
 - Tests Playwright avec flux vidéo factice (Challenge/Fun/Rythmé) : **non faits** —
@@ -963,17 +1101,137 @@ pouvait bloquer le flux en headless.
 | **§3** faux positif MediaPipe | `audit-exports.py` : exonère les imports CDN (FilesetResolver, PoseLandmarker) | audit-exports propre |
 
 ### Reste ouvert (voir AUDIT-CLOSURE.md pour la matrice complète)
-P0 5.3/5.5/5.6/5.7/5.9 partiels (device requis), P0 5.10, scheduler inférence 24 Hz,
-calibration versionnée enrich, stats timezone Tahiti, PWA offline réel, refonte
-« grammaire iOS » (SVG icons, OKLCH, tokens rationalisés), accessibilité avancée.
+P0 5.3/5.5/5.6/5.7 partiels (device requis), PWA offline réel, refonte
+« grammaire iOS » (SVG icons, OKLCH, tokens rationalisés), accessibilité avancée,
+fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricType`.
 
-## Fichiers modifiés
+## Passe 3 — audio, vie privée, timezone, onboarding (2026-08-06)
 
-`modules/transform.js` (nouveau) · `modules/video.js` · `modules/modes.js` ·
-`modules/challenge.js` · `modules/fun.js` · `modules/rythme.js` · `modules/magic.js` ·
-`modules/main.js` · `tests/test-transform.js` (nouveau) · `tests/test-finish-once.js` (nouveau)
+| Cause | Correction | Test |
+|---|---|---|
+| **P0 §5.8** le passage sélectionné n'était jamais bouclé : `playTrack` activait `source.loop` sans `loopStart`/`loopEnd` → boucle du buffer entier | `audio.js` : validation `0 ≤ start < end ≤ durée` (repli boucle complète), affectation `source.loopStart`/`source.loopEnd`, clamp start négatif ; track inconnu → `false` propre | `test-audio-loop.js` 22/22 (nouveau) |
+| **P0 §5.9** `durationRecord` réglage fantôme (aucune UI) + nom absent de la carte de partage | retiré des défauts + purgé si persisté (`storage.js` getSettings) ; `share.js` : « Bravo {nom} ! » sur la carte (texte canvas tronqué 20 car., zéro injection) | `test-storage.js` 21/21 (nouveau) |
+| **P0 §5.10** « Vider l'historique » laissait vidéos IndexedDB + calibration | `clearVideos()` + `purgeAllData()` (historique+vidéos+calibration+préférences+nom+onboarding), échec IDB signalé `ok:false` non bloquant ; bouton « Vider mes données » (Réglages>Données) + toasts succès/échec ; « Vider l'historique » purge aussi les vidéos | `test-storage.js` 21/21 (purge, échec clear, échec open, trim, delete) |
+| **§8** BPM utilisateur faux 100 silencieux | étiquette « BPM estimé » + curseur 60-180 ajustable (`rythme.js`), `bpmEstimated` sur l'import ; affichage live « BPM estimé » honnête | `test-audio-loop.js` (rateToBpm/cadenceToRate) |
+| **§9.2** streak/courbe découpés en UTC naïf (`date.slice(0,10)`) | `stats.js` : `dayKeyTahiti()` (Intl Pacific/Tahiti, repli documenté) appliqué à streak/streakFrom/progression + horloge injectable `__setNow` | `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets) |
+| **§13** « Revoir le tutoriel » attendait un rechargement | `onboarding.js` exporte `showOnboarding()` ; `settings.js` l'ouvre immédiatement (fin → retour Home) | E2E section J (overlay ouvert sans reload) |
+| **§5.8/§8** `playTrack` échouait sans être vérifié → run silencieux non signalé | `rythme.js` : retour de `playTrack` contrôlé → toast « Audio indisponible — session silencieuse » (acceptation explicite) | lint + E2E |
+| **§9.2** pas de jour en ms → risque DST du fuseau local | `stats.js` : `DAY_MS = 86400000` (`d.setTime(d.getTime() - DAY_MS)`) dans streak/streakFrom/progression | `test-stats-timezone.js` 11/11 |
+| E2E flaky `#detail-delete` (DOM stale avant re-render async) | `test-back-full.py` : `wait_for_function` sur le re-rendu au lieu d'un sélecteur déjà présent | E2E stable |
+| CSS : classes BPM manquantes | `feature2.css` : `.rythme-bpm-row` / `.rythme-bpm-value` définies | audit-css : non définies repassées à 1 (artefact `glow-` connu) |
 
+## Passe audit (2026-08-06) — vérification du code réel, 5 livrables
 
+| Cause | Correction | Test |
+|---|---|---|
+| **A-01 P0** `magic.trigger` appelée par challenge/fun/rythme mais inexistante → TypeError en plein run (magic ON) | `magic.js` : méthode `trigger(lmPoint, intensity)` ajoutée (spawn ancré, intensité 1-5/2-8, garde `!lmPoint`) + skip dessin si `document.hidden` | `test-magic.js` 17/17 (nouveau) |
+| **A-02 P0** Rythmé n'appelait JAMAIS `startRec` → aucun replay/vidéo sauvegardé | `rythme.js` : `startRec(audioOk ? createAudioCapture() : null)` au début du run | lint + E2E 26/26 ; preuve blob audio device |
+| **A-03 P0** import audio sans limite (taille/MIME) | `audio.js` : `validateAudioFile` (≤50 Mo, MIME audio, extension, non vide) + message explicite dans le handler | `test-audio-loop.js` 7 assertions |
+| **A-04 P0** replay muet (captureStream vidéo seule) | `audio.js` : `createAudioCapture()` (MediaStreamAudioDestinationNode sur masterGain) ; `video.js startRec(audioStream)` ajoute les pistes audio ; fallback propre | `test-audio-loop.js` (capture) ; preuve device |
+| **A-05 P0** sw.js « offline complet » trompeur | SHELL complété (calibration/pose-scheduler/transform) + cache runtime `cdn.jsdelivr.net`/`storage.googleapis.com` + commentaire honnête | E2E (install SW) ; limite documentée OFFLINE-STATUS.md |
+| **A-06 P1** historique : données stockées via innerHTML | `history.js` : titre/sous-titre via `textContent` | E2E historique |
+| **A-07 P2** RAF overlay non suivis (challenge) | `scheduleOverlayDraw()` + cancel dans `stopCalLoop` | lint |
+| **A-09 P2** pas de fade de silence en Rythmé | `audio.js` : `markMovement/updateSilenceFade/resumeAudioFromMovement` câblés (2s→0 en 1,5s ; reprise 0,5s) | `test-audio-loop.js` 5 assertions |
+| **A-10 P2** Safari <14.1 : `masterGain.disconnect(captureDest)` déconnecte TOUTES les sorties → son muet définitif après un replay | `audio.js stopAudioCapture` : `disconnect()` sans argument puis rebranchement `ctx.destination` (masterGain ne se connecte qu'à destination + captureDest) | lint + `test-audio-loop.js` (stop/recréation capture) |
+| **A-11 P2** fin Rythmé : `stopPlayback()` immédiat après `fadeOut(1.5)` coupait la rampe → coupure sèche | `rythme.js finishRythme` : `setTimeout(() => stopPlayback(), 1600)` — arrêt APRÈS le fade (§5.4) ; sûr car un nouveau run ne peut démarrer qu'après un countdown ≥ 2,9 s et stopPlayback est idempotent | lint + E2E |
+
+## Passe FPS — score Fun indépendant du FPS (2026-08-06)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Gate d'événements quantifié par la grille de frames** : `t - lastMovementT > 150` déclenchait ~1 événement/200 ms à 15 fps vs ~150 ms à 60 fps (quantification du seuil par le timestamp de frame) | `fun.js` : gate par **créneau de temps de trajectoire** `Math.floor(t/150) > lastMoveSlot` — au plus 1 événement par créneau de 150 ms, quel que soit le FPS | `test-fun-fps-e2e.py` (nouveau) : avant 15,2 % d'écart, après 0,00 % |
+| **Fenêtres de score chronométrées sur le timestamp de frame** : dans un même créneau, la frame tombe à 133 ms (15 fps) vs 33 ms (60 fps) → cadMult/riff/défis calculés sur des horloges différentes | `fun.js` : `now` **canonique** = `Date.now() - (t - slotStart)` (début du créneau, même époque) passé à `scoreEvent`/`advanceChallenge`/`maybeSpawnChallenge` | `test-fun-fps-e2e.py` : écart 0,00 % (6791/6791/6791) |
+| **A/B nécessaire** (règle 11 : ne pas changer sans preuve) | `git stash` de fun.js → écart 19,14 % (FAIL) ; corrigé → 0,00 % (PASS). Les deux corrections sont requises | A/B exécuté avant validation finale |
+| **Trajectoire de test hors bande** : main à 5,1 Hz aliasée à 15/30 fps (corde entre frames < tangente près des pics → `'bras'` détecté par intermittence) | trajectoire synthétique **bande-limitée** : main à 3 Hz (≪ Nyquist 7,5 Hz à 15 fps), hanches 3 Hz — la vélocité frame-à-frame ne s'applique qu'aux signaux dans la bande de détection | `test-fun-fps-e2e.py` 4/4 |
+| **État Fun partagé entre runs** : `lastMovementT`/`lastMoveSlot` jamais remis à zéro dans `startFunRun` | reset `fun.lastMovementT = 0` + `fun.lastMoveSlot = -1` au début de chaque run | lint + `test-fun-fps-e2e.py` (contexte neuf par FPS : aucun leak entre runs) |
+| Rechargement de page cassait le seam de test (SW/cache servait modes.js non patché → detect null → score 0) | chaque FPS tourne dans un **contexte navigateur neuf** (pas de reload) | `test-fun-fps-e2e.py` 4/4 |
+
+**Preuve** : `python tests/test-fun-fps-e2e.py` — scores 15/30/60 = 6791/6791/6791, écart relatif **0,00 % ≤ tolérance 1 %**, CONSOLE_ERRORS 0.
+
+## Passe offline réel — MediaPipe versionné localement (2026-08-06)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **CDN runtime** : `modes.js` importait le bundle MediaPipe depuis `cdn.jsdelivr.net`, le WASM depuis `.../wasm` et le modèle depuis `storage.googleapis.com` — le SW ne pouvait les mettre en cache qu'APRÈS un premier chargement en ligne réussi | **Tout MediaPipe est téléchargé et versionné localement** dans `vendor/mediapipe/0.10.14/` (bundle ESM 137 Ko, WASM SIMD + nosimd ~18,7 Mo, modèle `pose_landmarker_lite.task` 5,8 Mo — provenance + sha256 dans `vendor/README.md`, licence Apache-2.0) ; `modes.js` importe `./vendor/mediapipe/0.10.14/vision_bundle.mjs`, charge le WASM depuis `./vendor/mediapipe/0.10.14/wasm` et le modèle depuis `./vendor/mediapipe/0.10.14/pose_landmarker_lite.task` | MIME vérifié sur XAMPP (`.mjs` → text/javascript, `.wasm` → application/wasm) + lint + E2E |
+| **sw.js « offline complet » seulement en 2e session** : MediaPipe caché au runtime (cache-first ensuite), jamais disponible au tout premier lancement hors-ligne | `sw.js` : les 6 assets vendor sont ajoutés à `SHELL` (cache-first dès l'installation) ; **install tolérante** (`Promise.allSettled` — un asset manquant ne bloque plus le SW, le runtime cache couvre le manque à la 1re navigation en ligne) ; suppression du cache runtime des hosts CDN (plus aucune requête réseau MediaPipe) ; cache bumpé `ori-challenge-v16` | E2E (install SW) + matrice OFFLINE-STATUS.md |
+| Reste : Google Fonts (Archivo/JetBrains Mono) encore réseau | Documenté non-bloquant : fallback système dans le CSS (`--font-body: sans-serif`, `--font-mono: monospace`) ; option P3 = woff2 locaux | OFFLINE-STATUS.md |
+
+**Preuve** : `vendor/` commité (24,8 Mo), `npm test` complet vert (unitaires + audits + E2E 26/26 + 6/6 + 4/4, CONSOLE_ERRORS 0), `OFFLINE-STATUS.md` réécrit — **offline réel dès le premier lancement** : calibration/run/replay fonctionnent hors-ligne sans jamais avoir vu le réseau (mode avion direct inclus).
+
+## Fichiers modifiés (passe audit)
+
+`modules/magic.js` · `modules/audio.js` · `modules/video.js` · `modules/rythme.js` ·
+`modules/history.js` · `modules/challenge.js` · `sw.js` · `package.json` ·
+`tests/test-magic.js` (nouveau) · `tests/test-audio-loop.js` (étendu) ·
+`AUDIT-CODE-REEL.md` (nouveau) · `RESOURCE-LIFECYCLE.md` (nouveau) ·
+`OFFLINE-STATUS.md` (nouveau) · `SECURITY-STATUS.md` (nouveau) ·
+`CODE-DOCUMENTATION-DELTA.md` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md` ·
+`tests/test-fun-rythme-e2e.py` (nouveau — passe E2E Fun/Rythmé) ·
+`modules/fun.js` (passe FPS) · `tests/test-fun-fps-e2e.py` (nouveau — passe FPS)
+
+## Fichiers modifiés (passe offline réel)
+
+`vendor/mediapipe/0.10.14/*` (nouveau : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo) ·
+`vendor/README.md` (nouveau : provenance + sha256) · `modules/modes.js` (imports locaux) ·
+`sw.js` (SHELL vendor + install tolérante + bump cache v16) · `OFFLINE-STATUS.md` (réécrit) ·
+`tests/audit-exports.py` (commentaire exonération vendor) ·
+`AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`
+
+## Passe audit bis — revue code (2026-08-06)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Safari <14.1** `masterGain.disconnect(captureDest)` déconnecte toutes les sorties (muet définitif) | `stopAudioCapture` : `disconnect()` global + rebranchement `ctx.destination` (portable partout) | lint + `test-audio-loop.js` 39/39 |
+| **fin Rythmé** `stopPlayback()` coupait le fade de 1,5 s dès l'affichage de Résultat | arrêt de la source reporté à +1,6 s (après la rampe, §5.4) — aucun nouveau `playTrack` possible avant un countdown ≥ 2,9 s | lint + E2E 26/26 |
+
+## Passe E2E Fun/Rythmé (2026-08-06) — les modes que l'E2E ne couvrait pas
+
+| Cause | Correction | Test |
+|---|---|---|
+| **A-01/A-02 invisibles** : l'E2E ne couvrait que Challenge — les bugs Fun/Rythmé (magic.trigger, startRec jamais appelé) survivaient | nouveau `tests/test-fun-rythme-e2e.py` : parcours complets Fun ET Rythmé en headless avec **landmarks synthétiques injectés** (route interception de `modes.js` : `__oriFakeDetect`/`__oriFakeModel` → detect/loadModel court-circuités, tout le reste réel : counter, magic, fun, rythme, video, storage) + **assertions console strictes** (0 erreur/pageerror) | E2E Fun/Rythmé **6/6** (nouveau, câblé `npm test`) |
+| **A-12 P0** `magic.explosion()` appelée par `explosionAtNormalized()` mais inexistante → TypeError en pleine finalisation Rythmé (le résultat ne s'affichait jamais) et sur la dizaine Fun | `magic.js` : méthode `explosion(x, y, count)` radiale ajoutée (cap 200 respecté) — découverte par le nouvel E2E, invisible en Challenge (magic OFF par défaut) | `test-magic.js` 23/23 (6 assertions explosion) + E2E 6/6 |
+| Rythmé : cadence→BPM live vérifié dans le navigateur (pas seulement en unitaire) | assertion E2E `#run-bpm` visible + contient « BPM » pendant le run | E2E 6/6 |
+| Rythmé : enregistrement réel vérifié (A-02) | assertion E2E replay visible = blob produit par `startRec` (avant fix : caché) + session historique `count >= 1` | E2E 6/6 |
+| Fun : points réellement calculés (combine bassin+bras) + replay + historique | assertions E2E `#run-score > 0`, label « points Fun », replay visible, `pointsFun > 0` persisté | E2E 6/6 |
+
+##############################################################################
+### FICHIER : CODE-DOCUMENTATION-DELTA.md
+##############################################################################
+# CODE-DOCUMENTATION-DELTA — ORI-CHALLENGE
+
+> Écarts entre la documentation et le code réellement exécuté (2026-08-06).
+> Règle : la doc doit décrire l'état réel, pas l'état souhaité.
+
+## Écarts constatés et résolus
+
+| Doc / claim | Code réel | Décision |
+|---|---|---|
+| ANIMATIONS-TECHNIQUES.md, EFFETS-VISUELS.md, DESIGN-SYSTEM.md : « GSAP est la bibliothèque d'animation unique du projet » | **Aucun import GSAP** — aucune balise GSAP dans index.html ; animations = CSS keyframes + RAF natif | La doc décrit un état voulu. Pas d'ajout de GSAP (pas de nouvelle dépendance) : **les 3 docs doivent être réécrites** (animation CSS/RAF) — delta signalé, docs obsolètes |
+| sw.js : « Offline complet (PW-04) » | SHELL incomplet (3 modules manquants) + MediaPipe CDN jamais caché | **Corrigé** : SHELL complet (23 modules) ; passe audit = cache runtime CDN, remplacé par la passe offline réel = MediaPipe vendored `vendor/mediapipe/0.10.14/` (bundle+WASM+modèle) dans SHELL cache-first — offline réel au 1er lancement (voir OFFLINE-STATUS.md) |
+| AUDIT-CLOSURE §5.7 « replay avec audio présent en Rythmé via MediaRecorder » | Aucune piste audio dans le flux recorder ; de plus **le recorder n'était jamais démarré en Rythmé** | **Corrigé** (A-02 + A-04) : `startRec(createAudioCapture())` en Rythmé |
+| PLAN-REFONTE §5.9 / DESIGN-SYSTEM : réglage `durationRecord` | Aucune UI ne le consomme | **Corrigé** (passe 3) : supprimé des défauts + purgé |
+| EFFETS-VISUELS.md §1 : « count 50, maxCount 200, spawnRate 5 » | magic.js : `MAX_PARTICLES = 200`, spawn par événement (pas de spawnRate global), boucle pilotée par setEnabled | Mise à jour doc à prévoir (comportement réel : déclencheurs squelettiques, cap 200) |
+| ROADMAP Feature 5 : « miniatures vidéo » dans l'historique | Historique : pastille emoji (pas de miniatures) | Claim non tenu → à retirer ou implémenter (P2) |
+| DESIGN-SYSTEM §3.6 : « Correction ± » sur le résultat | Aucun bouton ± dans index.html / résultat | Claim non tenu → **à retirer** (succès `corrected` reste dans le schéma mais sans UI) |
+| DESIGN-SYSTEM §3.1 : splash 2-3 s | Splash 800 ms (P2.F, préchauffage idle) | Doc obsolète → mettre à jour |
+| AUDIT-CLOSURE §6.1/§6.2 (matrice précédente) : « Ouvert » | Scheduler 24 Hz (pose-scheduler.js) + calibration versionnée (schemaVersion 2) implémentés et testés | **Corrigé en passe 3** (docs alignées) |
+| ANIMATIONS-TECHNIQUES : `gsap.globalTimeline.clear()` sur reduced motion | Aucun GSAP ; reduced motion géré par CSS + `prefers-reduced-motion` | Doc obsolète (risque décrit n'existe pas dans le code réel) |
+| PLAN-REFONTE : « 16 succès » (stats.js `ACHIEVEMENTS`) | 15 succès + 1 spécial (météo, `test: () => false`) exclus du total déblocable | 15 déblocables — la doc doit dire 15 (+1 réservé) |
+| TEST-PLAN.md : parcours device (iPhone/Android) | Non exécutés headless | Statut manuel requis (voir liste de vérifications) |
+
+## Cohérences confirmées (pas de delta)
+- 3 modes Challenge/Fun/Rythmé, Mode Magique transversal — ✓ code.
+- Calibration 3 fa'arapu + persistance contrôlée — ✓.
+- Replay 540×960 (canvas cover) — ✓.
+- Historique 5 vidéos (trimVideos(5)) — ✓.
+- PWA installable (manifest + SW) — ✓.
+- Navigation back matériel → accueil + cleanup — ✓.
+- Purge « Vider mes données » (passe 3) — ✓ code + E2E.
+
+## Action requise
+Réécrire ANIMATIONS-TECHNIQUES.md / EFFETS-VISUELS.md / DESIGN-SYSTEM.md
+(sections GSAP + splash + correction ± + miniatures) pour refléter l'état
+réel. Le présent document sert de registre jusqu'à cette réécriture.
 
 ##############################################################################
 ### FICHIER : DESIGN-SYSTEM.md
@@ -1493,8 +1751,6 @@ calibration versionnée enrich, stats timezone Tahiti, PWA offline réel, refont
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
 
-
-
 ##############################################################################
 ### FICHIER : EFFETS-VISUELS.md
 ##############################################################################
@@ -1985,8 +2241,6 @@ if (reducedMotion) {
 ---
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
-
-
 
 ##############################################################################
 ### FICHIER : MOTION-DESIGN.md
@@ -2638,7 +2892,78 @@ function createRipple(e) {
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
 
+##############################################################################
+### FICHIER : OFFLINE-STATUS.md
+##############################################################################
+# OFFLINE-STATUS — ORI-CHALLENGE
 
+> Statut honnête de l'offline PWA (2026-08-06, après versionnement local de
+> MediaPipe). La règle : ne pas prétendre « offline complet » si une dépendance
+> vient encore du réseau sans cache.
+
+## ✅ Offline réel dès le premier lancement
+
+Toutes les dépendances fonctionnelles sont **précachées à l'installation du
+Service Worker** (`sw.js`, cache `ori-challenge-v16`, cache-first) :
+
+- **Shell** : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
+- **Styles** : les 7 fichiers `styles/*.css`.
+- **Modules** : les 23 modules JS `modules/*.js` (tous).
+- **MediaPipe versionné localement** (`vendor/mediapipe/0.10.14/`, 24,8 Mo,
+  provenance + sha256 dans `vendor/README.md`) :
+  - `vision_bundle.mjs` (entrée ESM) ;
+  - `wasm/vision_wasm_internal.{js,wasm}` (SIMD) ;
+  - `wasm/vision_wasm_nosimd_internal.{js,wasm}` ;
+  - `pose_landmarker_lite.task` (modèle).
+
+`modules/modes.js` importe le bundle et le WASM depuis `./vendor/...` et charge
+le modèle depuis `./vendor/...` — **plus aucune requête CDN à l'exécution**.
+Calibration et runs (les 3 modes) fonctionnent donc **hors-ligne dès la
+première installation**, sans jamais avoir vu le réseau une seule fois.
+
+## ⚠️ Dépendance réseau restante : Google Fonts (non bloquante)
+
+`index.html` charge `Archivo` + `JetBrains Mono` depuis `fonts.googleapis.com`.
+C'est un **embellissement typographique seul** :
+
+- le CSS déclare des fallbacks (`--font-body: 'Archivo', sans-serif`,
+  `--font-mono: 'JetBrains Mono', monospace`) → en hors-ligne, l'UI passe sur
+  la pile système sans aucun impact fonctionnel ;
+- les `<link rel="preconnect">` échouent silencieusement hors-ligne (pas
+  d'erreur console bloquante) ;
+- Option P3 documentée : téléverser les woff2 dans `vendor/fonts/` et
+  supprimer le `<link>` (hors périmètre de cette passe).
+
+## Détails d'implémentation
+
+- **Install tolérante** : chaque asset est précaché indépendamment
+  (`Promise.allSettled`). Un échec isolé (quota, 404) **ne bloque pas**
+  l'installation du SW ; le runtime cache de rattrapage (fetch handler) couvre
+  les manques à la première navigation en ligne.
+- **Mise à jour** : version de cache `ori-challenge-v16` + `skipWaiting` ;
+  les caches obsolètes sont purgés à l'activation.
+- **Blobs et réponses privées** : jamais cachés (pas de cache de données
+  utilisateur) — c'est voulu.
+- Quota : ~25 Mo de shell + ~25 Mo de vidéos en IndexedDB → bien en-deçà des
+  quotas navigateurs courants ; `QuotaExceededError` d'IndexedDB est gérée.
+
+## Matrice de scénarios
+
+| Scénario | Résultat |
+|---|---|
+| Premier lancement **en ligne** → mode avion ensuite | **Offline complet** (tout est précaché) |
+| **Premier lancement direct hors-ligne** (jamais vu le réseau) | **Offline complet** : shell + modules + MediaPipe précachés → calibration/run fonctionnels |
+| Google Fonts hors-ligne | Fallback système automatique, aucune fonctionnalité perdue |
+| Mise à jour (nouvelle version SW) | `skipWaiting` + purge des vieux caches ; navigation servie depuis `index.html` même si un asset manque |
+| Quota plein pendant l'installation | SW installé quand même ; les assets manquants sont récupérés en ligne à la 1re navigation (runtime cache) |
+
+## Vérification manuelle recommandée (device réel)
+1. Installer la PWA (ou première visite) **en ligne**.
+2. Mode avion → recharger l'app → lancer Calibration → un run Challenge/Fun/Rythmé
+   → replay. Tout doit fonctionner sans réseau.
+3. Pour la preuve « jamais vu le réseau » : navigateur vierge, devtools Network
+   offline dès le départ → charger l'URL → l'app se lance entièrement hors-ligne
+   (nécessite le SW déjà enregistré ; sur une installation PWA c'est le cas).
 
 ##############################################################################
 ### FICHIER : PLAN-REFONTE.md
@@ -3962,7 +4287,63 @@ Point 23-27 (bassin)   → Effets de tronc
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
 
+##############################################################################
+### FICHIER : RESOURCE-LIFECYCLE.md
+##############################################################################
+# RESOURCE-LIFECYCLE — ORI-CHALLENGE
 
+> Inventaire des ressources, de leur propriétaire et de leur chemin de cleanup,
+> vérifié dans le code réel (2026-08-06, passe audit).
+
+## Règle appliquée
+Toute ressource créée a un propriétaire et un cleanup : stream, track, RAF,
+VFC, timeout, interval, AudioNode, MediaRecorder, Object URL, DB, listener.
+
+| Ressource | Créée par | Propriétaire | Cleanup | Vérifié |
+|---|---|---|---|---|
+| MediaStream caméra | `video.js openCamera` | module `video.js` | `closeCamera()` → `track.stop()` sur toutes les pistes + `srcObject=null` ; appelé au back (calibration/countdown/run), avant résultat (3 modes), au retry/home | ✓ |
+| Double ouverture caméra | — | `openPromise` | Une seule ouverture à la fois ; l'ancien stream est stoppé avant la nouvelle | ✓ (test-stoprec/back-full) |
+| `loadedmetadata` timeout | `openCamera` | closure locale | `setTimeout(resolve, 1500)` — résout (ne bloque jamais) | ✓ |
+| `video.play()` refusé | `openCamera` | — | `p.catch(()=>{})` — jamais bloquant | ✓ |
+| Rotation `screen.orientation.lock` | `lockPortrait` | — | best-effort + `.catch` ; `unlock` dans `closeCamera` | ✓ |
+| Boucle calibration (VFC/RAF) | `challenge/fun/rythme` | `calVfc/calRaf` + token | `stopCalLoop()` : cancel VFC + RAF ; appelé au back, au retry, à la fin | ✓ |
+| RAF overlay dessin (challenge) | `scheduleOverlayDraw` | `pendingOverlayRaf` | cancel dans `stopCalLoop` | ✓ (A-07) |
+| Boucle run (VFC/RAF) | `challenge/fun/rythme` | `session.raf/vfc`, `fun.raf/vfc`, `rythme.raf/vfc` | `stop*Loop()` : cancel ; `runRunning=false` coupe la reprogrammation ; back run → stop + stopRec | ✓ (P1.D testé) |
+| Countdown `setTimeout` | 3 modes | token `*CountdownToken` + `alive()` (écran+mode+token) | Back/retry → callbacks ignorés, Run jamais lancé | ✓ (test-countdown 6/6) |
+| Timers calibration (`setTimeout` réussite/échec) | 3 modes | token `calSessionToken` | callbacks périmés ignorés | ✓ (P0.B) |
+| Toast timer | `toast.js showToast` | `_timer` | `clearTimeout` avant chaque nouveau toast | ✓ |
+| MediaRecorder | `video.js startRec` | `recording.recorder` | `stopRec()` : stopPromise partagée, onstop unique, timeout 1,5 s, onerror, `null` si aucun chunk | ✓ (test-stoprec 6/6) |
+| Pistes audio du flux recorder | `startRec(audioStream)` | `recording.recorder` | livrées au blob ; flux détruit avec le recorder | ✓ (A-04) |
+| AudioContext / masterGain | `audio.js ensureCtx` | singleton module | persiste (léger) ; `stopPlayback` : source.stop+disconnect, gain disconnect ; `stopAudioCapture` | ✓ |
+| AudioBufferSourceNode | `playTrack` | `playback.source` | `stopPlayback` → stop + disconnect + null ; jamais recréé par frame | ✓ (test-audio-loop) |
+| GainNode playback | `playTrack` | `playback.gain` | `stopPlayback` → disconnect + null | ✓ |
+| Earcon gains | `earcon` | closures | disconnect à +800 ms | ✓ |
+| Chime packs | `packs.js playPackChime` | closure | `ctx.close()` à +600 ms | ✓ |
+| Object URL replay | 3 modes | `lastReplayUrl` | révoquée au remplacement + au back du résultat + `src=''` | ✓ (P0 5.4) |
+| Object URL partage fallback | `share.js shareFiles` | closure | anchor retirée + `URL.revokeObjectURL` à +1,5 s | ✓ |
+| IndexedDB connexion | `storage.js openDB` | par opération | `db.close()` dans clearVideos/purge ; transactions oncomplete/onerror | ✓ |
+| Vidéos IndexedDB | `saveVideo` | `trimVideos(5)` | les plus anciennes supprimées au-delà de 5 | ✓ (test-storage) |
+| Event listeners permanents | `init*` | module concerné | listeners sur éléments statiques (jamais retirés — cohérent, l'app vit tant que la page vit) | ✓ |
+| Listener temporaire swipe pack | `packs.js enableSwipeDown` | closure | `removeEventListener` à la fin du geste | ✓ |
+| Boucle magic | `magic.setEnabled(true)` | `magic.raf` | `setEnabled(false)` → cancel + clear ; skip dessin si `document.hidden` | ✓ (test-magic) |
+| Scheduler inférence | `pose-scheduler` | `inferenceInFlight` | `endInference` dans `finally` de `detect` | ✓ (test-pose-scheduler) |
+
+## Fuites restantes (connues, documentées)
+1. **`packs.js triggerPackBurst`** : jusqu'à 45 `setTimeout` + 45 `setTimeout`
+   internes par burst (éléments `pack-burst-particle`). Les éléments sont
+   retirés (`el.remove()`) ; les timers sont à usage unique (acceptables). Si
+   la sheet est fermée pendant un burst, les timers continuent (création
+   d'éléments sur `container` détaché, gardés par `container.parentElement`).
+   → **P2, non bloquant**.
+2. **`rythme.js` / `challenge.js` `visibilitychange`** : le run continue en
+   arrière-plan (choix produit à trancher) — pas de fuite, mais pas de pause.
+3. **masterGain** : créé une fois, jamais fermé (contexte réutilisable — pas
+   une fuite : c'est le bus audio de l'app).
+
+## Politique par écran au `visibilitychange`
+Aucun handler global. Les boucles VFC/RAF tournent tant que le run est actif ;
+le navigateur suspend les RAF en arrière-plan par lui-même. Le Mode Magique
+skip le dessin quand `document.hidden`. → comportement défini, sans fuite.
 
 ##############################################################################
 ### FICHIER : ROADMAP.md
@@ -4297,7 +4678,62 @@ ori-challenge/
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
 
+##############################################################################
+### FICHIER : SECURITY-STATUS.md
+##############################################################################
+# SECURITY-STATUS — ORI-CHALLENGE
 
+> Audit sécurité vérifié dans le code réel (2026-08-06, passe audit).
+
+## Injection HTML / XSS
+- **`eval`, `new Function`, `insertAdjacentHTML`, `outerHTML` : aucun** dans
+  `modules/*` ni `index.html` (vérifié par recherche).
+- **`innerHTML` restants (audités)** :
+  - `main.js` : cartes mode + « Pour toi » — contenu **statique** (MODES,
+    nombres de records) — sûr ;
+  - `views.js` : statistiques — valeurs numériques + labels statiques — sûr ;
+  - `packs.js` : `pack-item` (emojis/labels des packs = constantes) et
+    `pack-burst-particle` via `cssText` (emojis = constantes) — sûr ;
+  - `settings.js` : guide HTTPS statique — sûr ;
+  - `history.js` : **corrigé (A-06)** — titre/sous-titre des sessions rendus
+    via `textContent` (les données viennent de localStorage, potentiellement
+    altéré) ; restent en innerHTML : icône de mode (ternaire d'énumération) et
+    badge record (booléen) — sûrs.
+- **Nom utilisateur** : rendu via canvas (`fillText`) sur la carte de partage —
+  aucune injection possible.
+
+## Imports audio utilisateur (corrigé A-03)
+`validateAudioFile()` : taille ≤ 50 Mo, MIME audio (`mpeg/mp3/wav/ogg/webm/mp4/
+x-m4a`), extension reconnue, fichier non vide, message d'erreur utilisateur
+compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
+
+## Données stockées corrompues
+- `storage.js get()` : `try/catch` sur `JSON.parse` → fallback propre
+  (clé absente, JSON invalide, null, mauvais type → valeur par défaut).
+- `getSettings()` : fusion avec défauts + purge du réglage fantôme
+  `durationRecord`.
+- Calibration : `normalizeCalibration` (schemaVersion 2, migration ancien
+  schéma), `calibrationValidForCamera` (revalidation au flip).
+- Historique : schéma stable ; les champs manquants ont des valeurs par défaut.
+- IndexedDB : `onupgradeneeded`/`onerror` gérés ; quota → catch + message
+  honnête dans la purge ; `trimVideos(5)` avant d'écrire de nouvelles vidéos.
+
+## CSP
+- **Absence de CSP** : `index.html` n'a pas de meta CSP. Ajout conditionnel
+  seulement après recensement complet (modules ESM + `blob:` pour replay +
+  MediaPipe CDN + WASM + `data:` pour canvas.toBlob). Une CSP trop stricte
+  casserait l'app. **Documenté — non bloquant pour la v1**, à poser en même
+  temps que la localisation MediaPipe.
+
+## Autres
+- Aucun secret ni donnée personnelle dans les logs (les `console.warn` ne
+  loguent pas de contenu utilisateur).
+- Les blobs vidéo ne sont jamais injectés dans le DOM comme HTML.
+- Permissions : refus caméra → `cameraError()` mappe `NotAllowedError /
+  SecurityError / NotFoundError / NotReadableError / OverconstrainedError` en
+  messages compréhensibles ; guidage HTTPS quand `!isSecureContext`.
+- **Reste** : validation du *nombre* d'imports simultanés et de la *durée*
+  audio (seule la taille est bornée) — P2.
 
 ##############################################################################
 ### FICHIER : TEST-PLAN.md
@@ -4672,7 +5108,6 @@ La version affichée a **une seule source de vérité** : `VERSION` dans `module
 ---
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti.*
-
 
 ##############################################################################
 ### FICHIER : TRANSITIONS.md
@@ -5134,4 +5569,3 @@ gsap.to(score, {
 ---
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
-

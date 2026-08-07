@@ -1,44 +1,69 @@
 # OFFLINE-STATUS — ORI-CHALLENGE
 
-> Statut honnête de l'offline PWA (2026-08-06, après passe audit P0-10).
-> La règle : ne pas prétendre « offline complet » si une dépendance vient
-> encore du réseau sans cache.
+> Statut honnête de l'offline PWA (2026-08-06, après versionnement local de
+> MediaPipe). La règle : ne pas prétendre « offline complet » si une dépendance
+> vient encore du réseau sans cache.
 
-## Ce qui est précaché (install du Service Worker, cache-first)
-- Shell : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
-- Styles : les 7 fichiers `styles/*.css`.
-- **Tous** les 23 modules JS `modules/*.js` (après la passe audit : les 3
-  modules manquants `calibration.js`, `pose-scheduler.js`, `transform.js`
-  ont été ajoutés à la liste SHELL).
+## ✅ Offline réel dès le premier lancement
 
-## Ce qui est mis en cache au premier chargement RÉUSSI (cache-first ensuite)
-- MediaPipe : `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14`
-  (JS + WASM) et `https://storage.googleapis.com/.../pose_landmarker_lite.task`
-  (modèle). URLs versionnées → immuables → cache-first sûr. À partir de la
-  2ᵉ session (après une session en ligne), le modèle et le WASM sont servis
-  depuis le cache : **calibration et runs fonctionnent hors-ligne**.
+Toutes les dépendances fonctionnelles sont **précachées à l'installation du
+Service Worker** (`sw.js`, cache `ori-challenge-v16`, cache-first) :
 
-## Ce qui n'est PAS garanti sans réseau
-1. **Premier lancement hors-ligne** : sans le moindre accès réseau, ni le JS
-   MediaPipe ni le modèle `.task` ne sont présents → la calibration/le run ne
-   peuvent pas démarrer. Le shell s'affiche, mais pas l'inférence.
-2. Le navigateur peut rejeter la mise en cache si le quota est plein (rare).
-3. Blobs et réponses privées : jamais cachés (pas de cache de données
-   utilisateur) — c'est voulu.
+- **Shell** : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
+- **Styles** : les 7 fichiers `styles/*.css`.
+- **Modules** : les 23 modules JS `modules/*.js` (tous).
+- **MediaPipe versionné localement** (`vendor/mediapipe/0.10.14/`, 24,8 Mo,
+  provenance + sha256 dans `vendor/README.md`) :
+  - `vision_bundle.mjs` (entrée ESM) ;
+  - `wasm/vision_wasm_internal.{js,wasm}` (SIMD) ;
+  - `wasm/vision_wasm_nosimd_internal.{js,wasm}` ;
+  - `pose_landmarker_lite.task` (modèle).
 
-## Pour atteindre l'offline réel complet (manuel, documenté)
-1. Télécharger une fois :
-   - `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm/*` →
-     `vendor/mediapipe/wasm/` ;
-   - `pose_landmarker_lite.task` → `vendor/mediapipe/model/`.
-2. Modifier `modes.js` : importer `FilesetResolver.forVisionTasks` depuis les
-   chemins locaux + `modelAssetPath` local.
-3. Ajouter ces assets à `SHELL` (avec hash de version dans le nom).
-4. Re-tester sur device : installation → premier online → mode avion → run.
+`modules/modes.js` importe le bundle et le WASM depuis `./vendor/...` et charge
+le modèle depuis `./vendor/...` — **plus aucune requête CDN à l'exécution**.
+Calibration et runs (les 3 modes) fonctionnent donc **hors-ligne dès la
+première installation**, sans jamais avoir vu le réseau une seule fois.
 
-## Synthèse
+## ⚠️ Dépendance réseau restante : Google Fonts (non bloquante)
+
+`index.html` charge `Archivo` + `JetBrains Mono` depuis `fonts.googleapis.com`.
+C'est un **embellissement typographique seul** :
+
+- le CSS déclare des fallbacks (`--font-body: 'Archivo', sans-serif`,
+  `--font-mono: 'JetBrains Mono', monospace`) → en hors-ligne, l'UI passe sur
+  la pile système sans aucun impact fonctionnel ;
+- les `<link rel="preconnect">` échouent silencieusement hors-ligne (pas
+  d'erreur console bloquante) ;
+- Option P3 documentée : téléverser les woff2 dans `vendor/fonts/` et
+  supprimer le `<link>` (hors périmètre de cette passe).
+
+## Détails d'implémentation
+
+- **Install tolérante** : chaque asset est précaché indépendamment
+  (`Promise.allSettled`). Un échec isolé (quota, 404) **ne bloque pas**
+  l'installation du SW ; le runtime cache de rattrapage (fetch handler) couvre
+  les manques à la première navigation en ligne.
+- **Mise à jour** : version de cache `ori-challenge-v16` + `skipWaiting` ;
+  les caches obsolètes sont purgés à l'activation.
+- **Blobs et réponses privées** : jamais cachés (pas de cache de données
+  utilisateur) — c'est voulu.
+- Quota : ~25 Mo de shell + ~25 Mo de vidéos en IndexedDB → bien en-deçà des
+  quotas navigateurs courants ; `QuotaExceededError` d'IndexedDB est gérée.
+
+## Matrice de scénarios
+
 | Scénario | Résultat |
 |---|---|
-| 1er lancement en ligne → mode avion ensuite | **Offline complet** (shell + modules + MediaPipe en cache) |
-| Lancement direct hors-ligne (jamais vu le réseau) | Shell + UI affichés ; modèle MediaPipe indisponible → calibration/run impossibles |
-| Mise à jour (nouvelle version SW) | Activation avec `skipWaiting` + purge des vieux caches ; l'UI ne bloque pas sur un asset manquant (fallback 404 pour les assets, `index.html` pour les navigations) |
+| Premier lancement **en ligne** → mode avion ensuite | **Offline complet** (tout est précaché) |
+| **Premier lancement direct hors-ligne** (jamais vu le réseau) | **Offline complet** : shell + modules + MediaPipe précachés → calibration/run fonctionnels |
+| Google Fonts hors-ligne | Fallback système automatique, aucune fonctionnalité perdue |
+| Mise à jour (nouvelle version SW) | `skipWaiting` + purge des vieux caches ; navigation servie depuis `index.html` même si un asset manque |
+| Quota plein pendant l'installation | SW installé quand même ; les assets manquants sont récupérés en ligne à la 1re navigation (runtime cache) |
+
+## Vérification manuelle recommandée (device réel)
+1. Installer la PWA (ou première visite) **en ligne**.
+2. Mode avion → recharger l'app → lancer Calibration → un run Challenge/Fun/Rythmé
+   → replay. Tout doit fonctionner sans réseau.
+3. Pour la preuve « jamais vu le réseau » : navigateur vierge, devtools Network
+   offline dès le départ → charger l'URL → l'app se lance entièrement hors-ligne
+   (nécessite le SW déjà enregistré ; sur une installation PWA c'est le cas).

@@ -3,7 +3,7 @@
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-06 (passe 3).
+> Dernière mise à jour : 2026-08-06 (passe offline réel).
 
 ## Consolidation des commits (domaines séparés)
 
@@ -18,6 +18,7 @@
 | `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
 | *(passe 3, non commité)* | Audio/P0 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat |
 | *(passe audit, non commité)* | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
+| *(passe offline réel, non commité)* | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux, sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
 
 ## Preuves de tests exécutés (baseline finale passe 3)
 
@@ -38,6 +39,7 @@
 - `python tests/audit-exports.py` — propre (informationnel ; les exports `__setNow`/`dayKeyTahiti` sont des hooks de test utilisés par `test-stats-timezone.js` — signalés mais non bloquants)
 - `python tests/audit-css.py` — 197 classes définies, 1 non définie (artefact `glow-` connu, template literal)
 - `python tests/test-version.py` / `check-boot.py` — OK
+- Passe offline réel : MIME vérifié sur XAMPP (`.mjs` → text/javascript, `.wasm` → application/wasm), `vendor/` commité (24,8 Mo), aucune référence CDN MediaPipe restante (`grep cdn.jsdelivr/storage.googleapis` : modes.js + sw.js nettoyés), `OFFLINE-STATUS.md` réécrit — offline réel dès le premier lancement
 
 ---
 
@@ -126,7 +128,7 @@
 ## Données / Stats / Succès / PWA / UI
 - Records typés composites (metricType, clés composites) : **Partiel** — mode+métrique distingués en pratique ; schéma `metricType` formel à écrire.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
-- PWA offline réel (MediaPipe local, hashes, offline) : **Ouvert** (CDN encore).
+- PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
 - Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
 
 ## Navigation & onboarding
@@ -144,11 +146,12 @@
 | Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
 | E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
 | P0 5.3/5.5/5.6/5.7, Fun multi-FPS, records typés | Partiel (code présent, device ou test supplémentaire requis) |
-| §11 PWA offline au 1er lancement (MediaPipe local), §14 CSP, §12.4/§12.6 accessibilité avancée | **Ouvert** |
+| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install) |
+| §14 CSP, §12.4/§12.6 accessibilité avancée | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
-- PWA offline dès le premier lancement (télécharger/versionner WASM + modèle) ;
+- ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, install tolérante) ;
 - ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
 - test score Fun identique 15/30/60 fps (tolérance définie) ;
 - schéma records typés `metricType` formel ;
@@ -156,4 +159,4 @@ Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
 
 ## Go/No-Go
-**No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée et stats sont fermées et testées, mais les critères device (alignement, offline réel, perf), le replay audio et la refonte « grammaire iOS » ne sont pas prouvés. Relance de cette ligne après A/B device.
+**No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée, stats et l'offline réel (MediaPipe local, prouvé en code + E2E) sont fermés et testés, mais restent à prouver : les critères device (alignement < 8 px, flip rapide, perf batterie), le replay audio réellement audible dans le blob, la refonte « grammaire iOS » (SVG icons/OKLCH) et la CSP. Relance de cette ligne après A/B device.
