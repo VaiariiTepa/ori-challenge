@@ -37,7 +37,8 @@ const rythme = {
   rateEl: null,
   bpmEl: null,
   waveEl: null,
-  raf: null
+  raf: null,
+  lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement/fermeture)
 };
 
 const $ = (s) => document.querySelector(s);
@@ -599,11 +600,18 @@ function finishRythme() {
   const wrap = $('#result-replay');
   if (blob) {
     const v = $('#replay-video');
-    v.src = URL.createObjectURL(blob);
+    // P0 5.4 : révoquer l'ancienne Object URL avant d'en créer une nouvelle
+    if (rythme.lastReplayUrl) URL.revokeObjectURL(rythme.lastReplayUrl);
+    rythme.lastReplayUrl = URL.createObjectURL(blob);
+    v.src = rythme.lastReplayUrl;
     wrap.classList.remove('hidden');
   } else {
     wrap.classList.add('hidden');
   }
+
+  // P0 5.4 : fermer la caméra AVANT d'afficher Résultat + couper définitivement le son
+  closeCamera();
+  stopPlayback();
 
   saveSession({
     id: sessionId,
@@ -717,6 +725,12 @@ function initRythme() {
     if (state.get().selectedMode !== 'rythme') return;
     closeCamera();
     stopPlayback();
+    // P0 §10 : révoquer l'Object URL du replay à la fermeture
+    if (rythme.lastReplayUrl) {
+      URL.revokeObjectURL(rythme.lastReplayUrl);
+      rythme.lastReplayUrl = null;
+      $('#replay-video').src = '';
+    }
   });
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopRythmeLoop();

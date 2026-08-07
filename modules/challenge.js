@@ -30,7 +30,8 @@ const session = {
   vfc: null,
   fpsWindow: [],
   result: null,
-  calibrationOk: false
+  calibrationOk: false,
+  lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement/fermeture)
 };
 
 const checks = { pose: false, angle: false, frame: false, light: false, still: false };
@@ -552,11 +553,17 @@ function showResult() {
   const wrap = $('#result-replay');
   if (r.blob) {
     const v = $('#replay-video');
-    v.src = URL.createObjectURL(r.blob);
+    // P0 5.4 : révoquer l'ancienne Object URL avant d'en créer une nouvelle
+    if (session.lastReplayUrl) URL.revokeObjectURL(session.lastReplayUrl);
+    session.lastReplayUrl = URL.createObjectURL(r.blob);
+    v.src = session.lastReplayUrl;
     wrap.classList.remove('hidden');
   } else {
     wrap.classList.add('hidden');
   }
+
+  // P0 5.4 : fermer la caméra AVANT d'afficher Résultat (zéro track hors run)
+  closeCamera();
 
   // NB : r = session.result (id/count/peak déjà posés par finishRun) —
   // sessionId et m n'existent que dans le scope de finishRun.
@@ -709,6 +716,12 @@ function initChallenge() {
   router.onBack('result', () => {
     if (state.get().selectedMode !== 'challenge') return;
     closeCamera();
+    // P0 §10 : révoquer l'Object URL du replay à la fermeture
+    if (session.lastReplayUrl) {
+      URL.revokeObjectURL(session.lastReplayUrl);
+      session.lastReplayUrl = null;
+      $('#replay-video').src = '';
+    }
   });
 
   // Résultat
