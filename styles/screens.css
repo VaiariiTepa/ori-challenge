@@ -79,16 +79,19 @@
 
 #screen-home {
   background: var(--bg-grad);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden; /* évite le scroll vertical — tout tient à l'écran */
 }
 
 .home-header {
-  position: sticky;
-  top: 0;
+  flex-shrink: 0;
   z-index: 5;
-  padding-top: var(--safe-top);
+  padding-top: calc(var(--safe-top) + var(--space-sm));
   padding-left: var(--space-md);
   padding-right: var(--space-md);
-  padding-bottom: var(--space-sm);
+  padding-bottom: var(--space-xs);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -115,13 +118,13 @@
 
 .home-scroll {
   flex: 1;
-  overflow-y: auto;
-  padding: var(--space-md);
-  padding-top: var(--space-sm);
+  min-height: 0;
+  overflow: hidden; /* pas de scroll vertical */
+  padding: var(--space-xs) var(--space-md) var(--space-md);
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  -webkit-overflow-scrolling: touch;
+  justify-content: center; /* centre verticalement quand on a de la place */
+  gap: var(--space-sm);
 }
 
 /* Cartes modes swipeables */
