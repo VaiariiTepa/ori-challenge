@@ -408,24 +408,43 @@ function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
   ctx.restore();
 }
 
+let stopPromise = null; // P0.5.1 : stopRec idempotent — tous les appels partagent la même promesse
+
 function stopRec() {
-  return new Promise((resolve) => {
-    if (!recording.recorder || recording.recorder.state === 'inactive') {
-      resolve(null);
-      return;
-    }
-    recording.recorder.onstop = () => {
-      const b = new Blob(recording.chunks, { type: recording.recorder.mimeType || 'video/webm' });
-      recording.recorder = null;
-      // On expose le blob pour le partage vidéo (SH-01) — sinon shareVideo() renvoie toujours no-video
-      recording.lastBlob = b.size > 1000 ? b : null;
-      resolve(recording.lastBlob);
+  if (stopPromise) return stopPromise; // appels simultanés → même promesse
+  if (!recording.recorder || recording.recorder.state === 'inactive') {
+    stopPromise = Promise.resolve(recording.lastBlob || null);
+    stopPromise.finally(() => { stopPromise = null; });
+    return stopPromise;
+  }
+
+  const recorder = recording.recorder;
+  // Garantir une sortie même si l'événement onstop ne vient jamais (timeout)
+  const safety = setTimeout(() => {
+    try { if (recorder.state !== 'inactive') recorder.stop(); } catch { /* ignore */ }
+  }, 1500);
+
+  stopPromise = new Promise((resolve) => {
+    const done = (blob) => {
+      if (recording.recorder === recorder) recording.recorder = null;
+      clearTimeout(safety);
+      recording.lastBlob = blob;
+      resolve(blob);
     };
-    try { recording.recorder.stop(); } catch {
+    // N'écrase JAMAIS un onstop déjà détenu : ici c'est le premier/unique appel
+    recorder.onstop = () => {
+      const b = new Blob(recording.chunks, { type: recorder.mimeType || 'video/webm' });
+      done(b.size > 1000 ? b : null);
+    };
+    recorder.onerror = () => done(recording.lastBlob || null);
+    try { recorder.stop(); } catch {
       recording.recorder = null;
-      resolve(null);
+      clearTimeout(safety);
+      resolve(recording.lastBlob || null);
     }
   });
+  stopPromise.finally(() => { stopPromise = null; });
+  return stopPromise;
 }
 
 function setLastLandmarks(lm) {

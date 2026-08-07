@@ -1,0 +1,113 @@
+/* ============================================================
+   ORI-CHALLENGE — Test P0 5.1 : stopRec idempotent
+   Exécution : node tests/test-stoprec.js
+   Vérifie que tous les appels simultanés partagent la même
+   promesse, qu'un recorder inactif renvoie null, et que
+   l'onstop n'est pas écrasé par un second appel.
+   ============================================================ */
+
+let passed = 0, failed = 0;
+function assert(name, cond, detail = '') {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed++; console.log(`  ✗ ${name} ${detail}`); }
+}
+
+/* Faux MediaRecorder (simule les transitions d'état synchrones) */
+class FakeRecorder {
+  constructor(chunks = []) {
+    this.state = 'recording';
+    this.mimeType = 'video/webm';
+    this.chunks = chunks;
+    this.onstop = null;
+    this.onerror = null;
+    this.stopCalls = 0;
+  }
+  stop() {
+    this.stopCalls++;
+    if (this.state === 'inactive') return;
+    this.state = 'inactive';
+    // onstop est déclenché de façon async (microtask) comme le vrai MediaRecorder
+    Promise.resolve().then(() => { if (this.onstop) this.onstop(); });
+  }
+}
+
+/* On importe video.js avec un DOM factice minimal (document/video/Blob/URL) */
+globalThis.document = { createElement: () => ({ getContext: () => null, style: {}, classList: { add(){}, remove(){} } }), querySelectorAll: () => [] };
+globalThis.Blob = class { constructor(parts, opts) { this.size = parts.reduce((s, p) => s + (p.size ?? 0), 0); this.type = opts?.type || ''; } };
+globalThis.URL = { createObjectURL: () => 'blob:fake', revokeObjectURL: () => {} };
+Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: {} }, configurable: true });
+globalThis.window = globalThis;
+globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 16);
+globalThis.cancelAnimationFrame = (id) => clearTimeout(id);
+globalThis.HTMLVideoElement = function() {};
+globalThis.screen = { orientation: {} };
+
+const { stopRec, startRec } = await import('../modules/video.js');
+
+/* Réinitialise l'état interne de recording pour chaque test */
+function resetRecording(videoModule) {
+  const r = videoModule.recording;
+  r.on = true;
+  r.recorder = null;
+  r.chunks = [];
+  r.lastBlob = null;
+  r.lastUrl = null;
+  r.canvas = null;
+  r.ctx = null;
+  return r;
+}
+
+console.log('Test P0 5.1 — stopRec idempotent');
+
+/* --- 1. Double Stop → même promesse, stop() appelé une fois --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  const fake = new FakeRecorder();
+  r.recorder = fake;
+  r.canvas = { width: 540, height: 960 };
+  const p1 = stopRec();
+  const p2 = stopRec();
+  assert('stopRec() × 2 → même promesse', p1 === p2);
+  await p1;
+  assert('recorder.stop() appelé une seule fois', fake.stopCalls === 1, `stopCalls=${fake.stopCalls}`);
+  assert('recorder libéré après stop', r.recorder === null);
+}
+
+/* --- 2. Recorder inactif → résout null --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  r.recorder = null;
+  const blob = await stopRec();
+  assert('stopRec sans recorder → null', blob === null);
+}
+
+/* --- 3. stopRec après stop → nouvelle promesse (null), pas l'ancienne --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  const fake = new FakeRecorder();
+  r.recorder = fake;
+  r.canvas = { width: 540, height: 960 };
+  const p1 = stopRec();
+  await p1;                       // recorder maintenant null
+  const p2 = stopRec();           // nouvel appel → nouveau path (inactif)
+  const b2 = await p2;
+  assert('stopRec après fin → null (nouvelle promesse)', b2 === null && p2 !== p1);
+}
+
+/* --- 4. Les chunks sont bien agrégés dans le blob final --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  r.chunks = [{ size: 5000 }, { size: 2000 }]; // remplis par ondataavailable en réel
+  const fake = new FakeRecorder();
+  r.recorder = fake;
+  r.canvas = { width: 540, height: 960 };
+  const blob = await stopRec();
+  assert('blob final non null quand chunks > 1000', blob !== null);
+}
+
+console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
+if (failed) process.exit(1);

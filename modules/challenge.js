@@ -141,6 +141,7 @@ let launching = false; // anti double-trigger du départ direct
 let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false; // P1.D : finalisation en cours / faite
 let runFinishPromise = null;
+let countdownToken = 0;   // P0 5.2 : annulation du countdown (Back pendant 3/2/1/GO)
 
 function enterCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -342,7 +343,15 @@ function startCountdown() {
   let i = 0;
   const el = $('#countdown-num');
   el.classList.remove('count-go');
+  // P0 5.2 : countdown annulable — un Back/retour pendant 3/2/1/GO ne doit
+  // JAMAIS lancer Run. Chaque tick vérifie le token + l'écran + le mode.
+  const token = ++countdownToken;
+  const alive = () =>
+    token === countdownToken &&
+    state.get().selectedMode === 'challenge' &&
+    router.current === 'countdown';
   const tick = () => {
+    if (!alive()) return;
     if (i < nums.length) {
       el.textContent = nums[i];
       el.classList.remove('count-pop');
@@ -353,7 +362,7 @@ function startCountdown() {
     } else {
       el.textContent = 'GO!';
       el.classList.add('count-go');
-      setTimeout(startRun, 500);
+      setTimeout(() => { if (alive()) startRun(); }, 500);
     }
   };
   tick();

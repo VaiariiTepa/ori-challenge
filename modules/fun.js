@@ -123,6 +123,7 @@ let launching = false; // anti double-trigger du départ direct
 let funRunning = false;   // P1.D : la boucle run tourne
 let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
 let funFinishPromise = null;
+let funCountdownToken = 0; // P0 5.2 : annulation du countdown Fun
 
 function enterFunCalibration(replace = false) {
   // --- Réinitialisation complète de l'état de calibration (P0.B) ---
@@ -341,7 +342,14 @@ function startFunCountdown() {
   let i = 0;
   const el = $('#countdown-num');
   el.classList.remove('count-go');
+  // P0 5.2 : countdown annulable — Back pendant 3/2/1/GO ne lance jamais Run.
+  const token = ++funCountdownToken;
+  const alive = () =>
+    token === funCountdownToken &&
+    state.get().selectedMode === 'fun' &&
+    router.current === 'countdown';
   const tick = () => {
+    if (!alive()) return;
     if (i < nums.length) {
       el.textContent = nums[i];
       el.classList.remove('count-pop');
@@ -352,7 +360,7 @@ function startFunCountdown() {
     } else {
       el.textContent = 'GO!';
       el.classList.add('count-go');
-      setTimeout(startFunRun, 500);
+      setTimeout(() => { if (alive()) startFunRun(); }, 500);
     }
   };
   tick();

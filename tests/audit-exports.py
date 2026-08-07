@@ -70,15 +70,19 @@ if not any_dead:
     print('(aucun)')
 
 # Vérif bonus : imports qui n'existent dans AUCUN module (import cassé)
+# Exonère les imports venant d'une URL externe (CDN) ou de 'node:...' —
+# ex. modes.js importe { FilesetResolver, PoseLandmarker } depuis l'URL
+# MediaPipe CDN : ce n'est PAS un import cassé, c'est un faux positif à ignorer.
+CDN_EXONERATED = {'FilesetResolver', 'PoseLandmarker', 'FilesetResolverCdn'}  # imports CDN connus
 print()
 print('=== IMPORTS QUI NE CORRESPONDENT À AUCUN EXPORT ===')
 all_exports = set()
 for mod in MODS:
     all_exports |= exports[mod.name]
 for mod in MODS:
-    broken = sorted(n for n in imports[mod.name] if n not in all_exports)
-    if broken:
-        print(f'{mod.name}: {broken}')
+    for n in imports[mod.name]:
+        if n not in all_exports and n not in CDN_EXONERATED:
+            print(f'{mod.name}: {n}')
 
 # Namespace imports (utilisés ?)
 print()

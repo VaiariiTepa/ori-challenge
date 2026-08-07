@@ -166,6 +166,7 @@ let launching = false; // anti double-trigger du départ direct
 let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false;
 let runFinishPromise = null;
+let rythmeCountdownToken = 0; // P0 5.2 : annulation du countdown Rythmé
 
 function enterRythmeCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -369,7 +370,14 @@ function startRythmeCountdown() {
   let i = 0;
   const el = $('#countdown-num');
   el.classList.remove('count-go');
+  // P0 5.2 : countdown annulable — Back pendant 3/2/1/GO ne lance jamais Run.
+  const token = ++rythmeCountdownToken;
+  const alive = () =>
+    token === rythmeCountdownToken &&
+    state.get().selectedMode === 'rythme' &&
+    router.current === 'countdown';
   const tick = () => {
+    if (!alive()) return;
     if (i < nums.length) {
       el.textContent = nums[i];
       el.classList.remove('count-pop');
@@ -380,7 +388,7 @@ function startRythmeCountdown() {
     } else {
       el.textContent = 'GO!';
       el.classList.add('count-go');
-      setTimeout(startRythmeRun, 500);
+      setTimeout(() => { if (alive()) startRythmeRun(); }, 500);
     }
   };
   tick();
