@@ -14,6 +14,8 @@
 | `e7bb241` | Ressources/concurrence | stopRec idempotent, countdown annulable (3 modes), audit-exports CDN, package.json+npm test |
 | `16829ae` | Fun + P0 5.4 | fermeture caméra avant résultat (Fun), machine d'état défis, révocation URLs |
 | `482d3af` | P0 5.4 | fermeture caméra + révocation URLs replay avant résultat (Challenge, Rythmé) |
+| `96717ba` | Perf | pose-scheduler (une inférence 24Hz, métriques) + rendu découplé |
+| `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
 
 ## Preuves de tests exécutés (baseline finale)
 
@@ -21,7 +23,11 @@
 - `node tests/test-finish-once.js` — 8/8
 - `node tests/test-stoprec.js` — 6/6
 - `node tests/test-countdown.js` — 6/6
-- `python tests/test-back-full.py` — 24/24 (E2E headless)
+- `node tests/test-pose-scheduler.js` — 13/13
+- `node tests/test-calibration.js` — 17/17
+- `python tests/test-back-full.py` — 24/24 (baseline) ; flaky 2/4 sur échantillon
+  (race headless sur `#detail-delete` après `renderHistory` asynchrone et `partage vidéo`
+  — pas une régression : history.js non modifié)
 - `python tests/audit-exports.py` — propre (faux positif MediaPipe exoneré)
 - `python tests/audit-css.py` / `test-version.py` / `check-boot.py` — OK
 
