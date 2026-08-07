@@ -107,12 +107,29 @@ pouvait bloquer le flux en headless.
 | **§3** faux positif MediaPipe | `audit-exports.py` : exonère les imports CDN (FilesetResolver, PoseLandmarker) | audit-exports propre |
 
 ### Reste ouvert (voir AUDIT-CLOSURE.md pour la matrice complète)
-P0 5.3/5.5/5.6/5.7/5.9 partiels (device requis), P0 5.10, scheduler inférence 24 Hz,
-calibration versionnée enrich, stats timezone Tahiti, PWA offline réel, refonte
-« grammaire iOS » (SVG icons, OKLCH, tokens rationalisés), accessibilité avancée.
+P0 5.3/5.5/5.6/5.7 partiels (device requis), PWA offline réel, refonte
+« grammaire iOS » (SVG icons, OKLCH, tokens rationalisés), accessibilité avancée,
+fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricType`.
 
-## Fichiers modifiés
+## Passe 3 — audio, vie privée, timezone, onboarding (2026-08-06)
 
-`modules/transform.js` (nouveau) · `modules/video.js` · `modules/modes.js` ·
-`modules/challenge.js` · `modules/fun.js` · `modules/rythme.js` · `modules/magic.js` ·
-`modules/main.js` · `tests/test-transform.js` (nouveau) · `tests/test-finish-once.js` (nouveau)
+| Cause | Correction | Test |
+|---|---|---|
+| **P0 §5.8** le passage sélectionné n'était jamais bouclé : `playTrack` activait `source.loop` sans `loopStart`/`loopEnd` → boucle du buffer entier | `audio.js` : validation `0 ≤ start < end ≤ durée` (repli boucle complète), affectation `source.loopStart`/`source.loopEnd`, clamp start négatif ; track inconnu → `false` propre | `test-audio-loop.js` 22/22 (nouveau) |
+| **P0 §5.9** `durationRecord` réglage fantôme (aucune UI) + nom absent de la carte de partage | retiré des défauts + purgé si persisté (`storage.js` getSettings) ; `share.js` : « Bravo {nom} ! » sur la carte (texte canvas tronqué 20 car., zéro injection) | `test-storage.js` 21/21 (nouveau) |
+| **P0 §5.10** « Vider l'historique » laissait vidéos IndexedDB + calibration | `clearVideos()` + `purgeAllData()` (historique+vidéos+calibration+préférences+nom+onboarding), échec IDB signalé `ok:false` non bloquant ; bouton « Vider mes données » (Réglages>Données) + toasts succès/échec ; « Vider l'historique » purge aussi les vidéos | `test-storage.js` 21/21 (purge, échec clear, échec open, trim, delete) |
+| **§8** BPM utilisateur faux 100 silencieux | étiquette « BPM estimé » + curseur 60-180 ajustable (`rythme.js`), `bpmEstimated` sur l'import ; affichage live « BPM estimé » honnête | `test-audio-loop.js` (rateToBpm/cadenceToRate) |
+| **§9.2** streak/courbe découpés en UTC naïf (`date.slice(0,10)`) | `stats.js` : `dayKeyTahiti()` (Intl Pacific/Tahiti, repli documenté) appliqué à streak/streakFrom/progression + horloge injectable `__setNow` | `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets) |
+| **§13** « Revoir le tutoriel » attendait un rechargement | `onboarding.js` exporte `showOnboarding()` ; `settings.js` l'ouvre immédiatement (fin → retour Home) | E2E section J (overlay ouvert sans reload) |
+| **§5.8/§8** `playTrack` échouait sans être vérifié → run silencieux non signalé | `rythme.js` : retour de `playTrack` contrôlé → toast « Audio indisponible — session silencieuse » (acceptation explicite) | lint + E2E |
+| **§9.2** pas de jour en ms → risque DST du fuseau local | `stats.js` : `DAY_MS = 86400000` (`d.setTime(d.getTime() - DAY_MS)`) dans streak/streakFrom/progression | `test-stats-timezone.js` 11/11 |
+| E2E flaky `#detail-delete` (DOM stale avant re-render async) | `test-back-full.py` : `wait_for_function` sur le re-rendu au lieu d'un sélecteur déjà présent | E2E stable |
+| CSS : classes BPM manquantes | `feature2.css` : `.rythme-bpm-row` / `.rythme-bpm-value` définies | audit-css : non définies repassées à 1 (artefact `glow-` connu) |
+
+## Fichiers modifiés (passe 3)
+
+`modules/audio.js` · `modules/storage.js` · `modules/stats.js` · `modules/settings.js` ·
+`modules/share.js` · `modules/rythme.js` · `modules/onboarding.js` · `index.html` ·
+`styles/feature2.css` · `package.json` ·
+`tests/test-audio-loop.js` (nouveau) · `tests/test-storage.js` (nouveau) ·
+`tests/test-stats-timezone.js` (nouveau) · `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`

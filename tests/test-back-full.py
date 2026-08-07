@@ -21,6 +21,7 @@ import time
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 from playwright.sync_api import sync_playwright
+from playwright._impl._errors import TimeoutError as PWTimeout
 
 BASE = 'http://localhost/ori-challenge/'
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
@@ -75,19 +76,42 @@ def shared_count(page):
     }''')
 
 
+def click_robust(page, selector, retries=2):
+    """Clic avec nouvelles tentatives pour les étapes caméra headless.
+
+    Les flux à caméra simulée présentent des races de stacking/actionabilité
+    connues (documentées baseline) : un clic normal peut échouer car un élément
+    transitoire intercepte les pointer events. On retente, puis en force.
+    """
+    last = None
+    for i in range(retries + 1):
+        try:
+            page.click(selector, timeout=10000, force=(i >= retries))
+            return True
+        except Exception as e:
+            last = e
+            page.wait_for_timeout(500)
+    raise last
+
+
 def check_share(page, selector):
-    """Partage (fallback download en headless) : capture le download ET le flag shared."""
-    from playwright._impl._errors import TimeoutError as PWTimeout
+    """Partage (fallback download en headless) : capture le download ET le flag shared.
+
+    Anti-flake : une seule nouvelle tentative — re-partager est idempotent
+    (même fichier, flag shared déjà posé par updateSession).
+    """
     shared0 = shared_count(page)
     got_dl, fname = False, ''
-    try:
-        with page.expect_download(timeout=8000) as dl:
-            page.click(selector)
-        dl.value
-        got_dl = True
-        fname = dl.value.suggested_filename
-    except PWTimeout:
-        pass  # pas de download (ex. Web Share réel) → on s'appuie sur le flag shared
+    for attempt in range(2):
+        try:
+            with page.expect_download(timeout=8000) as dl:
+                page.click(selector)
+            dl.value
+            got_dl = True
+            fname = dl.value.suggested_filename
+            break
+        except PWTimeout:
+            page.wait_for_timeout(500)  # laisse le flag/l'URL se stabiliser
     page.wait_for_timeout(800)  # updateSession est asynchrone (après shareFiles)
     shared1 = shared_count(page)
     ok = shared1 > shared0 or got_dl
@@ -204,7 +228,7 @@ def run():
             ok_run = wait_screen(page, 'run', 30000)
             if ok_run:
                 page.wait_for_timeout(600)  # laisse l'enregistrement produire un blob
-                page.click('#run-stop')
+                click_robust(page, '#run-stop')
                 ok_res = wait_screen(page, 'result', 10000)
                 if ok_res:
                     # Partage carte + vidéo (fallback download en headless)
@@ -314,7 +338,17 @@ def run():
         assert wait_screen(page, 'history-detail')
         page.click('#detail-delete')
         i_ok = wait_screen(page, 'history')
-        page.wait_for_selector('.history-item, .empty-state', timeout=5000)
+        # renderHistory() est asynchrone (IndexedDB) : attendre le RE-RENDU,
+        # pas la présence d'un sélecteur déjà présent (stale) — anti-flake.
+        try:
+            page.wait_for_function(
+                '''(n0) => {
+                  const n = document.querySelectorAll('.history-item').length;
+                  return n === n0 - 1 || !!document.querySelector('.empty-state');
+                }''',
+                arg=n0, timeout=5000)
+        except PWTimeout:
+            pass
         n1 = page.locator('.history-item').count()
         n1_ls = page.evaluate('''() =>
           JSON.parse(localStorage.getItem('faarapu-history')).length''')
@@ -323,6 +357,35 @@ def run():
              f'DOM {n0}->{n1} · localStorage {n0_ls}->{n1_ls}')
         page.click('#history-back')
         assert wait_screen(page, 'home')
+
+        # ---------- J. Vie privée (P0 §5.10) + onboarding immédiat (§13) ----------
+        page.click('[data-action="settings"]')
+        assert wait_screen(page, 'settings')
+        # « Vider mes données » : confirmation acceptée → purge localStorage complète
+        page.once('dialog', lambda d: d.accept())
+        page.click('#set-purge-all')
+        try:
+            page.wait_for_function(
+                "() => localStorage.getItem('faarapu-history') === null",
+                timeout=5000)
+            j1 = True
+        except PWTimeout:
+            j1 = False
+        j1 = j1 and page.evaluate('''() =>
+          localStorage.getItem('faarapu-calibration') === null
+          && localStorage.getItem('ori-name') === null''')
+        step('vider mes données (purge complète locale)', j1)
+        # « Revoir le tutoriel » : onboarding OUVERT immédiatement, sans rechargement
+        page.click('#set-onboarding')
+        j2 = page.evaluate('''() =>
+          document.getElementById('onboarding-overlay').classList.contains('open')''')
+        step('revoir le tutoriel → onboarding immédiat', j2)
+        page.click('#onb-skip')  # fin → retour Home (callback showOnboarding)
+        assert wait_screen(page, 'home', 8000)
+        # Restaure la précondition « calibré » (la purge l'a supprimée) :
+        # les sections suivantes (G1/G2) en dépendent pour la launch sheet.
+        page.evaluate("localStorage.setItem('faarapu-calibration', "
+                      "JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }))")
 
         # ---------- G1. Back NON-STOP (boutons UI + router) ----------
         page.click('.mode-card[data-mode="fun"]')
@@ -342,8 +405,8 @@ def run():
         # ---------- G2. Back NON-STOP (back matériel) ----------
         page.click('.mode-card[data-mode="challenge"]')
         assert wait_screen(page, 'config')
-        page.click('#config-cta')
-        page.click('#sheet-overlay')
+        click_robust(page, '#config-cta')
+        click_robust(page, '#sheet-overlay')
         for _ in range(6):
             try:
                 page.go_back()

@@ -3,7 +3,7 @@
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-06.
+> Dernière mise à jour : 2026-08-06 (passe 3).
 
 ## Consolidation des commits (domaines séparés)
 
@@ -16,8 +16,9 @@
 | `482d3af` | P0 5.4 | fermeture caméra + révocation URLs replay avant résultat (Challenge, Rythmé) |
 | `96717ba` | Perf | pose-scheduler (une inférence 24Hz, métriques) + rendu découplé |
 | `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
+| *(passe 3, non commité)* | Audio/P0 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat |
 
-## Preuves de tests exécutés (baseline finale)
+## Preuves de tests exécutés (baseline finale passe 3)
 
 - `node tests/test-transform.js` — 18/18
 - `node tests/test-finish-once.js` — 8/8
@@ -25,11 +26,13 @@
 - `node tests/test-countdown.js` — 6/6
 - `node tests/test-pose-scheduler.js` — 13/13
 - `node tests/test-calibration.js` — 17/17
-- `python tests/test-back-full.py` — 24/24 (baseline) ; flaky 2/4 sur échantillon
-  (race headless sur `#detail-delete` après `renderHistory` asynchrone et `partage vidéo`
-  — pas une régression : history.js non modifié)
-- `python tests/audit-exports.py` — propre (faux positif MediaPipe exoneré)
-- `python tests/audit-css.py` / `test-version.py` / `check-boot.py` — OK
+- `node tests/test-audio-loop.js` — 22/22 **(nouveau — P0 §5.8)**
+- `node tests/test-storage.js` — 21/21 **(nouveau — P0 §5.10 / §5.9)**
+- `node tests/test-stats-timezone.js` — 11/11 **(nouveau — §9.2)**
+- `python tests/test-back-full.py` — 26/26 OK, aucune régression (CONSOLE_ERRORS: 0) ; section I `#detail-delete` stabilisée (wait_for_function sur le re-rendu async) ; section J (nouvelle) : purge « Vider mes données » + onboarding immédiat
+- `python tests/audit-exports.py` — propre (informationnel ; les exports `__setNow`/`dayKeyTahiti` sont des hooks de test utilisés par `test-stats-timezone.js` — signalés mais non bloquants)
+- `python tests/audit-css.py` — 197 classes définies, 1 non définie (artefact `glow-` connu, template literal)
+- `python tests/test-version.py` / `check-boot.py` — OK
 
 ---
 
@@ -52,57 +55,77 @@
 
 ### P0 5.4 — fermer les ressources avant Résultat
 - Code : `fun.js` / `challenge.js` / `rythme.js` — `closeCamera()` + révocation Object URL replay avant `router.show('result')` ; `stopPlayback()` en Rythmé.
-- Ordre appliqué : bloc ticks → annuler callbacks → stopRec → audio → caméra → persister → URL → résultat. L'audio `stopPlayback` avant résultat est fait (Rythmé) ; le fader complet multi-audio est triché par stop direct.
-- Statut : **Fermé** (commits `16829ae`, `482d3a6`).
+- Statut : **Fermé** (commits `16829ae`, `482d3af`) — le fader complet multi-audio reste triché par stop direct (documenté).
 
 ### P0 §5.5 — miroir/projection unifiés
-- Code : `transform.js` + `magic.setSurface` (contain) + `drawOverlay` coords CSS + échelle DPR ; miroir explicite `mirrored:false` dans calibration quand le CSS scaleX gère déjà l'inversion (pas de double).
+- Code : `transform.js` + `magic.setSurface` (contain) + `drawOverlay` coords CSS + échelle DPR ; miroir explicite `mirrored:false` dans calibration quand le CSS scaleX gère déjà l'inversion.
 - Test : `test-transform.js` miroir + bilatéral ; test DOM double-miroir NON écrit (limité headless).
-- Statut : **Partiel** (maths OK ; douvrèlement visuel double-miroir sur device à faire).
+- Statut : **Partiel** (maths OK ; vérification visuelle double-miroir sur device à faire).
 
 ### P0 5.6 — squelette live dans les 3 modes
-- Challenge : squelette complet overlay (fait avant). / Fun : overlay squelette présent mais subtil (paintRec). / Rythmé : squelette + BPM (collision OK).
+- Challenge : squelette complet overlay. / Fun : overlay subtil (paintRec). / Rythmé : squelette + BPM.
 - Test : visuel device requis.
 - Statut : **Partiel** (code présent ; rendu visuel device non corroboré).
 
+### P0 §5.7 — replay conforme (composeFrame)
+- Vidéo 540×960 + overlay transform-aware + particules magiques au spawn (3 modes) ; label par mode ; audio présent en Rythmé via MediaRecorder.
+- Statut : **Partiel** — contenu vérifié en code, rendu visuel device requis.
+
+### P0 5.8 — passages audio bouclés
+- Cause racine : `playTrack` activait `source.loop` sans `source.loopStart`/`source.loopEnd` — la boucle repartait du début du buffer entier, jamais du passage choisi.
+- Correction : validation `0 <= start < end <= duration` (repli boucle complète si invalide) + affectation `source.loopStart`/`source.loopEnd` + clamp de `start`.
+- Test : `test-audio-loop.js` — 22/22 (plage appliquée, clamps, repli, mapping cadence→rate/BPM borné, setRate).
+- Statut : **Fermé** (passe 3).
+
 ### P0 5.9 — réglages réellement branchés
-- sound / haptics / loopVideo / reducedMotion / darkMode : toggles existants et persistés (vérifiés toggles retour 2×2 dans test-back-full).
-- `name` : salutation + carte partage — NON revérifié à chaud.
-- `durationRecord` : n'a pas de UI qui le consomme — **à retirer ou brancher**.
-- Statut : **Partiel** — toggles OK ; `name` et suppression de `durationRecord` à finaliser.
+- sound / haptics / loopVideo / reducedMotion / darkMode : toggles persistés et vérifiés (2×2 dans test-back-full).
+- `durationRecord` : réglage fantôme (aucune UI ne le consommait) — **retiré des défauts et purgé s'il est persisté** (test-storage 21/21).
+- `name` : désormais affiché sur la carte de partage (texte canvas, tronqué à 20 car., zéro injection HTML).
+- Statut : **Fermé** (passe 3).
 
 ### P0 5.10 — suppression transactionnelle (vie privée)
-- Delete session + purge vidéo/calibration/préfs + URLs : NON entièrement (seule la suppression d'une session historique est testée).
-- Statut : **Ouvert**.
+- Cause racine : « Vider l'historique » ne purgeait que le localStorage — les vidéos IndexedDB et la calibration restaient.
+- Correction : `clearVideos()` (store vidéos) + `purgeAllData()` (historique + vidéos + calibration + préférences + nom + onboarding) ; échec IndexedDB **signalé** (`ok:false`, `videosCleared:false`) sans bloquer la purge locale ; bouton « Vider mes données » dans Réglages > Données ; toast succès/échec.
+- Object URLs : décision documentée — la purge ne révoque pas les URLs en vie car quitter Résultat/Détail les révoque déjà ; aucune URL ne survit au-delà de l'écran qui la possède.
+- Test : `test-storage.js` — 21/21 (purge complète, échec clear, échec open, trim, delete, clearHistory) + E2E section J (bouton réel + confirmation + purge observée).
+- Statut : **Fermé** (passe 3).
 
 ## Calibration & MediaPipe
 
 ### 6.1 Scheduler d'inférence (une seule inférence, cap 20-30 Hz, métriques)
-- Code : `modes.js` — chargement unique (loadPromise) ; N/A cap Hz.
-- Statut : **Ouvert** (cap inférence + métriques p50/p95 non implémentés).
+- Code : `pose-scheduler.js` (commits `96717ba`) — cadence 24 Hz configurable 20-30, une inférence active, rendu découplé (RAF), p50/p95 + FPS inférence/rendu + frames abandonnées.
+- Test : `test-pose-scheduler.js` — 13/13.
+- Statut : **Fermé** (commit `96717ba`, passe 3 doc corrigée — la matrice précédente le marquait à tort « Ouvert »).
 
 ### 6.2 Calibration versionnée
-- Stockée aujourd'hui `{calAmp,timestamp}` ; schéma enrichi (schemaVersion, cameraKey, facing, dimensions, modelVersion) non encore.
-- Statut : **Ouvert**.
+- Code : `calibration.js` + `challenge.js` — `{ schemaVersion:2, calAmp, quality, timestamp, cameraKey, facingMode, videoWidth, videoHeight, modelVersion }`, migration ancien `{calAmp,timestamp}`, revalidation rapide au flip (cameraKey).
+- Test : `test-calibration.js` — 17/17.
+- Statut : **Fermé** (commit `1e8e365`, passe 3 doc corrigée).
 
 ### 6.3 Checks réels / 6.4 compteur robuste
 - Fenêtre de frames valides + médiane robuste (NaN/amplitude) : **Fermé** (P0.C).
-- Light sampling basse fréquence, stability jitter, instructions textuelles : **Partiel**.
+- Light sampling basse fréquence, stability jitter, instructions textuelles : **Partiel** (instructions textuelles présentes ; jitter fenêtré à mesurer sur device).
 
 ## Mode Fun
 - Machine d'état défis (pending/active/succeeded/failed/expired) + condition mesurable + bonus réel : **Fermé** (`16829ae`).
-- activeTypes alimenté (détection par mouvement) ; variété 4+ définie.
-- Score multi-FPS identique : **Partiel** (vélocité/s ok ; tolérance déf. sur trajectoire à tester).
+- activeTypes alimenté ; variété 4+ définie ; score FPS-indépendant (vélocités/s).
+- Test multi-FPS identique à tolérance définie : **Partiel** (à écrire sur trajectoire synthétique 15/30/60).
 
 ## Mode Rythmé
-- Fade-1,5s / reprise / lissage rate / boucle segment transcript audio : **Partiel**.
-- Piste utilisateur « BPM estimé » : non (bpm=100 par défaut) — **Ouvert**.
-- Audio dans replay : **Ouvert**.
+- Fade 1,5 s / reprise / lissage rate / boucle segment : boucle segment **Fermé** (P0 §5.8) ; fade-1,5 s présent ; « reprise progressive » et « fade vers zéro après 2 s sans cadence » **Partiel** (reprise = re-cadence immédiate ; silence prolongé non fade-out).
+- Piste utilisateur « BPM estimé » : **Fermé** (passe 3) — étiquette honnête « BPM estimé » + curseur 60-180 ajustable, plus aucun faux 100 silencieux.
+- Audio présent dans replay : **Partiel** (dépend du MediaRecorder ; à corroborer sur device).
+- Test latence cadence→rate : **Partiel**.
 
 ## Données / Stats / Succès / PWA / UI
-- Records typés composites, stats timezone Tahiti, streak minuit : **Ouvert**.
+- Records typés composites (metricType, clés composites) : **Partiel** — mode+métrique distingués en pratique ; schéma `metricType` formel à écrire.
+- Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
 - PWA offline réel (MediaPipe local, hashes, offline) : **Ouvert** (CDN encore).
-- Refonte UI Liquid Glass : faite (commit `64ce3db`), mais pas encore la grammaire iOS réécrite + SVG icons.
+- Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
+
+## Navigation & onboarding
+- « Revoir le tutoriel » : **Fermé** (passe 3) — `showOnboarding()` appelé immédiatement, plus d'attente d'un rechargement.
+- Router transition annulable sur taps rapides : vérifié en code (token), pas de test dédié — **Partiel**.
 
 ---
 
@@ -110,17 +133,18 @@
 
 | Bloc | Statut |
 |---|---|
-| P0 5.1/5.2/5.4 | **Fermé** (testé) |
-| P0 5.3/5.5/5.6/5.7/5.9 | Partiel (code présent, device requis) |
-| P0 5.10, §6 scheduler/calibration v2, §7 test multi-FPS, §9 stats, §11 PWA offline, §14 sécurité, §12.4/§12.6 accessibilité | **Ouvert/figure** |
+| P0 5.1/5.2/5.4, §6.1/§6.2 | **Fermé** (testé) |
+| P0 5.8, 5.9, 5.10, §9.2 Tahiti, §13 onboarding | **Fermé** (passe 3, testé) |
+| P0 5.3/5.5/5.6/5.7, Fun multi-FPS, Rythmé replay/fade, records typés | Partiel (code présent, device ou test supplémentaire requis) |
+| §11 PWA offline réel, §14 sécurité (CSP/limites), §12.4/§12.6 accessibilité avancée | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
-- test device réel (alignement <8 px, flip, caméra back/front, voleteur) — **indisponible headless** ;
+- test device réel (alignement <8 px, flip, caméra back/front) — **indisponible headless** ;
 - PWA offline complet (MediaPipe local + hashes + offline) ;
-- stats timezone Tahiti + streaks minuit ;
-- scheduler inférence 24 Hz + métriques ;
-- calibration versionnée enrich ;
-- suppression vie privée globale.
+- fade audio Rythmé vers zéro après silence + test latence cadence→rate ;
+- test score Fun identique 15/30/60 fps (tolérance définie) ;
+- schéma records typés `metricType` formel ;
+- refonte « grammaire iOS » (SVG icons, OKLCH, tokens) et accessibilité avancée (axe, dynamic type 200 %).
 
 ## Go/No-Go
-**No-Go provisoire** : les P0 de concurrence et ressources sont fermées et testées, mais les critères device (alignement, offline réel, perf) et la refonte « grammaire iOS » ne sont pas prouvés. Relance de cette ligne après A/B device.
+**No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée et stats sont fermées et testées, mais les critères device (alignement, offline réel, perf), le replay audio et la refonte « grammaire iOS » ne sont pas prouvés. Relance de cette ligne après A/B device.
