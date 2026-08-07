@@ -95,6 +95,22 @@ pouvait bloquer le flux en headless.
   emojis sur la bonne articulation) : **à faire par Vaiarii en HTTPS** — le headless
   ne peut pas prouver le rendu visuel.
 
+## Passe 2 — finalisation P0 (2026-08-06)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **P0 5.1** stopRec non idempotent | `video.js` : stopPromise partagée (appels simultanés → même promesse), onerror + timeout de secours 1.5s, onstop jamais écrasé | `test-stoprec.js` 6/6 |
+| **P0 5.2** countdown lançait Run après Back | countdowns annulables : token + vérification écran/mode à chaque tick et avant Run (3 modes) | `test-countdown.js` 6/6 |
+| **P0 5.4** caméra active derrière Résultat | `closeCamera()` avant `router.show('result')` (3 modes) + révocation Object URL replay au remplacement et au back ; `stopPlayback()` en Rythmé | back-full 24/24 |
+| **P0 §7** +50 si défi affiché à la fin | machine d'état défi (pending→active→succeeded/failed/expired), condition MESURABLE par défi, +50 uniquement sur réussite réelle via advanceChallenge | back-full 24/24 |
+| **§3** commande unique de validation | `package.json` + `npm test` (unitaires node + audits python + lint ESM + e2e) | `npm test` exécuté |
+| **§3** faux positif MediaPipe | `audit-exports.py` : exonère les imports CDN (FilesetResolver, PoseLandmarker) | audit-exports propre |
+
+### Reste ouvert (voir AUDIT-CLOSURE.md pour la matrice complète)
+P0 5.3/5.5/5.6/5.7/5.9 partiels (device requis), P0 5.10, scheduler inférence 24 Hz,
+calibration versionnée enrich, stats timezone Tahiti, PWA offline réel, refonte
+« grammaire iOS » (SVG icons, OKLCH, tokens rationalisés), accessibilité avancée.
+
 ## Fichiers modifiés
 
 `modules/transform.js` (nouveau) · `modules/video.js` · `modules/modes.js` ·
