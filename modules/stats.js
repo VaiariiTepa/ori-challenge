@@ -5,7 +5,7 @@
    16 succès, export CSV.
    ============================================================ */
 
-import { getHistory } from './storage.js';
+import { getHistory, getRecord, defaultMetricKey } from './storage.js';
 
 const MODE_LABELS = {
   challenge: 'Ori Challenge',
@@ -59,13 +59,19 @@ function now() {
 }
 
 function records() {
-  const h = allSessions();
+  // §9.1 : un record n'est JAMAIS le max de métriques incompatibles — chaque
+  // mode expose le record de sa clé composite par défaut (config de référence
+  // de la carte Home). Les records de configs précises passent par recordByKey.
   const res = {};
   for (const m of ['challenge', 'fun', 'rythme']) {
-    const list = h.filter((s) => s.mode === m);
-    res[m] = list.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
+    res[m] = getRecord(m, defaultMetricKey(m));
   }
   return res;
+}
+
+/** Record de la clé composite exacte (ex. la config courante d'un écran). */
+function recordByKey(mode, key) {
+  return getRecord(mode, key);
 }
 
 /** Streak : jours consécutifs avec session (hier inclus si pas de session aujourd'hui).
@@ -239,7 +245,7 @@ function sessionsByMode(mode) {
 }
 
 export {
-  records, streak, totalTime, avgPerMode, progression,
+  records, recordByKey, streak, totalTime, avgPerMode, progression,
   achievements, downloadCSV, sessionsByMode,
   MODE_LABELS, masteryLevel,
   dayKeyTahiti, __setNow

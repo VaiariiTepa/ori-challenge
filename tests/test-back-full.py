@@ -160,7 +160,11 @@ def run():
         # ---------- A. Boutons de la home ----------
         page.click('[data-action="settings"]')
         step('home -> réglages', wait_screen(page, 'settings'))
-        page.click('#settings-back')
+        # Anti-flake (même race documentée que click_robust) : sous charge, la
+        # transition morph peut encore animer quand .screen.active bascule → un
+        # clic nu est intercepté. Attente de stabilisation + clic robuste.
+        page.wait_for_timeout(250)
+        click_robust(page, '#settings-back')
         step('réglages -> home (back)', wait_screen(page, 'home'))
 
         page.click('[data-action="daily"]')

@@ -177,6 +177,18 @@
   flex-shrink: 0;
 }
 
+/* §16.15 : touch target ≥ 44×44 px — le switch visuel reste compact (48×28),
+   la HITBOX est étendue à 44 px autour du centre (sans changer le design). */
+.toggle::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
 .toggle[aria-checked="true"] {
   background: var(--success);
 }
@@ -217,7 +229,7 @@
 }
 
 .timer.danger {
-  color: var(--primary);
+  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre (--primary = 4.2:1) */
   animation: timerPulse 0.5s infinite;
 }
 

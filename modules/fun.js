@@ -10,7 +10,7 @@ import { router } from './router.js';
 import { state } from './state.js';
 import {
   getCalibration, saveCalibration, saveSession, updateSession, getRecord,
-  get, set, saveVideo, trimVideos
+  get, set, saveVideo, trimVideos, metricKeyOf
 } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
@@ -731,7 +731,7 @@ function finishFun() {
   set(KEYS_FUN_TOTAL, newCumul);
   fun.totalCumul = newCumul;
 
-  const rec = getRecord('fun');
+  const rec = getRecord('fun', metricKeyOf({ mode: 'fun', duration: fun.duration }));
   const isRecord = total > rec;
   const result = {
     id: sessionId,
@@ -741,6 +741,7 @@ function finishFun() {
     count: total,
     duration: fun.duration,
     date: new Date().toISOString(),
+    metricKey: metricKeyOf({ mode: 'fun', duration: fun.duration }),
     blob
   };
   fun.result = result;
@@ -790,6 +791,17 @@ function finishFun() {
 const KEYS_FUN_TOTAL = 'fun_total_points';
 
 /* ---------- Init ---------- */
+
+/** Révoque l'Object URL du replay Fun (critère 12). Appelé sur tous les
+ *  chemins de sortie du résultat (retry, home, back matériel). */
+function releaseFunReplay() {
+  if (fun.lastReplayUrl) {
+    URL.revokeObjectURL(fun.lastReplayUrl);
+    fun.lastReplayUrl = null;
+    const v = $('#replay-video');
+    if (v) v.src = '';
+  }
+}
 
 function initFun() {
   const guarded = (fn) => (...a) => {
@@ -861,23 +873,20 @@ function initFun() {
     if (state.get().selectedMode !== 'fun') return;
     magic.setEnabled(false);
     closeCamera();
-    // P0 §10 : révoquer l'Object URL du replay à la fermeture
-    if (fun.lastReplayUrl) {
-      URL.revokeObjectURL(fun.lastReplayUrl);
-      fun.lastReplayUrl = null;
-      $('#replay-video').src = '';
-    }
+    releaseFunReplay(); // P0 §10 : révoquer l'Object URL du replay à la fermeture
   });
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopFunLoop();
     finishFun();
   }));
   $('#result-retry')?.addEventListener('click', guarded(() => {
+    releaseFunReplay();
     closeCamera();
     enterFunCalibration(true); // remplace le résultat : la pile reste bornée
   }));
   $('#run-flip')?.addEventListener('click', guarded(() => nextCamera()));
   $('#result-home')?.addEventListener('click', guarded(() => {
+    releaseFunReplay(); // critère 12 : zéro URL orpheline (show() direct ≠ onBack)
     closeCamera();
     magic.setEnabled(false);
     router.show('home', { transition: 'back' });

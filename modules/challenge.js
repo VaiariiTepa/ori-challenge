@@ -6,7 +6,7 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos } from './storage.js';
+import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
@@ -60,7 +60,16 @@ function getFps(t) {
 /* ---------- Configuration ---------- */
 
 function renderConfig() {
-  const rec = getRecord('challenge');
+  // §9.1 : le record affiché est celui de la CONFIG COURANTE (tempo + durée +
+  // vitesse + métrique) — jamais le max de configs incompatibles.
+  const key = metricKeyOf({
+    mode: 'challenge',
+    tempo: session.tempo,
+    duration: session.duration,
+    speed: session.speed,
+    metric: tempos[session.tempo].metric
+  });
+  const rec = getRecord('challenge', key);
   $('#config-record').textContent = rec > 0 ? `Record : ${rec}` : 'Pas encore de record';
   renderTempoPills();
   renderDurationPills();
@@ -559,9 +568,17 @@ function finishRun() {
   // Mode Magique : explosion finale + désactivation. Densité proportionnelle
   // à la performance vs record (cohérence globale de l'effort) : premier run
   // ou record battu → explosion max (intensity 1), sinon ratio score/record.
+  // §9.1 : le record de référence est celui de la CLÉ du run en cours.
+  const runKey = metricKeyOf({
+    mode: 'challenge',
+    tempo: session.tempo,
+    duration: session.duration,
+    speed: session.speed,
+    metric: tempos[session.tempo].metric
+  });
   if (magic.enabled && window.__lastLm) {
     const score = tempos[session.tempo].metric === 'peak' ? Math.round(m.peak * 10) / 10 : m.count;
-    const rec0 = getRecord('challenge');
+    const rec0 = getRecord('challenge', runKey);
     const finalIntensity = rec0 > 0 ? Math.min(1, score / rec0) : 1;
     magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
     setTimeout(() => magic.setEnabled(false), 800);
@@ -581,6 +598,7 @@ function finishRun() {
     date: new Date().toISOString(),
     tempo: session.tempo,
     speed: session.speed,
+    metricKey: runKey,
     blob
   };
   showResult();
@@ -590,7 +608,8 @@ function finishRun() {
 
 function showResult() {
   const r = session.result;
-  const rec = getRecord('challenge');
+  // §9.1 : comparaison DANS la clé du run (jamais 15 s vs 60 s, count vs peak).
+  const rec = getRecord('challenge', r.metricKey);
   const isRecord = r.score > rec;
 
   $('#result-score').textContent = r.metric === 'peak' ? r.score.toFixed(1) : String(r.score);
@@ -629,7 +648,10 @@ function showResult() {
     regularity: r.reg,
     duration: r.duration,
     date: r.date,
-    recordBreak: isRecord
+    recordBreak: isRecord,
+    tempo: r.tempo,
+    speed: r.speed,
+    metric: r.metric
   });
 
   router.show('result', { transition: 'forward', replace: true });
@@ -675,14 +697,29 @@ function onFlipCamera() {
 }
 
 function onRetry() {
+  releaseReplay();
   closeCamera();
   enterCalibration(true); // remplace l'écran courant (pas de doublon dans la pile)
 }
 
 function onGoHome() {
+  releaseReplay();
   closeCamera();
   stopRunLoop();
   router.show('home', { transition: 'back' });
+}
+
+/** Révoque l'Object URL du replay (critère 12 : zéro URL orpheline après un
+ *  cycle). Appelé sur TOUS les chemins de sortie du résultat — le clic
+ *  #result-home/#result-retry passe par router.show() direct (le hook
+ *  onBack('result') n'est déclenché que par le bouton back matériel). */
+function releaseReplay() {
+  if (session.lastReplayUrl) {
+    URL.revokeObjectURL(session.lastReplayUrl);
+    session.lastReplayUrl = null;
+    const v = $('#replay-video');
+    if (v) v.src = '';
+  }
 }
 
 function onReplayToggle() {
@@ -780,12 +817,7 @@ function initChallenge() {
   router.onBack('result', () => {
     if (state.get().selectedMode !== 'challenge') return;
     closeCamera();
-    // P0 §10 : révoquer l'Object URL du replay à la fermeture
-    if (session.lastReplayUrl) {
-      URL.revokeObjectURL(session.lastReplayUrl);
-      session.lastReplayUrl = null;
-      $('#replay-video').src = '';
-    }
+    releaseReplay(); // P0 §10 : révoquer l'Object URL du replay à la fermeture
   });
 
   // Résultat

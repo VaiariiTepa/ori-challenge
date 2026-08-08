@@ -11,8 +11,14 @@
   --surface: rgba(255, 255, 255, 0.06);
   --surface-solid: #1A1A1A;
   --primary: #E11D48;
-  --primary-grad: linear-gradient(135deg, #E11D48 0%, #FB7185 100%);
+  /* §16.15 WCAG AA : le texte blanc des CTA doit rester ≥ 4.5:1 sur TOUT le
+     dégradé — #FB7185 (2.7:1) échouait ; la borne claire descend à #E11D48
+     (4.67:1 sur blanc) et le centre (~#D01A42) reste ≥ 5:1. */
+  --primary-grad: linear-gradient(135deg, #BE123C 0%, #E11D48 100%);
   --secondary: #FB7185;
+  /* Texte accent (timer danger, GO, actions danger) : token SÉPARÉ du fond —
+     #E11D48 en texte sur #0A0A0A ne fait que 4.2:1 (< 4.5 AA). */
+  --accent-text: #FB7185;
   --text: #FAFAFA;
   --text-muted: #A3A3A3;
   --success: #22C55E;
@@ -114,6 +120,8 @@
   --surface-solid: #FFFFFF;
   --text: #0A0A0A;
   --text-muted: #525252;
+  /* Mode clair : rose plus foncé pour rester ≥ 4.5:1 sur #FAFAFA */
+  --accent-text: #BE123C;
   --border: rgba(0, 0, 0, 0.1);
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.12);

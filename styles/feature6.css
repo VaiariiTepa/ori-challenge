@@ -92,7 +92,7 @@
 
 .config-danger .btn-secondary.danger {
   border-color: var(--primary);
-  color: var(--primary);
+  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */
   background: rgba(225, 29, 72, 0.08);
 }
 
@@ -194,6 +194,9 @@
   color: var(--text-muted);
   font-size: 13px;
   padding: var(--space-sm) var(--space-lg);
+  min-height: 44px; /* §16.15 : touch target ≥ 44 px */
+  display: inline-flex;
+  align-items: center;
 }
 
 /* ============================================================

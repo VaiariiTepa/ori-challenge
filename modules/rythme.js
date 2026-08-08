@@ -8,7 +8,7 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos } from './storage.js';
+import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
@@ -49,7 +49,9 @@ const $ = (s) => document.querySelector(s);
 /* ---------- Config Rythmé ---------- */
 
 function renderRythmeConfig() {
-  const rec = getRecord('rythme');
+  // §9.1 : record de la DURÉE courante (le track est un contexte musical :
+  // même unité et même durée → scores comparables entre pistes).
+  const rec = getRecord('rythme', metricKeyOf({ mode: 'rythme', duration: rythme.duration }));
   $('#rythme-record').textContent = rec > 0 ? `Record : ${rec}` : 'Pas encore de record';
   renderTrackPills();
   renderLoopControls();
@@ -657,7 +659,8 @@ function finishRythme() {
 
   // Record lu UNE fois : réutilisé pour l'intensité de l'explosion finale ET
   // pour l'affichage Résultat (pas de double lecture localStorage).
-  const rec = getRecord('rythme');
+  // §9.1 : clé du run en cours (durée) — jamais une comparaison 15 s vs 60 s.
+  const rec = getRecord('rythme', metricKeyOf({ mode: 'rythme', duration: rythme.duration }));
 
   // Mode Magique : explosion finale + désactivation. Densité proportionnelle
   // à la performance vs record (cohérence globale de l'effort) : premier run
@@ -683,6 +686,7 @@ function finishRythme() {
     duration: rythme.duration,
     date: new Date().toISOString(),
     track: rythme.trackId,
+    metricKey: metricKeyOf({ mode: 'rythme', duration: rythme.duration }),
     blob
   };
   rythme.result = result;
@@ -725,7 +729,8 @@ function finishRythme() {
     regularity: m.reg,
     duration: rythme.duration,
     date: result.date,
-    recordBreak: isRecord
+    recordBreak: isRecord,
+    metric: 'count'
   });
 
   router.show('result', { transition: 'forward', replace: true });
@@ -753,6 +758,17 @@ async function onRythmeLancer() {
     return;
   }
   startRythmeCountdown();
+}
+
+/** Révoque l'Object URL du replay Rythmé (critère 12). Appelé sur tous les
+ *  chemins de sortie du résultat (home, back matériel). */
+function releaseRythmeReplay() {
+  if (rythme.lastReplayUrl) {
+    URL.revokeObjectURL(rythme.lastReplayUrl);
+    rythme.lastReplayUrl = null;
+    const v = $('#replay-video');
+    if (v) v.src = '';
+  }
 }
 
 function initRythme() {
@@ -831,12 +847,7 @@ function initRythme() {
     if (state.get().selectedMode !== 'rythme') return;
     closeCamera();
     stopPlayback();
-    // P0 §10 : révoquer l'Object URL du replay à la fermeture
-    if (rythme.lastReplayUrl) {
-      URL.revokeObjectURL(rythme.lastReplayUrl);
-      rythme.lastReplayUrl = null;
-      $('#replay-video').src = '';
-    }
+    releaseRythmeReplay(); // P0 §10 : révoquer l'Object URL du replay à la fermeture
   });
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopRythmeLoop();
@@ -849,10 +860,12 @@ function initRythme() {
     $('#magic-live').setAttribute('aria-checked', String(rythme.magic));
   }));
   $('#result-home')?.addEventListener('click', guarded(() => {
+    releaseRythmeReplay(); // critère 12 : zéro URL orpheline (show() direct ≠ onBack)
     closeCamera();
     stopPlayback();
     router.show('home', { transition: 'back' });
   }));
+
   $('#share-card')?.addEventListener('click', guarded(async () => {
     if (!rythme.result) return;
     const res = await shareCard(rythme.result);

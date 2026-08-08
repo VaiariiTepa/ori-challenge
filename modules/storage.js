@@ -64,10 +64,59 @@ function saveSession(session) {
     challengesWon: session.challengesWon ?? 0,
     duration: session.duration ?? 0,
     date: session.date || new Date().toISOString(),
-    recordBreak: !!session.recordBreak
+    recordBreak: !!session.recordBreak,
+    // §9.1 : métadonnées de config (permet une clé composite de record).
+    tempo: session.tempo,
+    speed: session.speed,
+    metric: session.metric,
+    // Clé composite typée — PAS de comparaison de scores incompatibles
+    // (15 s vs 60 s, count vs peak) : chaque record vit dans sa clé.
+    metricKey: session.metricKey || metricKeyOf(session)
   });
   set(KEYS.history, h.slice(-200)); // garde 200 dernières sessions
   return h;
+}
+
+/* ---------- Clés composites de records (§9.1) ----------
+   Un record n'est comparé que DANS sa clé : deux sessions ne sont
+   comparables que si même mode + même configuration mesurable.
+   - challenge : `challenge:${tempo}:${duration}:${speed}:${metric}`
+     (sprint 15 s count ≠ endurance 60 s count ≠ cadence peak)
+   - fun :       `fun:${duration}:points`
+   - rythme :    `rythme:${duration}:count` (le track est un contexte musical,
+     pas une métrique de performance : même unité, même durée → comparable) */
+
+function metricKeyOf(s) {
+  const dur = s.duration || 30000;
+  if (s.mode === 'challenge') {
+    // Session sans tempo (legacy pré-metricType) → clé `legacy` : on ne sait
+    // PAS si le vieux score était un sprint ou un endurance → on ne l'attribue
+    // à aucune config précise (pas de comparaison inventée).
+    if (!s.tempo) return `challenge:legacy:${dur}:${s.metric || 'count'}`;
+    return `challenge:${s.tempo}:${dur}:${s.speed || 'standard'}:${s.metric || 'count'}`;
+  }
+  if (s.mode === 'fun') return `fun:${dur}:points`;
+  if (s.mode === 'rythme') return `rythme:${dur}:count`;
+  return `${s.mode}:legacy`;
+}
+
+/** Clé de record par défaut d'un mode (affichage carte Home / stats). */
+function defaultMetricKey(mode) {
+  if (mode === 'challenge') return 'challenge:sprint:15000:standard:count';
+  if (mode === 'fun') return 'fun:30000:points';
+  if (mode === 'rythme') return 'rythme:30000:count';
+  return `${mode}:legacy`;
+}
+
+/**
+ * Record max par mode. Avec `key` : comparaison STRICTE dans la clé composite
+ * (scores homogènes uniquement — §9.1). Sans `key` : max par mode toutes
+ * sessions confondues (compat historique ; ne doit PAS servir à déclarer un
+ * record battu — toujours passer la clé pour isRecord).
+ */
+function getRecord(mode, key) {
+  const h = getHistory().filter((s) => s.mode === mode && (!key || s.metricKey === key || metricKeyOf(s) === key));
+  return h.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
 }
 
 /** Patch une session existante (ex. shared: true après un partage réussi). */
@@ -89,12 +138,6 @@ function deleteSession(id) {
 function clearHistory() {
   remove(KEYS.history);
   return [];
-}
-
-/* Records max par mode (et par vitesse si fournie) */
-function getRecord(mode) {
-  const h = getHistory().filter(s => s.mode === mode);
-  return h.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
 }
 
 /* ---------- Calibration ---------- */
@@ -253,6 +296,7 @@ async function purgeAllData() {
 export {
   get, set,
   getHistory, saveSession, updateSession, deleteSession, clearHistory, getRecord,
+  metricKeyOf, defaultMetricKey,
   getCalibration, saveCalibration, clearCalibration,
   getSettings, saveSettings,
   isOnboardingDone, markOnboardingDone,

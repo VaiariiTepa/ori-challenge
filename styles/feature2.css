@@ -223,7 +223,7 @@
 }
 
 .countdown-num.count-go {
-  color: var(--primary);
+  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */
   animation: countGo 500ms var(--ease-spring-expressive);
 }
 
@@ -333,7 +333,7 @@
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.12em;
-  color: var(--primary);
+  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */
   z-index: 5;
 }
 
@@ -360,7 +360,7 @@
 }
 
 .run-timer.danger {
-  color: var(--primary);
+  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */
   animation: timerPulse 0.5s infinite;
 }
 

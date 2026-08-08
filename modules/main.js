@@ -6,7 +6,7 @@
 
 import { state, MODES } from './state.js';
 import { router } from './router.js';
-import { getSettings, getRecord, getHistory } from './storage.js';
+import { getSettings, getRecord, getHistory, defaultMetricKey } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
@@ -29,7 +29,9 @@ function renderHome() {
 
   for (const id of Object.keys(MODES)) {
     const m = MODES[id];
-    const record = getRecord(id);
+    // §9.1 : le record affiché sur la carte est celui de la clé par défaut du
+    // mode (config de référence) — jamais le max de métriques incompatibles.
+    const record = getRecord(id, defaultMetricKey(id));
 
     const card = document.createElement('button');
     card.className = 'mode-card';
