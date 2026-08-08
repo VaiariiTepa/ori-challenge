@@ -14,22 +14,15 @@ import {
 } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 } from './video.js';
-import { loadModel, detect, buildSignal, counter } from './modes.js';
+import { loadModel, detect, buildSignal, counter, OneEuro } from './modes.js';
 import { magic } from './magic.js';
 import { earcon } from './audio.js';
 import { shareCard, shareVideo } from './share.js';
 import { showToast } from './toast.js';
-
-/* ---------- Types de mouvement (CDC §6.10) ---------- */
-
-const MOVE_TYPES = {
-  bassin:   { id: 'bassin', label: 'Fa’arapu',  base: 10 },
-  tete:     { id: 'tete', label: 'Tête',        base: 12 },
-  bras:     { id: 'bras', label: 'Bras',        base: 15 },
-  combine:  { id: 'combine', label: 'Combinaison', base: 25 }
-};
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed } from './calibration.js';
+import { detectMoveTypes, MOVE_TYPES } from './move-types.js';
 
 /* ---------- Défis surprises (CDC §5.3) — machine d'état P0 §7 ----------
    Chaque défi a une condition MESURABLE (compteur) indépendante du FPS.
@@ -39,6 +32,7 @@ const CHALLENGES = [
   { id: 'double', label: 'Double ta cadence !', mult: 2, type: 'difficile', need: 3, target: 'cadence' },
   { id: 'plus5', label: '5 départs rapides !', mult: 1.5, type: 'simple', need: 5, target: 'move' },
   { id: 'bras', label: 'Bras en l’air !', mult: 1.5, type: 'simple', need: 4, target: 'bras' },
+  { id: 'jambes', label: 'Fais bouger tes jambes !', mult: 1.5, type: 'simple', need: 4, target: 'jambes' },
   { id: 'explosif', label: 'Tout en puissance !', mult: 2, type: 'difficile', need: 3, target: 'cadence' },
   { id: 'combine', label: 'Varie les mouvements !', mult: 1.5, type: 'simple', need: 3, target: 'variety' }
 ];
@@ -55,6 +49,7 @@ function challengeProgress(ch, types) {
   switch (ch.target) {
     case 'move': return 1;                              // chaque départ de mouvement
     case 'bras': return types.has('bras') ? 1 : 0;      // mouvements de bras
+    case 'jambes': return types.has('jambes') ? 1 : 0;  // mouvements de jambes (P1-2)
     case 'cadence': return types.size >= 2 ? 1 : 0;     // intensité (multi-mouvements)
     case 'variety': return fun.varietyTypes.size >= 2 ? 1 : 0;
     default: return 1;
@@ -83,7 +78,9 @@ const fun = {
   challengeCount: 0,
   lastMovementT: 0,
   lastMoveSlot: -1,  // P1.C bis : créneau 150 ms du gate d'événements (FPS-indépendant)
-  prevT: 0,           // P1.C : timestamp précédent (ms) pour vélocités/s
+  effortSmooth: 0,    // lissage EMA de l'effort du spawn de score (anti-clignotement densité)
+  prevT: null,        // P1.C : timestamp précédent (ms) pour vélocités/s (sentinelle null)
+  typeActiveUntil: {}, // P1-1 : fenêtre 500 ms des types encore actifs
   result: null,
   prevLm: null,
   lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement)
@@ -135,11 +132,14 @@ let calVfc = null;
 let calStart = 0;
 let calSessionToken = 0; // cause P0.B : ignore les callbacks/anciens de session précédente
 let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter
+let calCenter = null;    // P2-1 : centre du corps (check « still »)
+let calStillFrames = 0;  // P2-1 : frames consécutives stables
 let launching = false; // anti double-trigger du départ direct
 let funRunning = false;   // P1.D : la boucle run tourne
 let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
 let funFinishPromise = null;
 let funCountdownToken = 0; // P0 5.2 : annulation du countdown Fun
+let funWatchdog = null;   // P2-3 : watchdog de fin de run (Date.now, indépendant des frames)
 
 function enterFunCalibration(replace = false) {
   // --- Réinitialisation complète de l'état de calibration (P0.B) ---
@@ -149,6 +149,8 @@ function enterFunCalibration(replace = false) {
   counter.speed = 'standard';    // profil neutre pour la calibration
   calStart = 0;
   calValidFrames = 0;
+  calCenter = null;
+  calStillFrames = 0;
   fun.prevLm = null;
   calSessionToken++;             // toute callback async/detection d'avant est ignorée
   const token = calSessionToken;
@@ -166,7 +168,7 @@ function enterFunCalibration(replace = false) {
   startCamera().then(() => {
     if (token !== calSessionToken || calPhase === 'failed') return; // session périmée
     setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
-    calStart = Date.now();
+    calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
 }
@@ -201,6 +203,7 @@ function attachVideoToStage() {
   if (!stage) return;
   video.className = 'cam-video';
   stage.appendChild(video);
+  applyMirror(); // P0-4 : la classe miroir suit le conteneur (canvas créés après inclus)
 }
 
 /** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
@@ -295,7 +298,23 @@ function tickCal(t) {
     frame: inFrame,
     light: true
   };
-  ['pose', 'angle', 'frame', 'light'].forEach((k) => {
+  // P2-1 : « still » = cadre stable (pas de secousse caméra) — centre du corps
+  // sans saut brusque. Pure indication UI : ne bloque jamais la calibration.
+  const sc = lm[11] && lm[12] && lm[23] && lm[24]
+    ? {
+        x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
+        y: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4
+      }
+    : null;
+  if (sc) {
+    if (calCenter) {
+      const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
+      calStillFrames = jump < 0.04 ? calStillFrames + 1 : 0;
+    }
+    calCenter = sc;
+  }
+  checks.still = calStillFrames >= 15; // ~0,6 s de cadre stable
+  ['pose', 'angle', 'frame', 'light', 'still'].forEach((k) => {
     const el = document.querySelector(`[data-check="${k}"]`);
     if (el) el.classList.toggle('ok', checks[k] ?? true);
   });
@@ -328,7 +347,8 @@ function tickCal(t) {
       }
       amps.sort((a, b) => a - b);
       counter.setCalibration(amps[1]); // médiane de 3
-      saveCalibration({ calAmp: counter.calAmp });
+      // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
+      saveCalibration(calibrationFromCounter(counter, getCameraState()));
       setCalStatus('Calibration réussie ! Lancement…');
       const okToken = calSessionToken;
       setTimeout(() => {
@@ -336,7 +356,7 @@ function tickCal(t) {
         stopCalLoop();
         startFunCountdown();
       }, 600);
-    } else if (t - calStart > 12000 && n < 2) {
+    } else if (calTimeoutElapsed(t, calStart) && n < 2) {
       calPhase = 'failed';
       setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
       const failToken = calSessionToken;
@@ -344,7 +364,7 @@ function tickCal(t) {
         if (failToken !== calSessionToken) return;
         calPhase = 'learning';
         counter.reset();
-        calStart = Date.now();
+        calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
       }, 1500);
     }
@@ -401,9 +421,12 @@ function startFunRun() {
   fun.challengeDone = false;
   fun.challengeCount = 0;
   fun.prevLm = null;
-  fun.prevT = 0;         // P1.C : repart de zéro (pas de dt abusif au 1er tick)
+  fun.prevT = null;      // P1.C : repart de zéro (pas de dt abusif au 1er tick)
   fun.lastMovementT = 0; // P1.C bis : reset du gate entre deux runs
   fun.lastMoveSlot = -1; // P1.C bis : reset du créneau (état module partagé)
+  fun.effortSmooth = 0;  // lissage effort remis à zéro (pas de densité héritée d'un run précédent)
+  fun.typeActiveUntil = {}; // P1-1 : fenêtre de types actifs remise à neuf
+  funSmooth = null;       // P2-4 : filtres OneEuro neufs par run
   funRunning = true;      // P1.D : cycle de vie de la boucle
   funFinishing = false;
 
@@ -421,9 +444,15 @@ function startFunRun() {
     if (stage) stage.appendChild(canvas);
   }
   magic.attach(canvas);
+  applyMirror(); // P0-4 : le canvas magique hérite du miroir front
 
   startRec();
   startFunLoop();
+  // P2-3 : watchdog de fin de run — le timer ne doit PAS dépendre des frames
+  // vidéo (si le flux se fige, la session se termine quand même).
+  funWatchdog = setInterval(() => {
+    if (funRunning && Date.now() - fun.startAt >= fun.duration) finishFun();
+  }, 250);
   showToast('🎉 Danse libre ! Accumule des points Fun !', 2500);
   earcon('go');
 }
@@ -444,6 +473,7 @@ function startFunLoop() {
 function stopFunLoop() {
   if (fun.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(fun.vfc);
   if (fun.raf) cancelAnimationFrame(fun.raf);
+  if (funWatchdog) { clearInterval(funWatchdog); funWatchdog = null; }
   fun.vfc = fun.raf = null;
 }
 
@@ -455,43 +485,24 @@ function funFps(t) {
     : (fun.fpsWindow.length - 1) * 1000 / (fun.fpsWindow.at(-1) - fun.fpsWindow[0]);
 }
 
-/** Détection des types de mouvement par vélocité (unités/s, normalisée par le
- *  torse) — indépendante du FPS (P1.C). Le déplacement entre frames est divisé
- *  par le dt réel, borné, pour obtenir une vitesse par seconde ; on lisse. */
-function detectMoveTypes(lm, torso, t) {
-  const types = new Set();
-  const dtMs = fun.prevT ? (t - fun.prevT) : 1;
-  const dt = Math.min(Math.max(dtMs / 1000, 1 / 240), 1 / 8); // borné 8–240ms
-  fun.prevT = t;
-  if (!fun.prevLm || !torso) {
-    fun.prevLm = mapLmRef(lm);
-    return types;
+/* ---------- Lissage OneEuro pour la détection (P2-4) ---------- */
+
+const SMOOTH_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+let funSmooth = null;
+
+/** Lisse les joints utilisés par la détection Fun (réduit les faux types de
+ *  mouvement dus au tremblement de la pose). Remis à neuf à chaque run. */
+function smoothForDetection(lm, t) {
+  if (!funSmooth) {
+    funSmooth = {};
+    for (const i of SMOOTH_JOINTS) funSmooth[i] = { x: new OneEuro(1, 0.007), y: new OneEuro(1, 0.007) };
   }
-
-  const vel = (i) => {
-    const a = fun.prevLm[i], b = lm[i];
-    const dist = Math.hypot(b.x - a.x, b.y - a.y) / torso;
-    return dist / dt; // vitesse /s, indépendante du nombre de frames/s
-  };
-
-  const vHip = vel(23) + vel(24);
-  const vNose = vel(0);
-  const vHands = vel(15) + vel(16) + vel(11) + vel(12);
-
-  const HIP = 0.5, NOSE = 0.6, HAND = 0.5; // seuils en unités normalisées/seconde
-  if (vHip > HIP) types.add('bassin');
-  if (vNose > NOSE) types.add('tete');
-  if (vHands > HAND) types.add('bras');
-
-  fun.prevLm = mapLm(lm);
-  return types;
+  return lm.map((p, i) => {
+    const f = funSmooth[i];
+    if (!p || !f) return p;
+    return { ...p, x: f.x.filter(p.x, t), y: f.y.filter(p.y, t) };
+  });
 }
-
-/** Clone des landmarks (références stables pour la vélocité inter-frame). */
-function mapLmRef(lm) {
-  return lm.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility }));
-}
-const mapLm = (lm) => mapLmRef(lm);
 
 /** Score Fun d'un événement (CDC §6.10) */
 function scoreEvent(types, now) {
@@ -549,16 +560,28 @@ function tickFun(t) {
   setLastLandmarks(lm);
   window.__lastLm = lm;
   if (lm) {
-    const sig = buildSignal(lm, res.worldLandmarks);
+    // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
+    const slm = smoothForDetection(lm, t);
+    const sig = buildSignal(slm, res.worldLandmarks);
     // torso approximatif pour normaliser les vélocités
     const torso = Math.hypot(
-      (lm[11].x + lm[12].x) / 2 - (lm[23].x + lm[24].x) / 2,
-      (lm[11].y + lm[12].y) / 2 - (lm[23].y + lm[24].y) / 2
+      (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,
+      (slm[11].y + slm[12].y) / 2 - (slm[23].y + slm[24].y) / 2
     ) || 1e-3;
-    const types = detectMoveTypes(lm, torso, t);
+    // Détection étendue (P1-2) : tête, bassin, bras, mains, genoux, jambes.
+    // Retourne aussi `speeds` (vélocité par joint) pour ancrer les effets.
+    const { types, speeds } = detectMoveTypes(slm, torso, t, fun);
 
-    // Déclencheurs gestuels magiques avancés (hanches, mains, bras)
+    // Déclencheurs gestuels magiques avancés (hanches, mains, clap, poussière bras+jambes)
     magic.processLandmarks(lm);
+
+    // P1-1 : fenêtre glissante 500 ms des types encore actifs (activeTypes était mort)
+    const nowActive = Date.now();
+    for (const ty of types) fun.typeActiveUntil[ty] = nowActive + 500;
+    fun.activeTypes = new Set(Object.keys(fun.typeActiveUntil).filter((k) => fun.typeActiveUntil[k] >= nowActive));
+
+    // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
+    if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
 
     // P1.C bis : gate d'événements par CRÉNEAU de temps de trajectoire (150 ms),
     // indépendant de la grille de frames. L'ancien seuil `t - lastMovementT > 150`
@@ -581,17 +604,30 @@ function tickFun(t) {
       // P0 §7 : progression du défi actif (condition mesurable)
       advanceChallenge(types, now);
 
-      // Mode Magique : spawn depuis les points du squelette (intensité = nb types)
-      const intensity = types.size;
-      const anchor = lm[types.has('bassin') ? 23 : types.has('tete') ? 0 : 15];
-      magic.trigger(anchor, intensity);
+      // Mode Magique : spawn depuis le JOINT LE PLUS RAPIDE (P1-3).
+      // Effort = vitesse max du joint (u/s, 0.5..3 → 0..1) — cohérent avec la
+      // densité des signatures magiques : mouvement violent → plus d'emojis.
+      let anchorIdx = 23;
+      let best = 0;
+      for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
+      const anchor = lm[anchorIdx] || lm[23];
+      const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
+      // Lissage temporel (EMA 0.4) : un geste irrégulier fait osciller `best`
+      // d'une frame à l'autre — l'effort lissé évite que la densité du spawn
+      // de score clignote (même règle que les signatures magiques).
+      fun.effortSmooth += 0.4 * (effortRaw - fun.effortSmooth);
+      const effort = fun.effortSmooth;
+      // countForIntensity : entrée 1..5 → 3..5 emojis (6..8 en Fun boosté) —
+      // un geste léger reste visible, un geste violent double presque.
+      magic.trigger(anchor, 1 + Math.round(effort * 4));
 
-      // Dizaine Fun : +10 bonus (CDC §6.10)
+      // Dizaine Fun : +10 bonus (CDC §6.10) — célébration proportionnelle à
+      // l'effort de l'événement (explosion 50..100 % du count, ×2 en Fun).
       const prevTens = Math.floor((fun.points - score.points) / 100);
       const nowTens = Math.floor(fun.points / 100);
       if (nowTens > prevTens) {
         fun.points += 10;
-        magic.explosionAtNormalized(anchor, 12);
+        magic.explosionAtNormalized(anchor, 12, effort);
         earcon('dizaine');
         showToast('🎉 +10 dizaine !', 2500);
       }
@@ -600,7 +636,7 @@ function tickFun(t) {
       maybeSpawnChallenge(now);
     }
 
-    // Accélération → traînée d'effets supplémentaires
+    // Accélération → traînée d'effets supplémentaires (P1-1 : désormais fonctionnel)
     if (sig.deg !== undefined && sig.deg <= 35 && fun.activeTypes.size >= 2) {
       magic.trigger(lm[23], 3);
     }
@@ -622,7 +658,7 @@ function tickFun(t) {
   timer.classList.toggle('warning', remain < 5000 && remain >= 3000);
   timer.classList.toggle('danger', remain < 3000);
 
-  paintRec({ landmarks: lm, count: Math.floor(fun.displayPoints), startAt: fun.startAt, duration: fun.duration, fps });
+  paintRec({ landmarks: lm, count: Math.floor(fun.displayPoints), startAt: fun.startAt, duration: fun.duration, fps, label: 'PTS FUN' });
 
   if (remain <= 0) finishFun();
 }
@@ -767,7 +803,10 @@ function initFun() {
   $('#fun-back')?.addEventListener('click', guarded(() => router.back()));
   $('#fun-cta')?.addEventListener('click', guarded(async () => {
     if (launching) return;
-    if (!getCalibration()) {
+    // P0-3 : calibration absente OU invalide pour la caméra courante → calibrer
+    const cal = getCalibration();
+    if (needsRecalibration(cal, getCameraState())) {
+      if (cal) showToast('Caméra changée — recalibration nécessaire.');
       enterFunCalibration();
       return;
     }
@@ -788,7 +827,9 @@ function initFun() {
     enterFunCalibration(true); // remplace l'écran courant : pile bornée
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
-    if (getCalibration()) {
+    // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
+    const cal = getCalibration();
+    if (cal && !needsRecalibration(cal, getCameraState())) {
       stopCalLoop();
       startFunCountdown();
     } else {
@@ -850,7 +891,7 @@ function initFun() {
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!fun.result) return;
-    const res = await shareVideo();
+    const res = await shareVideo(fun.result.blob);
     if (res?.ok) updateSession(fun.result.id, { shared: true });
   }));
   $('#replay-play')?.addEventListener('click', guarded(() => {
@@ -858,6 +899,12 @@ function initFun() {
     if (!v.src) return;
     if (v.paused) v.play();
     else v.pause();
+  }));
+
+  // P1-5 : recalcule la surface magique quand le layout change (rotation, barre d'adresse)
+  window.addEventListener('resize', guarded(() => {
+    updateMagicSurface();
+    magic.resize();
   }));
 }
 

@@ -448,6 +448,36 @@ console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, tra
   assert('aucun callout quand désactivé', magic.callouts.length === 0);
 }
 
+/* --- 9. Lissage temporel EMA de l'intensité (anti-clignotement densité) --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  // Seed : le 1er échantillon passe à PLEINE force (pas de ramp-in sur le 1er
+  // geste d'un run — le premier clap d'une session ne doit pas être atténué).
+  const s1 = magic._smooth('k', 1.0);
+  assert('_smooth : 1er échantillon à pleine force (seed raw)', Math.abs(s1 - 1.0) < 1e-9, `s1=${s1}`);
+  // Geste constant : reste constant (pas de clignotement)
+  const s2 = magic._smooth('k', 1.0);
+  assert('_smooth : geste constant → valeur stable', Math.abs(s2 - 1.0) < 1e-9, `s2=${s2}`);
+  // Geste irrégulier : un échantillon faible est ATTUÉNU (0.2 brut → lissé > 0.2)
+  const s3 = magic._smooth('k', 0.2);
+  assert('_smooth : échantillon faible atténué (pas de chute brutale)',
+    s3 > 0.2 && s3 < s2, `s3=${s3}`);
+  // Inactif (0) → décroissance progressive vers 0
+  const s4 = magic._smooth('k', 0);
+  const s5 = magic._smooth('k', 0);
+  assert('_smooth : décroît quand inactif', s5 < s4 && s4 < s3, `s4=${s4} s5=${s5}`);
+  // Clés indépendantes (un geste ne pollue pas l'autre)
+  magic._smooth('k', 1.0);
+  const other = magic._smooth('other', 1.0);
+  assert('_smooth : clés indépendantes', Math.abs(other - 1.0) < 1e-9, `other=${other}`);
+  // Reset par clear() (disable) — pas d'intensité héritée d'un run précédent
+  magic.clear();
+  const afterClear = magic._smooth('k', 1.0);
+  assert('_smooth : repart à pleine force après clear (pas de mémoire inter-run)',
+    Math.abs(afterClear - 1.0) < 1e-9, `afterClear=${afterClear}`);
+}
+
 /* --- 7. Traînée déclenchée par un mouvement rapide de cheville (jambes) --- */
 {
   resetSystem();

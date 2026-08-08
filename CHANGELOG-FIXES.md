@@ -215,6 +215,22 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | **`hipJet` fixe** : le jet de hanches (fa'arapu + roulis continu) produisait toujours 7 émojis (12 en Fun) — un demi-tour lent et un fa'arapu vif rendaient pareil | `hipJet(lm, intensité)` : 3..7 émojis (6..14 en Fun) selon la vitesse ; branchement des DEUX déclencheurs — demi-tour : `\|vx\|/dt` (0,5→4 u/s), roulis : `hipSpeed` (0,9→4 u/s) | `tests/test-magic-triggers.js` : jet hanches fort > léger, léger ≥ 3, fort ≤ 7 (49/49) |
 | **Trail épaules fixe** : 1 seul cercle de poussière quelle que soit la vitesse de l'épaule | trail épaules : `1 + round(intensité × 2)` cercles (0,8→2 u/s → 1..3 par point — hi=2 pour que l'épaississement soit visible dès ~1,1 u/s, pas seulement sur les flicks violents) — le trail s'épaissit quand le bras bouge vite | lint + 53/53 |
 
+## Passe effets de score proportionnels (2026-08-07) — cohérence globale de l'effort
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Dizaine Fun fixe** : `explosionAtNormalized(anchor, 12)` — 12 particules quel que soit l'effort de l'événement | `magic.explosion(x, y, count, intensity)` + `explosionAtNormalized(lm, count, intensity)` : densité **50..100 %** du count selon l'intensité 0..1 (100..200 % en Fun) ; dizaine → `explosionAtNormalized(anchor, 12, effort)` où effort = vitesse max du joint (0,5→3 u/s) | `test-magic.js` 27/27 : explosion effort max > nul, 50 % = count/2, 100 % = count, Fun ×2 ≤ cap |
+| **Spawn de score Fun déconnecté de l'effort** : `magic.trigger(anchor, types.size)` — le NOMBRE de types actifs, pas la violence du geste (un geste seul violent et 3 types légers rendaient pareil) | effort = vitesse max du joint (u/s, 0,5→3 → 0..1) → `magic.trigger(anchor, 1 + round(effort × 4))` (1..5, mêmes bornes countForIntensity) | lint + E2E fun-fps 4/4 (score inchangé) |
+| **Explosion finale fixe** : `explosionAtNormalized(…, 20)` quel que soit le score vs record (Challenge + Rythmé) | intensité finale = `min(1, score/record)` — premier run ou record battu → explosion MAX ; score loin du record → célébration plus petite (l'effort vs la barre est lisible) | lint + E2E 26/26 |
+| **HipJet hanches (Challenge/Rythmé)** : déjà proportionnel (`p2p/calAmp` 1..5), inchangé — documenté | — | E2E FPS 0,00 % |
+
+## Passe lissage temporel de l'intensité (2026-08-07) — anti-clignotement
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Densité clignotante sur geste irrégulier** : la vitesse brute oscille d'une frame à l'autre (ex. dust bras 1..2 cercles alternés, épaules 1..3) — la densité des signatures et du spawn de score semblait pulsait au lieu de suivre l'effort | `magic.js` : `_smooth(key, raw)` — moyenne glissante exponentielle (EMA α=0,4) par geste (`_intSmooth`, reset dans `clear()`) ; **seed `?? raw` : le 1er geste d'un run passe à pleine force (pas de ramp-in atténué sur le clap d'ouverture)** ; appliquée à TOUTES les intensités de `processLandmarks` (clap, tête, genoux, bras, jambes, épaules, roulis + demi-tour hanches, tronc) avec décroissance vers 0 quand le geste est inactif (raw=0 — y compris `hipDir` sur frames sans demi-tour et `clap` pendant une perte de mains) ; `fun.js` : `fun.effortSmooth` (EMA) sur l'effort du spawn de score, reset au startRun | `test-magic-triggers.js` 59/59 : seed pleine force, geste constant stable, échantillon faible atténué, décroissance inactif, clés indépendantes, reset clear |
+| Risque de régression score : le lissage pourrait toucher le score si l'intensité y était utilisée | lissage purement VISUEL (les signatures et le spawn prennent l'intensité lissée, le score reste calculé sur les compteurs/multipliers bruts) | `test-fun-fps-e2e.py` écart 0,00 % (8700/8700/8700) |
+
 ## Passe callouts de gestes (2026-08-07) — import prototype AI Studio
 
 | Cause | Correction | Test |

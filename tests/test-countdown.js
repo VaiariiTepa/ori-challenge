@@ -59,18 +59,30 @@ function makeCountdown({ onRun, stepMs = 30, steps = 3 }) {
   }
 
   // --- 3. Countdown non annulé → run exactement une fois ---
+  // Anti-flake : on POLLE jusqu'à ce que le run soit réellement arrivé (sous
+  // charge parallèle, les timers peuvent être retardés — un délai fixe de
+  // 150 ms plantait en runCount=0). Vérifie ensuite l'unicité après une pause.
   {
     let runCount = 0;
     const cd = makeCountdown({ onRun: () => runCount++, stepMs: 30 });
-    await new Promise((r) => setTimeout(r, 5 * 30));
+    const deadline = Date.now() + 2000;
+    while (runCount === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
     assert('countdown complet → run exactement 1 fois', runCount === 1, `runCount=${runCount}`);
+    await new Promise((r) => setTimeout(r, 60));
+    assert('aucun 2e run après la fin', runCount === 1, `runCount=${runCount}`);
   }
 
   // --- 4. cancel après le run → aucun effet de bord ---
   {
     let runCount = 0;
     const cd = makeCountdown({ onRun: () => runCount++, stepMs: 30 });
-    await new Promise((r) => setTimeout(r, 5 * 30));
+    const deadline = Date.now() + 2000;
+    while (runCount === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert('run bien arrivé avant cancel', runCount === 1, `runCount=${runCount}`);
     cd.cancel();
     await new Promise((r) => setTimeout(r, 60));
     assert('cancel après run → toujours 1 seul run', runCount === 1);

@@ -11,13 +11,14 @@ import { state } from './state.js';
 import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 } from './video.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed } from './calibration.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon,
@@ -39,6 +40,7 @@ const rythme = {
   bpmEl: null,
   waveEl: null,
   raf: null,
+  fpsWindow: [],
   lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement/fermeture)
 };
 
@@ -196,6 +198,9 @@ let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false;
 let runFinishPromise = null;
 let rythmeCountdownToken = 0; // P0 5.2 : annulation du countdown Rythmé
+let watchdog = null;      // P2-3 : watchdog de fin de run (Date.now, indépendant des frames)
+let calCenter = null;     // P2-1 : centre du corps (check « still »)
+let calStillFrames = 0;   // P2-1 : frames consécutives stables
 
 function enterRythmeCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -218,7 +223,7 @@ function enterRythmeCalibration(replace = false) {
     if (token !== calSessionToken) return;        // session périmée
     if (calPhase === 'failed' || errMsg) return;   // erreur déjà affichée
     setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
-    calStart = Date.now();
+    calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
 }
@@ -253,6 +258,7 @@ function attachVideoToStage() {
   if (!stage) return;
   video.className = 'cam-video';
   stage.appendChild(video);
+  applyMirror(); // P0-4 : la classe miroir suit le conteneur
 }
 
 /** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
@@ -323,13 +329,7 @@ function stopCalLoop() {
   calVfc = calRaf = null;
 }
 
-function renderChecks() {
-  const keys = ['pose', 'angle', 'frame', 'light', 'still'];
-  for (const k of keys) {
-    const el = document.querySelector(`[data-check="${k}"]`);
-    if (el) el.classList.toggle('ok', false);
-  }
-}
+
 
 function tickCal(t) {
   const res = detect(t);
@@ -341,7 +341,34 @@ function tickCal(t) {
     return;
   }
   const sig = buildSignal(lm, res.worldLandmarks);
-  const { signalA, signalB, visMin, visAvg, inFrame } = sig;
+  const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
+
+  // P2-1 : cases de calibration alimentées (elles restaient toutes à false en Rythmé)
+  const toggles = {
+    pose: visMin > 0.5,
+    angle: deg <= 35,
+    frame: inFrame,
+    light: true
+  };
+  // still : cadre stable (indication UI, non bloquant)
+  const sc = lm[11] && lm[12] && lm[23] && lm[24]
+    ? {
+        x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
+        y: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4
+      }
+    : null;
+  if (sc) {
+    if (calCenter) {
+      const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
+      calStillFrames = jump < 0.04 ? calStillFrames + 1 : 0;
+    }
+    calCenter = sc;
+  }
+  toggles.still = calStillFrames >= 15;
+  for (const [k, v] of Object.entries(toggles)) {
+    const el = document.querySelector(`[data-check="${k}"]`);
+    if (el) el.classList.toggle('ok', v);
+  }
 
   // P0.C : fenêtre stable de frames valides (pose + cadrage obligatoires)
   if (!(visMin > 0.5 && inFrame)) {
@@ -369,7 +396,8 @@ function tickCal(t) {
       }
       amps.sort((a, b) => a - b);
       counter.setCalibration(amps[1]);
-      saveCalibration({ calAmp: counter.calAmp });
+      // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
+      saveCalibration(calibrationFromCounter(counter, getCameraState()));
       setCalStatus('Calibration réussie ! Lancement…');
       const okToken = calSessionToken;
       setTimeout(() => {
@@ -377,7 +405,7 @@ function tickCal(t) {
         stopCalLoop();
         startRythmeCountdown();
       }, 600);
-    } else if (t - calStart > 12000 && n < 2) {
+    } else if (calTimeoutElapsed(t, calStart) && n < 2) {
       calPhase = 'failed';
       setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
       const reToken = calSessionToken;
@@ -385,7 +413,7 @@ function tickCal(t) {
         if (reToken !== calSessionToken) return;
         calPhase = 'learning';
         counter.reset();
-        calStart = Date.now();
+        calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
       }, 1500);
     }
@@ -478,6 +506,10 @@ function startRythmeRun() {
   runRunning = true;      // P1.D : cycle de vie boucle run
   runFinishing = false;
   startRythmeLoop();
+  // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
+  watchdog = setInterval(() => {
+    if (runRunning && Date.now() - rythme.startAt >= rythme.duration) finishRythme();
+  }, 250);
 }
 
 function startRythmeLoop() {
@@ -496,7 +528,16 @@ function startRythmeLoop() {
 function stopRythmeLoop() {
   if (rythme.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(rythme.vfc);
   if (rythme.raf) cancelAnimationFrame(rythme.raf);
+  if (watchdog) { clearInterval(watchdog); watchdog = null; }
   rythme.vfc = rythme.raf = null;
+}
+
+function getRythmeFps(t) {
+  rythme.fpsWindow.push(t);
+  if (rythme.fpsWindow.length > 45) rythme.fpsWindow.shift();
+  return rythme.fpsWindow.length < 8
+    ? 0
+    : (rythme.fpsWindow.length - 1) * 1000 / (rythme.fpsWindow.at(-1) - rythme.fpsWindow[0]);
 }
 
 function liveCadence() {
@@ -509,6 +550,7 @@ function liveCadence() {
 }
 
 function tickRythme(t) {
+  const fps = getRythmeFps(t);
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
@@ -521,7 +563,10 @@ function tickRythme(t) {
     hit = out.hit;
     p2p = out.p2p;
 
-    // Déclencheurs gestuels magiques (hanches, mains, bras)
+    // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
+    if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
+
+    // Déclencheurs gestuels magiques (hanches, mains, clap, poussière bras+jambes)
     if (magic.enabled) {
       magic.processLandmarks(lm);
     }
@@ -564,7 +609,7 @@ function tickRythme(t) {
   // 2s sans cadence → fade vers zéro en 1,5s ; reprise progressive au mouvement.
   updateSilenceFade(t);
 
-  paintRec({ landmarks: lm, count, startAt: rythme.startAt, duration: rythme.duration, fps: 60 });
+  paintRec({ landmarks: lm, count, startAt: rythme.startAt, duration: rythme.duration, fps, label: "FA'ARAPU · Rythmé" });
 
   if (remain <= 0) finishRythme();
 }
@@ -585,6 +630,7 @@ function setupMagicLive() {
     if (stage) stage.appendChild(canvas);
   }
   magic.attach(canvas);
+  applyMirror(); // P0-4 : le canvas magique hérite du miroir front
 }
 
 function finishRythme() {
@@ -594,7 +640,7 @@ function finishRythme() {
   runRunning = false;
   stopRythmeLoop();
   runFinishPromise = (async () => {
-    const m = counter.metrics(Date.now());
+    const m = counter.metrics(performance.now()); // P0-2 : même horloge que push() (rVFC)
     const blob = await stopRec();
     fadeOut(1.5);
     earcon('fin');
@@ -609,15 +655,22 @@ function finishRythme() {
     } catch { /* IndexedDB indisponible */ }
   }
 
-  // Mode Magique : explosion finale + désactivation
+  // Record lu UNE fois : réutilisé pour l'intensité de l'explosion finale ET
+  // pour l'affichage Résultat (pas de double lecture localStorage).
+  const rec = getRecord('rythme');
+
+  // Mode Magique : explosion finale + désactivation. Densité proportionnelle
+  // à la performance vs record (cohérence globale de l'effort) : premier run
+  // ou record battu → explosion max (intensity 1), sinon ratio score/record.
   if (magic.enabled && window.__lastLm) {
-    magic.explosionAtNormalized(window.__lastLm[23], 20);
+    const finalIntensity = rec > 0 ? Math.min(1, m.count / rec) : 1;
+    magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
     setTimeout(() => magic.setEnabled(false), 800);
   }
   $('#magic-live')?.classList.add('hidden');
 
-  const rec = getRecord('rythme');
   const isRecord = m.count > rec;
+
   const result = {
     id: sessionId,
     mode: 'rythme',
@@ -684,7 +737,10 @@ function finishRythme() {
 
 async function onRythmeLancer() {
   if (launching) return;
-  if (!getCalibration()) {
+  // P0-3 : calibration absente OU invalide pour la caméra courante → calibrer
+  const cal = getCalibration();
+  if (needsRecalibration(cal, getCameraState())) {
+    if (cal) showToast('Caméra changée — recalibration nécessaire.');
     enterRythmeCalibration();
     return;
   }
@@ -739,7 +795,9 @@ function initRythme() {
     enterRythmeCalibration(true); // remplace l'écran courant : pile bornée
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
-    if (getCalibration()) {
+    // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
+    const cal = getCalibration();
+    if (cal && !needsRecalibration(cal, getCameraState())) {
       stopCalLoop();
       startRythmeCountdown();
     } else {
@@ -802,7 +860,7 @@ function initRythme() {
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!rythme.result) return;
-    const res = await shareVideo();
+    const res = await shareVideo(rythme.result.blob);
     if (res?.ok) updateSession(rythme.result.id, { shared: true });
   }));
   $('#replay-play')?.addEventListener('click', guarded(() => {
@@ -810,6 +868,12 @@ function initRythme() {
     if (!v.src) return;
     if (v.paused) v.play();
     else v.pause();
+  }));
+
+  // P1-5 : recalcule la surface magique quand le layout change (rotation, barre d'adresse)
+  window.addEventListener('resize', guarded(() => {
+    updateMagicSurface();
+    magic.resize();
   }));
 }
 

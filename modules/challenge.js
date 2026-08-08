@@ -9,14 +9,14 @@ import { state } from './state.js';
 import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos } from './storage.js';
 import {
   video, overlay, openCamera, closeCamera, nextCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 } from './video.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
-import { cameraKey } from './calibration.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed } from './calibration.js';
 import { showToast } from './toast.js';
 
 /* ---------- État de session ---------- */
@@ -144,6 +144,9 @@ let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false; // P1.D : finalisation en cours / faite
 let runFinishPromise = null;
 let countdownToken = 0;   // P0 5.2 : annulation du countdown (Back pendant 3/2/1/GO)
+let watchdog = null;      // P2-3 : watchdog de fin de run (Date.now, indépendant des frames)
+let calCenter = null;     // P2-1 : centre du corps (check « still »)
+let calStillFrames = 0;   // P2-1 : frames consécutives stables
 
 function enterCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -156,8 +159,10 @@ function enterCalibration(replace = false) {
   router.show('calibration', { transition: 'forward', replace });
   calibrationPhase = 'learning';
   counter.reset();
-  counter.speed = session.speed;
+  counter.speed = 'standard'; // P2-6 : calibration robuste (profil neutre, comme Fun/Rythmé)
   for (const k of Object.keys(checks)) checks[k] = false;
+  calCenter = null;
+  calStillFrames = 0;
   renderChecks();
   setStatus('Préparation…');
 
@@ -166,7 +171,7 @@ function enterCalibration(replace = false) {
     if (calibrationPhase === 'failed') return;    // erreur déjà affichée
     if (errMsg) { setStatus(errMsg, true); return; }
     setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
-    calStart = Date.now();
+    calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
 }
@@ -203,6 +208,7 @@ function attachVideoToStage() {
   video.className = 'cam-video';
   stage.appendChild(video);
   stage.appendChild(overlay);
+  applyMirror(); // P0-4 : la classe miroir suit le conteneur
 }
 
 function startCalLoop() {
@@ -290,6 +296,22 @@ function tickCalibration(t) {
   checks.angle = deg <= 35;
   checks.frame = inFrame;
   checks.light = true;
+  // P2-1 : « still » = cadre stable (pas de secousse caméra) — centre du corps
+  // sans saut brusque. Pure indication UI : ne bloque jamais la calibration.
+  const sc = lm[11] && lm[12] && lm[23] && lm[24]
+    ? {
+        x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
+        y: (lm[11].y + lm[12].y + lm[23].y + lm[24].y) / 4
+      }
+    : null;
+  if (sc) {
+    if (calCenter) {
+      const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
+      calStillFrames = jump < 0.04 ? calStillFrames + 1 : 0;
+    }
+    calCenter = sc;
+  }
+  checks.still = calStillFrames >= 15; // ~0,6 s de cadre stable
   renderChecks();
 
   // P0.C : fenêtre stable de frames valides avant d'accepter un échantillon
@@ -322,21 +344,10 @@ function tickCalibration(t) {
       }
       amps.sort((a, b) => a - b);
       counter.setCalibration(amps[1]); // médiane de 3
-      // §6.2 : calibration versionnée (cameraKey pour revalidation au flip).
-      // Quality = confiance moyenne des 3 cycles de calibration.
-      const calQuality = counter.cycles.reduce((s, c) => s + (c.conf ?? 0), 0) / Math.max(1, counter.cycles.length);
-      const cam = getCameraState();
-      saveCalibration({
-        schemaVersion: 2,
-        calAmp: counter.calAmp,
-        quality: calQuality,
-        cameraKey: cameraKey({ facingMode: cam.facing, videoWidth: cam.videoWidth, videoHeight: cam.videoHeight }),
-        facingMode: cam.facing,
-        videoWidth: cam.videoWidth,
-        videoHeight: cam.videoHeight,
-        modelVersion: 'pose_landmarker_lite'
-      });
+      // §6.2 : calibration versionnée schemaVersion 2 (cameraKey + quality).
+      saveCalibration(calibrationFromCounter(counter, getCameraState()));
       session.calibrationOk = true;
+      state.set({ isCalibrated: true }); // P2-7 : état global synchronisé
       setStatus('Calibration réussie ! Lancement…');
       const okToken = calSessionToken;
       setTimeout(() => {
@@ -344,7 +355,7 @@ function tickCalibration(t) {
         stopCalLoop();
         startCountdown();
       }, 600);
-    } else if (t - calStart > 12000 && n < 2) {
+    } else if (calTimeoutElapsed(t, calStart) && n < 2) {
       calibrationPhase = 'failed';
       setStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
       const reToken = calSessionToken;
@@ -352,7 +363,7 @@ function tickCalibration(t) {
         if (reToken !== calSessionToken) return;
         calibrationPhase = 'learning';
         counter.reset();
-        calStart = Date.now();
+        calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
         setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
       }, 1500);
@@ -406,6 +417,10 @@ function startRun() {
   counter.speed = session.speed;
   session.startAt = Date.now();
   session.fpsWindow = [];
+  // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
+  watchdog = setInterval(() => {
+    if (runRunning && Date.now() - session.startAt >= session.duration) finishRun();
+  }, 250);
 
   const cal = getCalibration();
   if (cal?.calAmp) counter.setCalibration(cal.calAmp);
@@ -452,6 +467,7 @@ function setupMagicLive() {
     if (stage) stage.appendChild(canvas);
   }
   magic.attach(canvas);
+  applyMirror(); // P0-4 : le canvas magique hérite du miroir front
 }
 
 function startRunLoop() {
@@ -470,6 +486,7 @@ function startRunLoop() {
 function stopRunLoop() {
   if (session.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(session.vfc);
   if (session.raf) cancelAnimationFrame(session.raf);
+  if (watchdog) { clearInterval(watchdog); watchdog = null; }
   session.vfc = session.raf = null;
 }
 
@@ -486,7 +503,10 @@ function tickRun(t) {
     hit = out.hit;
     p2p = out.p2p;
 
-    // Déclencheurs gestuels magiques (jet aux hanches, claquement de mains, traînée des bras/mains)
+    // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
+    if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
+
+    // Déclencheurs gestuels magiques (hanches, mains, clap, poussière bras+jambes)
     if (magic.enabled) {
       magic.processLandmarks(lm);
     }
@@ -523,7 +543,7 @@ function finishRun() {
   runRunning = false;
   stopRunLoop();
   runFinishPromise = (async () => {
-    const m = counter.metrics(Date.now());
+    const m = counter.metrics(performance.now()); // P0-2 : même horloge que push() (rVFC)
     const blob = await stopRec();
   // ID commun vidéo + session (replay vidéo dans l'Historique)
   const sessionId = String(Date.now());
@@ -536,9 +556,14 @@ function finishRun() {
     } catch { /* IndexedDB indisponible */ }
   }
 
-  // Mode Magique : explosion finale + désactivation
+  // Mode Magique : explosion finale + désactivation. Densité proportionnelle
+  // à la performance vs record (cohérence globale de l'effort) : premier run
+  // ou record battu → explosion max (intensity 1), sinon ratio score/record.
   if (magic.enabled && window.__lastLm) {
-    magic.explosionAtNormalized(window.__lastLm[23], 20);
+    const score = tempos[session.tempo].metric === 'peak' ? Math.round(m.peak * 10) / 10 : m.count;
+    const rec0 = getRecord('challenge');
+    const finalIntensity = rec0 > 0 ? Math.min(1, score / rec0) : 1;
+    magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
     setTimeout(() => magic.setEnabled(false), 800);
   }
   $('#magic-live')?.classList.add('hidden');
@@ -613,10 +638,13 @@ function showResult() {
 /* ---------- Actions ---------- */
 
 function onLancer() {
-  if (getCalibration()) {
-    // Déjà calibré → proposer le choix (CDC §3.4 : Départ direct / Re-calibrer)
+  const cal = getCalibration();
+  if (cal && !needsRecalibration(cal, getCameraState())) {
+    // Déjà calibré et valide pour la caméra courante → proposer le choix (CDC §3.4)
     openLaunchSheet();
   } else {
+    // Jamais calibré OU caméra changée → calibration directe (P0-3)
+    if (cal) showToast('Caméra changée — recalibration nécessaire.');
     enterCalibration();
   }
 }
@@ -684,6 +712,14 @@ function initChallenge() {
   // Launch sheet
   $('#launch-direct')?.addEventListener('click', guarded(async () => {
     if (launching) return;
+    // P0-3 : garde défensive — si la caméra courante invalide la calib → recalibrer
+    const calNow = getCalibration();
+    if (needsRecalibration(calNow, getCameraState())) {
+      closeLaunchSheet();
+      showToast('Caméra changée — recalibration nécessaire.');
+      enterCalibration();
+      return;
+    }
     launching = true;
     closeLaunchSheet();
     // Déjà calibré : on ouvre quand même caméra + modèle avant le départ direct
@@ -704,7 +740,9 @@ function initChallenge() {
   // Calibration
   $('#cal-retry')?.addEventListener('click', guarded(onRetry));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
-    if (getCalibration()) {
+    // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
+    const cal = getCalibration();
+    if (cal && !needsRecalibration(cal, getCameraState())) {
       stopCalLoop();
       startCountdown();
     } else {
@@ -764,8 +802,14 @@ function initChallenge() {
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;
-    const res = await shareVideo();
+    const res = await shareVideo(session.result.blob);
     if (res?.ok) updateSession(session.result.id, { shared: true });
+  }));
+
+  // P1-5 : recalcule la surface magique quand le layout change (rotation, barre d'adresse)
+  window.addEventListener('resize', guarded(() => {
+    updateMagicSurface();
+    magic.resize();
   }));
 }
 

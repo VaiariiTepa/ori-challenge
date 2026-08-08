@@ -220,6 +220,7 @@ class MagicSystem {
     // Tronc — inclinaison du buste : centre des épaules suivi + debounce 800 ms
     this._prevTorsoCx = undefined;
     this._lastTorsoT = -1e9;
+    this._intSmooth = {};   // intensité lissée par geste (EMA 0.4, anti-clignotement)
     this._ro = null;        // ResizeObserver (P1-5 : orientation / barre d'adresse)
   }
 
@@ -357,6 +358,23 @@ class MagicSystem {
     return Math.round(min + t * (max - min));
   }
 
+  /** Lissage temporel de l'intensité (moyenne glissante exponentielle) :
+   *  un geste irrégulier fait osciller la vitesse d'une frame à l'autre, ce
+   *  qui ferait CLIGNOTER la densité des signatures (ex. dust 1..2 cercles par
+   *  point alternés). `key` identifie le geste, `raw` est l'intensité brute
+   *  0..1 de la frame. Passer raw=0 quand le geste est INACTIF → la valeur
+   *  retombe progressivement (pas de saut au prochain geste). Note : lissage
+   *  purement VISUEL — le score n'en dépend pas (prouvé par test-fun-fps-e2e,
+   *  écart 0,00 %). */
+  _smooth(key, raw) {
+    // Seed = premier échantillon à pleine force (pas de ramp-in : le 1er geste
+    // d'un run ne doit PAS être atténué — `?? raw` au lieu de `?? 0`).
+    const prev = this._intSmooth[key] ?? raw;
+    const v = prev + 0.4 * (raw - prev);
+    this._intSmooth[key] = v;
+    return v;
+  }
+
   /**
    * P0 audit : `trigger()` était appelée par challenge.js / fun.js / rythme.js
    * mais n'existait pas → TypeError au premier déclenchement pendant un run
@@ -393,19 +411,25 @@ class MagicSystem {
 
   /**
    * Explosion radiale depuis un point CANVAS (coordonnées physiques) —
-   * l'explosion finale des runs et la dizaine Fun appellent cette méthode via
-   * explosionAtNormalized(). Ajoutée par la passe E2E Fun/Rythmé : elle était
-   * appelée mais inexistante → TypeError (crash de finishRythme en pleine
-   * finalisation, le résultat ne s'affichait jamais).
+   * l'explosion finale des runs (record) et la dizaine Fun appellent cette
+   * méthode via explosionAtNormalized(). Ajoutée par la passe E2E Fun/Rythmé :
+   * elle était appelée mais inexistante → TypeError (crash de finishRythme en
+   * pleine finalisation, le résultat ne s'affichait jamais).
+   * `intensity` 0..1 = effort de l'événement de score → densité 50 %..100 %
+   * de `count` (cohérence globale : effort fort = célébration plus dense),
+   * doublé en mode Fun (CDC §13.6).
    */
-  explosion(x, y, count = 12) {
+  explosion(x, y, count = 12, intensity = 1) {
     if (!this.enabled || !this.canvas) return;
     const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    for (let i = 0; i < count; i++) {
+    const n = this.funBoost
+      ? this._sigCount(intensity, count, count * 2)
+      : this._sigCount(intensity, Math.ceil(count / 2), count);
+    for (let i = 0; i < n; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
       const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
       const p = new MagicParticle(x, y, emoji, { scale: 1.25 });
-      const angle = (i / count) * Math.PI * 2;
+      const angle = (i / n) * Math.PI * 2;
       const speed = 7 + Math.random() * 4;
       p.vx = Math.cos(angle) * speed;
       p.vy = Math.sin(angle) * speed - 1;
@@ -646,11 +670,15 @@ class MagicSystem {
         if (this._prevHipX !== undefined) {
           const vx = midHipX - this._prevHipX;
           if (this._prevHipVx !== undefined) {
-            if (Math.sign(vx) !== Math.sign(this._prevHipVx) && Math.abs(this._prevHipVx) > 0.002) {
-              // Intensité = vitesse du demi-tour (|vx|/dt, 0.5..4 u/s → 0..1) :
-              // fa'arapu VIF → giclée dense, demi-tour lent → jet léger.
-              this.hipJet({ x: midHipX, y: midHipY },
-                this._normalizeSpeed(Math.abs(vx) / dt, 0.5, 4));
+            const turn = Math.sign(vx) !== Math.sign(this._prevHipVx) && Math.abs(this._prevHipVx) > 0.002;
+            // Intensité = vitesse du demi-tour (|vx|/dt, 0.5..4 u/s → 0..1),
+            // LISSÉE (EMA) : fa'arapu VIF → giclée dense, lent → jet léger.
+            // Frames sans demi-tour → raw 0 → la valeur décroît (pas de
+            // contamination d'un fa'arapu fort sur un faible bien plus tard).
+            const turnRaw = turn ? this._normalizeSpeed(Math.abs(vx) / dt, 0.5, 4) : 0;
+            const turnInt = this._smooth('hipDir', turnRaw);
+            if (turn) {
+              this.hipJet({ x: midHipX, y: midHipY }, turnInt);
               this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
             }
           }
@@ -662,18 +690,21 @@ class MagicSystem {
     //    Intensité = hipSpeed (0.9..4 u/s → 0..1) → giclée plus dense quand
     //    le roulis s'accélère.
     const hipSpeed = (speedOf(23) + speedOf(24)) / 2;
-    if (hipSpeed > 0.9 && hl && hr && (now - this._lastHipJetT) > 350) {
-      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 },
-        this._normalizeSpeed(hipSpeed, 0.9, 4));
+    const hipRaw = hipSpeed > 0.9 && hl && hr ? this._normalizeSpeed(hipSpeed, 0.9, 4) : 0;
+    const hipInt = this._smooth('hipRoll', hipRaw);
+    if (hipRaw > 0 && (now - this._lastHipJetT) > 350) {
+      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 }, hipInt);
       this._lastHipJetT = now;
     }
 
     // 2. Tête — halo de couronne doré + callout quand le nez bouge vite.
-    //    Intensité = vitesse du nez (0.55..2.5 u/s → 0..1) → densité du halo.
+    //    Intensité = vitesse du nez (0.55..4 u/s → 0..1), LISSÉE (EMA) → densité.
     const nose = P(0);
     const headSpeed = nose ? speedOf(0) : 0;
-    if (nose && headSpeed > 0.55) {
-      this.crownHalo({ x: nose.x, y: nose.y }, this._normalizeSpeed(headSpeed, 0.55, 4));
+    const headRaw = nose && headSpeed > 0.55 ? this._normalizeSpeed(headSpeed, 0.55, 4) : 0;
+    const headInt = this._smooth('head', headRaw);
+    if (headRaw > 0) {
+      this.crownHalo({ x: nose.x, y: nose.y }, headInt);
       this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
     }
 
@@ -684,9 +715,9 @@ class MagicSystem {
     for (const i of [11, 12]) {
       const p = P(i);
       const s = p ? speedOf(i) : 0;
-      if (p && s > 0.8) {
-        this.trail(p, 1 + Math.round(this._normalizeSpeed(s, 0.8, 2) * 2), 'arm');
-      }
+      const shRaw = p && s > 0.8 ? this._normalizeSpeed(s, 0.8, 2) : 0;
+      const shInt = this._smooth('shoulder' + i, shRaw);
+      if (shRaw > 0) this.trail(p, 1 + Math.round(shInt * 2), 'arm');
     }
     // 3 bis. TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se
     //    déplace latéralement. Vitesse normalisée par dt (FPS-indépendant — le
@@ -701,18 +732,21 @@ class MagicSystem {
     const sR = P(12);
     if (sL && sR) {
       const cx = (sL.x + sR.x) / 2;
+      let torsoRaw = 0;
       if (this._prevTorsoCx !== undefined) {
         const torsoSpeed = Math.abs(cx - this._prevTorsoCx) / dt;
-        if (torsoSpeed > 0.85 && (now - this._lastTorsoT) > 800) {
-          this._lastTorsoT = now;
-          this.torsoAura({ x: cx, y: (sL.y + sR.y) / 2 },
-            this._normalizeSpeed(torsoSpeed, 0.85, 4));
-          this.callout({ x: cx, y: (sL.y + sR.y) / 2 }, 'TRONC & POSTURE ! 🔥', '#00FF41', 'torso');
-        }
+        if (torsoSpeed > 0.85) torsoRaw = this._normalizeSpeed(torsoSpeed, 0.85, 4);
+      }
+      const torsoInt = this._smooth('torso', torsoRaw);
+      if (torsoRaw > 0 && (now - this._lastTorsoT) > 800) {
+        this._lastTorsoT = now;
+        this.torsoAura({ x: cx, y: (sL.y + sR.y) / 2 }, torsoInt);
+        this.callout({ x: cx, y: (sL.y + sR.y) / 2 }, 'TRONC & POSTURE ! 🔥', '#00FF41', 'torso');
       }
       this._prevTorsoCx = cx;
     } else {
       this._prevTorsoCx = undefined;
+      this._smooth('torso', 0);
     }
 
     // 4. Poussière magique COLORÉE par zone : BRAS (coudes 13/14 + poignets
@@ -730,7 +764,9 @@ class MagicSystem {
         if (s > armMaxSpeed) armMaxSpeed = s;
       }
     }
-    if (armPts.length) this.dust(armPts, 'arm', this._normalizeSpeed(armMaxSpeed, 0.45, 3));
+    const armRaw = armPts.length ? this._normalizeSpeed(armMaxSpeed, 0.45, 3) : 0;
+    const armInt = this._smooth('arm', armRaw);
+    if (armPts.length) this.dust(armPts, 'arm', armInt);
     const legPts = [];
     let legMaxSpeed = 0;
     for (const i of [27, 28]) {
@@ -741,7 +777,9 @@ class MagicSystem {
         if (s > legMaxSpeed) legMaxSpeed = s;
       }
     }
-    if (legPts.length) this.dust(legPts, 'leg', this._normalizeSpeed(legMaxSpeed, 0.45, 3));
+    const legRaw = legPts.length ? this._normalizeSpeed(legMaxSpeed, 0.45, 3) : 0;
+    const legInt = this._smooth('leg', legRaw);
+    if (legPts.length) this.dust(legPts, 'leg', legInt);
     // Genoux rapides → étincelles bilatérales + callout (débouncé).
     // Intensité = somme des vitesses (1.5..4.5 u/s → 0..1) → densité des bursts.
     const lk = P(25);
@@ -749,8 +787,10 @@ class MagicSystem {
     const la = P(27);
     const ra = P(28);
     const kneeSpeedSum = lk && rk ? speedOf(25) + speedOf(26) : 0;
-    if (lk && rk && kneeSpeedSum > 1.5) {
-      this.kneeSparks(lk, rk, this._normalizeSpeed(kneeSpeedSum, 1.5, 8));
+    const kneeRaw = lk && rk && kneeSpeedSum > 1.5 ? this._normalizeSpeed(kneeSpeedSum, 1.5, 8) : 0;
+    const kneeInt = this._smooth('knee', kneeRaw);
+    if (kneeRaw > 0) {
+      this.kneeSparks(lk, rk, kneeInt);
       this.callout({ x: (lk.x + rk.x) / 2, y: (lk.y + rk.y) / 2 }, 'GENOUX ! ⚡', '#00FF41', 'knee');
     }
     const legSpeedSum = la && ra ? speedOf(27) + speedOf(28) : 0;
@@ -780,14 +820,15 @@ class MagicSystem {
       if (prevDistN !== undefined) {
         const closing = prevDistN - distN;
         const closingSpeed = closing / Math.max(dt, 0.016); // unités/s
-        if (distN < 0.45 && prevDistN > 0.45 && closingSpeed > 0.35
-            && (now - this._lastClapT) > 300) {
-          // Intensité = vitesse de rapprochement (0.35..12 u/s → 0..1) :
-          // clap FORT → plus de cercles dorés, clap LÉGER → moins.
+        const clapRaw = (distN < 0.45 && prevDistN > 0.45 && closingSpeed > 0.35)
+          ? this._normalizeSpeed(closingSpeed, 0.35, 12) : 0;
+        const clapInt = this._smooth('clap', clapRaw);
+        if (clapRaw > 0 && (now - this._lastClapT) > 300) {
+          // Intensité = vitesse de rapprochement (0.35..12 u/s → 0..1),
+          // LISSÉE (EMA) : 2 claps rapprochés ont des densités proches.
           // Max 12 (et non 3) : dt clampé à 1/8 + traversée ≥ 0,4 u → la
           // vitesse réelle dépasse presque toujours 3 u/s (saturation sinon).
-          this.clapExplosion({ x: midX, y: midY },
-            this._normalizeSpeed(closingSpeed, 0.35, 12));
+          this.clapExplosion({ x: midX, y: midY }, clapInt);
           this.callout({ x: midX, y: midY }, 'CLAQUEMENT ! 👏', '#F59E0B', 'clap');
           this._lastClapT = now;
         }
@@ -822,7 +863,9 @@ class MagicSystem {
     } else {
       // Mains perdues → on oublie la distance précédente : pas de faux clap
       // à la réapparition (les mains réapparaissent souvent déjà proches).
+      // L'intensité clap décroît aussi pendant la perte (cohérence avec le tronc).
       this._prevClapDistN = undefined;
+      this._smooth('clap', 0);
     }
 
     // Mémorise tous les joints suivis pour la frame suivante
@@ -832,10 +875,10 @@ class MagicSystem {
     }
   }
 
-  explosionAtNormalized(lmPoint, count = 12) {
+  explosionAtNormalized(lmPoint, count = 12, intensity = 1) {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
-    this.explosion(x, y, count);
+    this.explosion(x, y, count, intensity);
   }
 
   clear() {
@@ -847,6 +890,7 @@ class MagicSystem {
     this._lastArmContractT = -1e9;
     this._prevTorsoCx = undefined;
     this._lastTorsoT = -1e9;
+    this._intSmooth = {};  // intensités lissées remises à zéro
   }
 
   loop() {

@@ -129,5 +129,25 @@ console.log('Test Mode Magique — trigger, boucle contrôlée, limites');
   assert('particules vidées après disable', magic.particles.length === 0);
 }
 
+/* --- 8. Explosion proportionnelle à l'effort (densité 50..100 % du count) --- */
+{
+  magic.setEnabled(true);
+  magic.explosionAtNormalized({ x: 0.5, y: 0.5 }, 20, 0);   // effort nul → 50 %
+  const light = magic.particles.length;
+  magic.explosionAtNormalized({ x: 0.5, y: 0.5 }, 20, 1);   // effort max → 100 %
+  const strong = magic.particles.length - light;
+  assert('explosion effort max > effort nul', strong > light, `${light} vs ${strong}`);
+  assert('explosion effort nul = 50 % du count', light === 10, `light=${light}`);
+  assert('explosion effort max = 100 % du count', strong === 20, `strong=${strong}`);
+
+  // Fun boosté : intensité 1 → _sigCount(1, count, count*2) = count*2 = 20 exact
+  magic.setFunBoost(true);
+  magic.explosionAtNormalized({ x: 0.5, y: 0.5 }, 10, 1);
+  const boosted = magic.particles.length - light - strong;
+  assert('explosion Fun boostée ×2 exact', boosted === 20, `boosted=${boosted}`);
+  magic.setFunBoost(false);
+  magic.setEnabled(false);
+}
+
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);
