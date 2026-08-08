@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — ASSEMBLAGE UNIQUE DE TOUS LES FICHIERS (état final)
-Généré le 2026-08-07 16:42
+Généré le 2026-08-07 16:57
 Racine : C:\xampp\htdocs\ori-challenge
 Assemblage unique de TOUS les fichiers texte (code + docs + tests), préfixés de
 leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task, images, audio).
@@ -69,6 +69,7 @@ leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task
   tests/test-finish-once.js
   tests/test-fun-fps-e2e.py
   tests/test-fun-rythme-e2e.py
+  tests/test-magic-triggers.js
   tests/test-magic.js
   tests/test-pose-scheduler.js
   tests/test-stats-timezone.js
@@ -83,12 +84,11 @@ leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task
   PLAN-FIX-FONCTIONNEMENT.md
   modules/move-types.js
   tests/test-fun-move-types.js
-  tests/test-magic-triggers.js
 
 ##############################################################################
 ### FICHIER : .gitignore
 ##############################################################################
-temp/ORI-CHALLENGE-ALL-FILES.txt
+
 
 ##############################################################################
 ### FICHIER : ANIMATIONS-TECHNIQUES.md
@@ -1295,6 +1295,13 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | **Densité fixe** : clap fort et clap léger produisaient le même nombre de cercles — l'effort du geste n'était pas lisible visuellement | helpers `_normalizeSpeed` (vitesse u/s → 0..1 linéaire borné, garde `Number.isFinite`) + `_sigCount` (intensité → nombre de cercles dans une fourchette) ; chaque signature paramétrée par l'intensité calculée depuis sa vitesse de détection : clap 0,35→12 u/s → 6-16 cercles (+ 👏), tête 0,55→4 → 4-10 (+ 👑), genoux 1,5→8 → 2-5 par genou, tronc 0,85→4 → 4-10, bras/jambes 0,45→3 → 1-2 cercles par point ; **plages larges** car dt clampé à 1/8 + traversée clap ≥ 0,4 u → la vitesse réelle dépasse presque toujours 3 u/s (un max bas = intensité toujours 1,0 = clap binaire) ; caps partagés préservés (réserves emojis fixes) | `tests/test-magic-triggers.js` 45/45 : clap fort > léger (intensité 0 vs 1), halo/sparks/aura/dust croissants avec l'intensité ; test « clap doux par dt » retiré — dt clampé à 1/8 rend un vrai clap lent insimulable via _procT (couvert par les appels directs) |
 | Vitesse recalculée plusieurs fois par frame | `processLandmarks` : chaque vitesse de geste calculée UNE fois puis réutilisée (headSpeed, kneeSpeedSum, legSpeedSum, armMaxSpeed, legMaxSpeed) | lint + 47/47 |
 
+## Passe densité élargie (2026-08-07) — hanches + épaules proportionnelles
+
+| Cause | Correction | Test |
+|---|---|---|
+| **`hipJet` fixe** : le jet de hanches (fa'arapu + roulis continu) produisait toujours 7 émojis (12 en Fun) — un demi-tour lent et un fa'arapu vif rendaient pareil | `hipJet(lm, intensité)` : 3..7 émojis (6..14 en Fun) selon la vitesse ; branchement des DEUX déclencheurs — demi-tour : `\|vx\|/dt` (0,5→4 u/s), roulis : `hipSpeed` (0,9→4 u/s) | `tests/test-magic-triggers.js` : jet hanches fort > léger, léger ≥ 3, fort ≤ 7 (49/49) |
+| **Trail épaules fixe** : 1 seul cercle de poussière quelle que soit la vitesse de l'épaule | trail épaules : `1 + round(intensité × 2)` cercles (0,8→2 u/s → 1..3 par point — hi=2 pour que l'épaississement soit visible dès ~1,1 u/s, pas seulement sur les flicks violents) — le trail s'épaissit quand le bras bouge vite | lint + 53/53 |
+
 ## Passe callouts de gestes (2026-08-07) — import prototype AI Studio
 
 | Cause | Correction | Test |
@@ -2099,7 +2106,7 @@ ondulant (`sin`), très léger à rendre. Remplace les emojis miniatures (échel
 | **Bras écartés** | ligne néon de 7 cercles le long du segment mains + `👐` au milieu | `armLine()` |
 | **Bras resserrés** | implosion violette convergente + `🤲` | `armImplosion()` |
 | **Tronc / buste** | aura pulsante vert/rouge/bleu, 4-10 cercles selon l'inclinaison | `torsoAura(lm, intensité)` |
-| **Hanches** | jet d'emojis (inchangé) + callout FA'ARAPU | `hipJet()` |
+| **Hanches** | jet d'emojis 3-7 (6-14 en Fun) selon la vélocité + callout FA'ARAPU | `hipJet(lm, intensité)` |
 | **Bras/jambes en mouvement** | poussière colorée par zone (néon bras / cyan jambes), 1-2 cercles par point | `dust(points, zone, intensité)` |
 
 **Densité proportionnelle à l'intensité du geste** (helpers `_normalizeSpeed` / `_sigCount`) :
@@ -2113,6 +2120,9 @@ de rapprochement élevée) produit plus de cercles dorés qu'un clap léger :
 | Tête | nez 0,55 → 4 | 4-10 + 👑 |
 | Genoux | somme genoux 1,5 → 8 | 2-5 par genou + ⚡/✨ |
 | Tronc | centre épaules 0,85 → 4 | 4-10 |
+| Hanches (demi-tour) | `\|vx\|/dt` 0,5 → 4 | 3-7 émojis (6-14 en Fun) |
+| Hanches (roulis) | `hipSpeed` 0,9 → 4 | 3-7 émojis (6-14 en Fun) |
+| Épaules (trail) | vitesse 0,8 → 2 | 1-3 cercles par point (épaississement visible dès ~1,1 u/s) |
 | Bras/jambes | vitesse max de la zone 0,45 → 3 | 1-2 cercles par point |
 
 > Plages LARGES volontairement : `dt` est clampé à max 1/8 s et un clap traverse
@@ -9294,12 +9304,17 @@ class MagicSystem {
     this._spawn(x, y, this.countForIntensity(intensity));
   }
 
-  /** Giclée / Jet d'émojis aux hanches au changement de direction (fa'arapu) */
-  hipJet(lmPoint) {
+  /** Giclée / Jet d'émojis aux hanches au changement de direction (fa'arapu).
+   *  Densité proportionnelle à l'intensité du mouvement des hanches :
+   *  rotation rapide → 3..7 émojis (6..14 en Fun boosté), légère → moins.
+   *  `intensity` 0..1 (vitesse normalisée, voir processLandmarks). */
+  hipJet(lmPoint, intensity = 1) {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
     const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    const n = this.funBoost ? 12 : 7;
+    const n = this.funBoost
+      ? this._sigCount(intensity, 6, 14)
+      : this._sigCount(intensity, 3, 7);
     for (let i = 0; i < n; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
       const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
@@ -9567,7 +9582,10 @@ class MagicSystem {
           const vx = midHipX - this._prevHipX;
           if (this._prevHipVx !== undefined) {
             if (Math.sign(vx) !== Math.sign(this._prevHipVx) && Math.abs(this._prevHipVx) > 0.002) {
-              this.hipJet({ x: midHipX, y: midHipY });
+              // Intensité = vitesse du demi-tour (|vx|/dt, 0.5..4 u/s → 0..1) :
+              // fa'arapu VIF → giclée dense, demi-tour lent → jet léger.
+              this.hipJet({ x: midHipX, y: midHipY },
+                this._normalizeSpeed(Math.abs(vx) / dt, 0.5, 4));
               this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
             }
           }
@@ -9575,10 +9593,13 @@ class MagicSystem {
         }
         this._prevHipX = midHipX;
       }
-    // 1 bis. Hanches — roulis continu rapide (jet régulier, débouncé)
+    // 1 bis. Hanches — roulis continu rapide (jet régulier, débouncé).
+    //    Intensité = hipSpeed (0.9..4 u/s → 0..1) → giclée plus dense quand
+    //    le roulis s'accélère.
     const hipSpeed = (speedOf(23) + speedOf(24)) / 2;
     if (hipSpeed > 0.9 && hl && hr && (now - this._lastHipJetT) > 350) {
-      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 });
+      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 },
+        this._normalizeSpeed(hipSpeed, 0.9, 4));
       this._lastHipJetT = now;
     }
 
@@ -9591,10 +9612,16 @@ class MagicSystem {
       this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
     }
 
-    // 3. Épaules — trail léger (poussière néon)
+    // 3. Épaules — trail léger (poussière néon). Densité proportionnelle à la
+    //    vitesse : épaule rapide (0.8..2 u/s → 0..1) → 1..3 cercles par point
+    //    (hi=2 : l'épaississement doit être visible dès ~1,1 u/s, pas seulement
+    //    sur les flicks violents).
     for (const i of [11, 12]) {
       const p = P(i);
-      if (p && speedOf(i) > 0.8) this.trail(p, 1, 'arm');
+      const s = p ? speedOf(i) : 0;
+      if (p && s > 0.8) {
+        this.trail(p, 1 + Math.round(this._normalizeSpeed(s, 0.8, 2) * 2), 'arm');
+      }
     }
     // 3 bis. TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se
     //    déplace latéralement. Vitesse normalisée par dt (FPS-indépendant — le
@@ -17791,18 +17818,30 @@ function makeCountdown({ onRun, stepMs = 30, steps = 3 }) {
   }
 
   // --- 3. Countdown non annulé → run exactement une fois ---
+  // Anti-flake : on POLLE jusqu'à ce que le run soit réellement arrivé (sous
+  // charge parallèle, les timers peuvent être retardés — un délai fixe de
+  // 150 ms plantait en runCount=0). Vérifie ensuite l'unicité après une pause.
   {
     let runCount = 0;
     const cd = makeCountdown({ onRun: () => runCount++, stepMs: 30 });
-    await new Promise((r) => setTimeout(r, 5 * 30));
+    const deadline = Date.now() + 2000;
+    while (runCount === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
     assert('countdown complet → run exactement 1 fois', runCount === 1, `runCount=${runCount}`);
+    await new Promise((r) => setTimeout(r, 60));
+    assert('aucun 2e run après la fin', runCount === 1, `runCount=${runCount}`);
   }
 
   // --- 4. cancel après le run → aucun effet de bord ---
   {
     let runCount = 0;
     const cd = makeCountdown({ onRun: () => runCount++, stepMs: 30 });
-    await new Promise((r) => setTimeout(r, 5 * 30));
+    const deadline = Date.now() + 2000;
+    while (runCount === 0 && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert('run bien arrivé avant cancel', runCount === 1, `runCount=${runCount}`);
     cd.cancel();
     await new Promise((r) => setTimeout(r, 60));
     assert('cancel après run → toujours 1 seul run', runCount === 1);
@@ -18498,6 +18537,486 @@ def run():
 
 if __name__ == '__main__':
     sys.exit(run())
+
+##############################################################################
+### FICHIER : tests/test-magic-triggers.js
+##############################################################################
+/* ============================================================
+   ORI-CHALLENGE — Test déclencheurs magiques (PLAN-FIX-FONCTIONNEMENT §3.3/§3.4)
+   Exécution : node tests/test-magic-triggers.js
+   Prouve :
+   - claquement de mains robuste : rapprochement rapide → explosion ;
+     pas de franchissement du seuil → rien ; debounce 300 ms → 1 seul ;
+   - poussière magique dust() multi-joints (bras + jambes) + cap 200 ;
+   - trail() avec compte explicite ; hasTransform ; processLandmarks(null) sûr.
+   ============================================================ */
+
+let passed = 0, failed = 0;
+function assert(name, cond, detail = '') {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed++; console.log(`  ✗ ${name} ${detail}`); }
+}
+
+/* ---------- Stubs DOM/RAF (mêmes que test-magic.js) ---------- */
+
+let rafCounter = 0;
+globalThis.requestAnimationFrame = () => ++rafCounter;
+globalThis.cancelAnimationFrame = () => {};
+
+const ctxStub = new Proxy({}, {
+  get: (t, k) => (k in t ? t[k] : () => {}),
+  set: (t, k, v) => { t[k] = v; return true; }
+});
+
+globalThis.document = {
+  hidden: false,
+  createElement: (tag) => {
+    if (tag === 'video') {
+      return { playsInline: false, muted: false, autoplay: false, style: {}, videoWidth: 0, videoHeight: 0, readyState: 0 };
+    }
+    if (tag === 'canvas') {
+      return { width: 0, height: 0, style: {}, getContext: () => ctxStub };
+    }
+    return { style: {}, className: '', textContent: '' };
+  },
+  querySelectorAll: () => [],
+  querySelector: () => null
+};
+globalThis.window = { devicePixelRatio: 1 };
+
+const { magic } = await import('../modules/magic.js');
+
+/* ---------- Fixture landmarks ---------- */
+const mk = (x, y, v = 0.9) => ({ x, y, z: 0, visibility: v });
+
+/** Pose neutre : épaules larges (0.30/0.70 → shw 0.4), mains écartées. */
+function neutralPose(handLX = 0.35, handRX = 0.65) {
+  const lm = [];
+  for (let i = 0; i < 33; i++) lm.push(mk(0.5, 0.5));
+  lm[0] = mk(0.5, 0.25);                       // nez
+  lm[11] = mk(0.30, 0.35); lm[12] = mk(0.70, 0.35); // épaules
+  lm[13] = mk(0.32, 0.40); lm[14] = mk(0.68, 0.40); // coudes
+  lm[15] = mk(handLX, 0.45); lm[16] = mk(handRX, 0.45); // poignets
+  lm[19] = mk(handLX, 0.48); lm[20] = mk(handRX, 0.48); // petits doigts
+  lm[23] = mk(0.46, 0.60); lm[24] = mk(0.54, 0.60); // hanches
+  lm[25] = mk(0.47, 0.72); lm[26] = mk(0.53, 0.72); // genoux
+  lm[27] = mk(0.47, 0.90); lm[28] = mk(0.53, 0.90); // chevilles
+  return lm;
+}
+
+const canvas = {
+  width: 300, height: 500,
+  parentElement: { getBoundingClientRect: () => ({ width: 300, height: 500 }) },
+  getContext: () => ctxStub
+};
+
+function resetSystem() {
+  magic.setEnabled(false);
+  magic.particles = [];
+  magic.callouts = [];
+  magic._lastCalloutT = {};
+  magic._prev = {};
+  magic._procT = 0;
+  magic._prevHipX = undefined;
+  magic._prevHipVx = undefined;
+  magic._prevClapDistN = undefined;
+  magic._lastClapT = -1e9;
+  magic._lastHipJetT = -1e9;
+  magic._wasArmSpread = false;
+  magic._lastArmSpreadT = -1e9;
+  magic._lastArmContractT = -1e9;
+  magic._prevTorsoCx = undefined;
+  magic._lastTorsoT = -1e9;
+  magic.setEnabled(true);
+}
+
+console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, trails');
+
+/* --- 1. Claquement de mains : rapprochement RAPIDE → explosion --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());                 // frame 1 : mains écartées
+  const before = magic.particles.length;
+  magic.processLandmarks(neutralPose(0.49, 0.51));       // frame 2 : mains quasi jointes (dt réel ~0 → vitesse énorme)
+  const grew = magic.particles.length - before;
+  assert('clap rapide → explosion (particules ajoutées)', grew >= 10, `grew=${grew}`);
+  assert('clap : _lastClapT posé', magic._lastClapT > 0, `t=${magic._lastClapT}`);
+}
+
+/* --- 2. Pas de franchissement du seuil → pas de clap --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  const before = magic.particles.length;
+  magic._procT = performance.now() - 500; // dt 0.5 s → mouvement LENT
+  magic.processLandmarks(neutralPose(0.40, 0.60));       // distN 0.5 (> 0.45 → pas de franchissement)
+  const grew = magic.particles.length - before;
+  assert('pas de franchissement → pas de clap', grew < 10, `grew=${grew}`);
+  assert('pas de clap : _lastClapT inchangé', magic._lastClapT === -1e9, `t=${magic._lastClapT}`);
+}
+
+/* --- 3. Debounce 300 ms : 2 claps quasi simultanés → 1 seul --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  magic.processLandmarks(neutralPose(0.49, 0.51));       // 1er clap
+  const t1 = magic._lastClapT;
+  // Force le franchissement à nouveau immédiatement (debounce actif)
+  magic._prevClapDistN = 0.75;
+  magic.processLandmarks(neutralPose(0.49, 0.51));
+  assert('debounce : pas de 2e clap (< 300 ms)', magic._lastClapT === t1, `t1=${t1} t2=${magic._lastClapT}`);
+}
+
+/* --- 4. dust() multi-joints (poussière bras + jambes) + cap 200 --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  const before = magic.particles.length;
+  magic.dust([{ x: 0.5, y: 0.4 }, { x: 0.5, y: 0.7 }]);
+  assert('dust 2 points → particules créées', magic.particles.length - before >= 2,
+    `${before}->${magic.particles.length}`);
+  magic.dust(Array.from({ length: 500 }, () => ({ x: Math.random(), y: Math.random() })));
+  assert('dust plafonné à 200', magic.particles.length <= 200, `len=${magic.particles.length}`);
+  magic.dust(null);
+  magic.dust([]);
+  assert('dust(null/[]) ne throw pas', true);
+}
+
+/* --- 5. trail() avec compte explicite + hasTransform --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  assert('hasTransform false sans surface', magic.hasTransform === false);
+  magic.setSurface({ sourceWidth: 720, sourceHeight: 1280, width: 300, height: 500, fit: 'contain' });
+  assert('hasTransform true après setSurface', magic.hasTransform === true);
+  const before = magic.particles.length;
+  magic.trail({ x: 0.5, y: 0.5 }, 3);
+  const n = magic.particles.length - before;
+  assert('trail(count=3) → 3 particules (sans boost)', n === 3, `n=${n}`);
+}
+
+/* --- 6. processLandmarks(null / landmarks partiels) ne throw pas --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  let threw = null;
+  try { magic.processLandmarks(null); } catch (e) { threw = String(e); }
+  try { magic.processLandmarks([{ x: 0.5, y: 0.5 }]); } catch (e) { threw = String(e); }
+  assert('processLandmarks(null/partiel) ne throw pas', threw === null, threw);
+}
+
+/* --- 8. Callouts de gestes (import prototype AI Studio) --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+
+  // callout() direct : texte ancré créé
+  magic.callout({ x: 0.5, y: 0.5 }, 'TEST !', '#fff', 'test');
+  assert('callout() crée un texte', magic.callouts.length === 1, `len=${magic.callouts.length}`);
+  assert('callout : texte correct', magic.callouts[0].text === 'TEST !', magic.callouts[0].text);
+
+  // Debounce par geste : 2e appel immédiat du MÊME geste → ignoré
+  magic.callout({ x: 0.5, y: 0.5 }, 'TEST !', '#fff', 'test');
+  assert('callout débouncé (même geste)', magic.callouts.length === 1, `len=${magic.callouts.length}`);
+
+  // Borné à MAX_CALLOUTS (6) : on vide le cooldown entre chaque geste différent
+  for (let i = 0; i < 10; i++) {
+    magic._lastCalloutT[`g${i}`] = -1e9;
+    magic.callout({ x: 0.5, y: 0.5 }, `GESTE ${i}`, '#fff', `g${i}`);
+  }
+  assert('callouts bornés à 6', magic.callouts.length <= 6, `len=${magic.callouts.length}`);
+
+  // Claquement rapide → callout « CLAQUEMENT ! » ajouté
+  magic.callouts = [];
+  magic._lastCalloutT = {};
+  magic._prev = {};
+  magic._procT = 0;
+  magic._prevClapDistN = undefined;
+  magic.processLandmarks(neutralPose());
+  magic.processLandmarks(neutralPose(0.49, 0.51));
+  const clapCallout = magic.callouts.find((c) => c.text.includes('CLAQUEMENT'));
+  assert('clap → callout CLAQUEMENT', !!clapCallout, JSON.stringify(magic.callouts.map((c) => c.text)));
+
+  // Mains perdues puis réapparition proche → PAS de nouveau callout clap
+  const before = magic.callouts.length;
+  magic._prevClapDistN = 0.75;
+  magic._lastCalloutT = {}; // contourne le debounce du callout (teste le reset de _prevClapDistN)
+  magic.processLandmarks(neutralPose(0.49, 0.51));
+  assert('réapparition mains proches → pas de clap', magic.callouts.length === before,
+    `${before}->${magic.callouts.length}`);
+
+  // Tête rapide → callout TÊTE ; genoux rapides → callout GENOUX
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  const lmHead = neutralPose();
+  lmHead[0] = mk(0.2, 0.25); // nez rapide
+  magic._procT = performance.now();
+  magic.processLandmarks(lmHead);
+  assert('tête rapide → callout TÊTE', magic.callouts.some((c) => c.text.includes('TÊTE')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  const lmKnee = neutralPose();
+  lmKnee[25] = mk(0.7, 0.72); lmKnee[26] = mk(0.3, 0.72); // genoux rapides
+  magic._procT = performance.now();
+  magic.processLandmarks(lmKnee);
+  assert('genoux rapides → callout GENOUX', magic.callouts.some((c) => c.text.includes('GENOUX')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+
+  // Changement de direction des hanches → callout FA'ARAPU (3 frames :
+  // baseline → déplacement droite (_prevHipVx posé) → retour gauche (signe inverse))
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());                    // baseline _prevHipX
+  const lmHipR = neutralPose();
+  lmHipR[23] = mk(0.60, 0.60); lmHipR[24] = mk(0.68, 0.60); // hanches vers la droite
+  magic.processLandmarks(lmHipR);                           // _prevHipVx = +0.14
+  const lmHipL = neutralPose();
+  lmHipL[23] = mk(0.34, 0.60); lmHipL[24] = mk(0.42, 0.60); // hanches vers la gauche
+  magic.processLandmarks(lmHipL);                           // vx négatif → FA'ARAPU
+  assert('changement de direction → callout FA’ARAPU', magic.callouts.some((c) => c.text.includes('ARAPU')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+  assert('fa\'arapu → jet hanches spawné (≥ 3 particules)', magic.particles.length >= 3,
+    `len=${magic.particles.length}`);
+
+  // Chevilles rapides → callout JAMBES (genoux immobiles : seul le callout leg doit sortir)
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  const lmLeg = neutralPose();
+  lmLeg[27] = mk(0.9, 0.90); lmLeg[28] = mk(0.1, 0.90);
+  magic._procT = performance.now();
+  magic.processLandmarks(lmLeg);
+  assert('chevilles rapides → callout JAMBES', magic.callouts.some((c) => c.text.includes('JAMBES')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+
+  // Bras ÉCARTÉS : distance mains normalisée épaules 0.75 → 2.0 (seuil 1.5,
+  // hystérésis prev ≤ 1.45) → ligne néon + callout + _wasArmSpread posé
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  const lmSpread = neutralPose();
+  lmSpread[15] = mk(0.10, 0.45); lmSpread[16] = mk(0.90, 0.45); // mains très écartées
+  lmSpread[19] = mk(0.10, 0.48); lmSpread[20] = mk(0.90, 0.48);
+  magic.processLandmarks(lmSpread);
+  assert('bras écartés → callout BRAS ÉCARTÉS', magic.callouts.some((c) => c.text.includes('ÉCARTÉS')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+  assert('bras écartés → _wasArmSpread posé', magic._wasArmSpread === true);
+
+  // Maintenu écarté : hystérésis (prev 2.0 > 1.45) → PAS de re-déclenchement
+  const spreadCount = magic.callouts.length;
+  magic.processLandmarks(lmSpread);
+  assert('bras maintenus écartés → pas de re-spread (hystérésis)', magic.callouts.length === spreadCount,
+    `${spreadCount}->${magic.callouts.length}`);
+
+  // Bras RESSERRÉS : distN 2.0 → 0.5 (zone 0.45–0.85, hors clap) → implosion + callout
+  const lmContract = neutralPose();
+  lmContract[15] = mk(0.40, 0.45); lmContract[16] = mk(0.60, 0.45);
+  lmContract[19] = mk(0.40, 0.48); lmContract[20] = mk(0.60, 0.48);
+  magic.processLandmarks(lmContract);
+  assert('bras resserrés → callout BRAS RESSERRÉS', magic.callouts.some((c) => c.text.includes('RESSERRÉS')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+  assert('bras resserrés → _wasArmSpread retombé', magic._wasArmSpread === false);
+
+  // Direction imposée : clap depuis l'état « écarté » (2.0 → 0.05 franchit la zone
+  // resserré) → _wasArmSpread reste true, mais la RÉOUVERTURE (0.05 → 0.5, distN
+  // qui CROÎT) ne doit PAS déclencher d'implosion (closing false)
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());
+  magic.processLandmarks(lmSpread);             // 0.75 → 2.0 : spread
+  const lmClapFromSpread = neutralPose();
+  lmClapFromSpread[15] = mk(0.49, 0.45); lmClapFromSpread[16] = mk(0.51, 0.45);
+  lmClapFromSpread[19] = mk(0.49, 0.48); lmClapFromSpread[20] = mk(0.51, 0.48);
+  magic.processLandmarks(lmClapFromSpread);     // 2.0 → 0.05 : clap (hors zone resserré)
+  assert('clap depuis écarté : état spread conservé', magic._wasArmSpread === true);
+  const beforeContract = magic.callouts.length;
+  const lmReopen = neutralPose();
+  lmReopen[15] = mk(0.40, 0.45); lmReopen[16] = mk(0.60, 0.45); // réouverture → distN 0.5
+  lmReopen[19] = mk(0.40, 0.48); lmReopen[20] = mk(0.60, 0.48);
+  magic.processLandmarks(lmReopen);             // 0.05 → 0.5 : opening → pas d'implosion
+  assert('réouverture après clap → pas implosion (direction)',
+    magic.callouts.length === beforeContract,
+    `${beforeContract}->${magic.callouts.length}`);
+
+  // dust COLORÉ par zone : 'leg' crée des FluidDustParticle (cercles, pas emoji)
+  resetSystem();
+  magic.attach(canvas);
+  magic.dust([{ x: 0.5, y: 0.8 }], 'leg');
+  const d = magic.particles[0];
+  assert('dust zone leg → poussière colorée (radius, pas emoji)',
+    d && typeof d.radius === 'number' && !('emoji' in d), JSON.stringify(d && Object.keys(d)));
+
+  // crownHalo (tête) : 1 👑 + cercles dorés ; kneeSparks (genoux) : ⚡/✨
+  resetSystem();
+  magic.attach(canvas);
+  magic.crownHalo({ x: 0.5, y: 0.2 });
+  assert('crownHalo → particules créées (halo couronne)', magic.particles.length >= 6,
+    `len=${magic.particles.length}`);
+  resetSystem();
+  magic.attach(canvas);
+  magic.kneeSparks({ x: 0.4, y: 0.7 }, { x: 0.6, y: 0.7 });
+  assert('kneeSparks → particules créées (éclairs genoux)', magic.particles.length >= 6,
+    `len=${magic.particles.length}`);
+
+  // TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se déplace
+  // latéralement → aura pulsante + callout (vitesse normalisée par dt)
+  resetSystem();
+  magic.attach(canvas);
+  magic.torsoAura({ x: 0.5, y: 0.35 });
+  assert('torsoAura → particules créées (aura buste)', magic.particles.length >= 6,
+    `len=${magic.particles.length}`);
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());            // centre épaules = 0.50
+  const lmTorso = neutralPose();
+  lmTorso[11] = mk(0.42, 0.35); lmTorso[12] = mk(0.78, 0.35); // centre = 0.60 → inclinaison
+  magic.processLandmarks(lmTorso);                  // dt ~0 → vitesse énorme
+  assert('inclinaison du buste → callout TRONC', magic.callouts.some((c) => c.text.includes('TRONC')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+
+  // Épaules perdues (visibilité < 0.4) puis réapparition DÉCALÉE → PAS de faux
+  // callout TRONC (le centre précédent est oublié, comme le clap)
+  resetSystem();
+  magic.attach(canvas);
+  magic.processLandmarks(neutralPose());            // centre = 0.50, _prevTorsoCx posé
+  const lmLost = neutralPose();
+  lmLost[11] = mk(0.42, 0.35, 0.1); lmLost[12] = mk(0.78, 0.35, 0.1); // épaules invisibles
+  magic.processLandmarks(lmLost);                   // _prevTorsoCx oublié
+  const lmRespawn = neutralPose();
+  lmRespawn[11] = mk(0.60, 0.35); lmRespawn[12] = mk(0.90, 0.35);    // réapparition décalée
+  magic.processLandmarks(lmRespawn);                // centre 0.75 mais prev inconnu → pas de tronc
+  assert('réapparition épaules décalées → pas de faux TRONC',
+    !magic.callouts.some((c) => c.text.includes('TRONC')),
+    JSON.stringify(magic.callouts.map((c) => c.text)));
+
+  /* --- Intensité → densité : clap FORT = plus de cercles que clap LÉGER --- */
+  resetSystem();
+  magic.attach(canvas);
+  magic.clapExplosion({ x: 0.5, y: 0.5 }, 0);   // léger : 6 cercles + 👏
+  const clapLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.clapExplosion({ x: 0.5, y: 0.5 }, 1);   // fort : 16 cercles + 👏
+  const clapStrong = magic.particles.length;
+  assert('clap fort → plus de cercles que clap léger', clapStrong > clapLight,
+    `${clapLight} vs ${clapStrong}`);
+  assert('clap léger ≥ 7 (min 6 + 👏)', clapLight >= 7, `light=${clapLight}`);
+  assert('clap fort ≤ 17 (max 16 + 👏)', clapStrong <= 17, `strong=${clapStrong}`);
+
+  // NOTE : pas de test « clap doux vs fort via processLandmarks » — dt est
+  // clampé à max 1/8, donc un vrai clap lent ne peut pas être simulé par un
+  // grand _procT ; la densité est testée par les appels directs ci-dessus
+  // (clapExplosion intensité 0 vs 1) qui couvrent la gamme complète.
+
+  // Autres signatures : densité croissante avec l'intensité
+  resetSystem();
+  magic.attach(canvas);
+  magic.crownHalo({ x: 0.5, y: 0.2 }, 0);
+  const crownLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.crownHalo({ x: 0.5, y: 0.2 }, 1);
+  const crownStrong = magic.particles.length;
+  assert('halo tête fort > léger', crownStrong > crownLight, `${crownLight} vs ${crownStrong}`);
+
+  resetSystem();
+  magic.attach(canvas);
+  magic.kneeSparks({ x: 0.4, y: 0.7 }, { x: 0.6, y: 0.7 }, 0);
+  const kneeLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.kneeSparks({ x: 0.4, y: 0.7 }, { x: 0.6, y: 0.7 }, 1);
+  const kneeStrong = magic.particles.length;
+  assert('sparks genoux fort > léger', kneeStrong > kneeLight, `${kneeLight} vs ${kneeStrong}`);
+
+  resetSystem();
+  magic.attach(canvas);
+  magic.torsoAura({ x: 0.5, y: 0.35 }, 0);
+  const torsoLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.torsoAura({ x: 0.5, y: 0.35 }, 1);
+  const torsoStrong = magic.particles.length;
+  assert('aura tronc fort > léger', torsoStrong > torsoLight, `${torsoLight} vs ${torsoStrong}`);
+
+  resetSystem();
+  magic.attach(canvas);
+  magic.dust([{ x: 0.5, y: 0.4 }], 'leg', 0);   // 1 cercle par point
+  const dustLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.dust([{ x: 0.5, y: 0.4 }], 'leg', 1);   // 2 cercles par point
+  const dustStrong = magic.particles.length;
+  assert('dust fort = 2× dust léger', dustStrong === dustLight * 2,
+    `${dustLight} vs ${dustStrong}`);
+
+  // hipJet (hanches) : densité proportionnelle à l'intensité (3..7 émojis)
+  resetSystem();
+  magic.attach(canvas);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 0);
+  const hipLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 1);
+  const hipStrong = magic.particles.length;
+  assert('jet hanches fort > léger', hipStrong > hipLight, `${hipLight} vs ${hipStrong}`);
+  assert('jet hanches léger ≥ 3 (min 3)', hipLight >= 3, `light=${hipLight}`);
+  assert('jet hanches fort ≤ 7 (max 7)', hipStrong <= 7, `strong=${hipStrong}`);
+
+  // Gamme Fun boostée (6..14) : proportionnalité conservée
+  magic.setFunBoost(true);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 0);
+  const hipBoostLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 1);
+  const hipBoostStrong = magic.particles.length;
+  magic.setFunBoost(false);
+  assert('jet hanches Fun fort > léger', hipBoostStrong > hipBoostLight,
+    `${hipBoostLight} vs ${hipBoostStrong}`);
+  assert('jet hanches Fun léger ≥ 6 (min 6)', hipBoostLight >= 6, `light=${hipBoostLight}`);
+  assert('jet hanches Fun fort ≤ 14 (max 14)', hipBoostStrong <= 14, `strong=${hipBoostStrong}`);
+
+  // Vidés au disable
+  magic.setEnabled(false);
+  assert('callouts vidés après disable', magic.callouts.length === 0, `len=${magic.callouts.length}`);
+  magic.callout({ x: 0.5, y: 0.5 }, 'X', '#fff', 'x');
+  assert('aucun callout quand désactivé', magic.callouts.length === 0);
+}
+
+/* --- 7. Traînée déclenchée par un mouvement rapide de cheville (jambes) --- */
+{
+  resetSystem();
+  magic.attach(canvas);
+  const lm1 = neutralPose();
+  const lm2 = neutralPose();
+  lm2[27] = mk(0.75, 0.90); // cheville gauche bouge vite
+  magic.processLandmarks(lm1);
+  magic._procT = performance.now() - 1000; // dt 1 s → vitesse modérée
+  const before = magic.particles.length;
+  magic.processLandmarks(lm2);
+  // speedOf(27) = |0.75-0.47|/0.5s... dt=1s → 0.28/1 = 0.28 u/s < seuil 0.45 → pas de dust
+  const grew = magic.particles.length - before;
+  assert('cheville lente → pas de dust (seuil)', grew < 5, `grew=${grew}`);
+  // Maintenant rapide : dt court
+  magic._procT = performance.now();
+  const lm3 = neutralPose();
+  lm3[27] = mk(0.9, 0.90);
+  magic.processLandmarks(lm3); // dt ~0 → vitesse énorme → dust
+  assert('cheville rapide → dust (jambes)', magic.particles.length > before, `${before}->${magic.particles.length}`);
+}
+
+magic.setEnabled(false);
+
+console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
+if (failed) process.exit(1);
 
 ##############################################################################
 ### FICHIER : tests/test-magic.js
@@ -20023,457 +20542,6 @@ console.log('Test détection Fun — types étendus (tête/bassin/bras/mains/gen
   const r = detectMoveTypes(lm, TORSO, 1080, s);
   assert('micro-mouvement → aucun type (bruit filtré)', r.types.size === 0, `types=${[...r.types]}`);
 }
-
-console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
-if (failed) process.exit(1);
-
-##############################################################################
-### FICHIER : tests/test-magic-triggers.js
-##############################################################################
-/* ============================================================
-   ORI-CHALLENGE — Test déclencheurs magiques (PLAN-FIX-FONCTIONNEMENT §3.3/§3.4)
-   Exécution : node tests/test-magic-triggers.js
-   Prouve :
-   - claquement de mains robuste : rapprochement rapide → explosion ;
-     pas de franchissement du seuil → rien ; debounce 300 ms → 1 seul ;
-   - poussière magique dust() multi-joints (bras + jambes) + cap 200 ;
-   - trail() avec compte explicite ; hasTransform ; processLandmarks(null) sûr.
-   ============================================================ */
-
-let passed = 0, failed = 0;
-function assert(name, cond, detail = '') {
-  if (cond) { passed++; console.log(`  ✓ ${name}`); }
-  else { failed++; console.log(`  ✗ ${name} ${detail}`); }
-}
-
-/* ---------- Stubs DOM/RAF (mêmes que test-magic.js) ---------- */
-
-let rafCounter = 0;
-globalThis.requestAnimationFrame = () => ++rafCounter;
-globalThis.cancelAnimationFrame = () => {};
-
-const ctxStub = new Proxy({}, {
-  get: (t, k) => (k in t ? t[k] : () => {}),
-  set: (t, k, v) => { t[k] = v; return true; }
-});
-
-globalThis.document = {
-  hidden: false,
-  createElement: (tag) => {
-    if (tag === 'video') {
-      return { playsInline: false, muted: false, autoplay: false, style: {}, videoWidth: 0, videoHeight: 0, readyState: 0 };
-    }
-    if (tag === 'canvas') {
-      return { width: 0, height: 0, style: {}, getContext: () => ctxStub };
-    }
-    return { style: {}, className: '', textContent: '' };
-  },
-  querySelectorAll: () => [],
-  querySelector: () => null
-};
-globalThis.window = { devicePixelRatio: 1 };
-
-const { magic } = await import('../modules/magic.js');
-
-/* ---------- Fixture landmarks ---------- */
-const mk = (x, y, v = 0.9) => ({ x, y, z: 0, visibility: v });
-
-/** Pose neutre : épaules larges (0.30/0.70 → shw 0.4), mains écartées. */
-function neutralPose(handLX = 0.35, handRX = 0.65) {
-  const lm = [];
-  for (let i = 0; i < 33; i++) lm.push(mk(0.5, 0.5));
-  lm[0] = mk(0.5, 0.25);                       // nez
-  lm[11] = mk(0.30, 0.35); lm[12] = mk(0.70, 0.35); // épaules
-  lm[13] = mk(0.32, 0.40); lm[14] = mk(0.68, 0.40); // coudes
-  lm[15] = mk(handLX, 0.45); lm[16] = mk(handRX, 0.45); // poignets
-  lm[19] = mk(handLX, 0.48); lm[20] = mk(handRX, 0.48); // petits doigts
-  lm[23] = mk(0.46, 0.60); lm[24] = mk(0.54, 0.60); // hanches
-  lm[25] = mk(0.47, 0.72); lm[26] = mk(0.53, 0.72); // genoux
-  lm[27] = mk(0.47, 0.90); lm[28] = mk(0.53, 0.90); // chevilles
-  return lm;
-}
-
-const canvas = {
-  width: 300, height: 500,
-  parentElement: { getBoundingClientRect: () => ({ width: 300, height: 500 }) },
-  getContext: () => ctxStub
-};
-
-function resetSystem() {
-  magic.setEnabled(false);
-  magic.particles = [];
-  magic.callouts = [];
-  magic._lastCalloutT = {};
-  magic._prev = {};
-  magic._procT = 0;
-  magic._prevHipX = undefined;
-  magic._prevHipVx = undefined;
-  magic._prevClapDistN = undefined;
-  magic._lastClapT = -1e9;
-  magic._lastHipJetT = -1e9;
-  magic._wasArmSpread = false;
-  magic._lastArmSpreadT = -1e9;
-  magic._lastArmContractT = -1e9;
-  magic._prevTorsoCx = undefined;
-  magic._lastTorsoT = -1e9;
-  magic.setEnabled(true);
-}
-
-console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, trails');
-
-/* --- 1. Claquement de mains : rapprochement RAPIDE → explosion --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());                 // frame 1 : mains écartées
-  const before = magic.particles.length;
-  magic.processLandmarks(neutralPose(0.49, 0.51));       // frame 2 : mains quasi jointes (dt réel ~0 → vitesse énorme)
-  const grew = magic.particles.length - before;
-  assert('clap rapide → explosion (particules ajoutées)', grew >= 10, `grew=${grew}`);
-  assert('clap : _lastClapT posé', magic._lastClapT > 0, `t=${magic._lastClapT}`);
-}
-
-/* --- 2. Pas de franchissement du seuil → pas de clap --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  const before = magic.particles.length;
-  magic._procT = performance.now() - 500; // dt 0.5 s → mouvement LENT
-  magic.processLandmarks(neutralPose(0.40, 0.60));       // distN 0.5 (> 0.45 → pas de franchissement)
-  const grew = magic.particles.length - before;
-  assert('pas de franchissement → pas de clap', grew < 10, `grew=${grew}`);
-  assert('pas de clap : _lastClapT inchangé', magic._lastClapT === -1e9, `t=${magic._lastClapT}`);
-}
-
-/* --- 3. Debounce 300 ms : 2 claps quasi simultanés → 1 seul --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  magic.processLandmarks(neutralPose(0.49, 0.51));       // 1er clap
-  const t1 = magic._lastClapT;
-  // Force le franchissement à nouveau immédiatement (debounce actif)
-  magic._prevClapDistN = 0.75;
-  magic.processLandmarks(neutralPose(0.49, 0.51));
-  assert('debounce : pas de 2e clap (< 300 ms)', magic._lastClapT === t1, `t1=${t1} t2=${magic._lastClapT}`);
-}
-
-/* --- 4. dust() multi-joints (poussière bras + jambes) + cap 200 --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  const before = magic.particles.length;
-  magic.dust([{ x: 0.5, y: 0.4 }, { x: 0.5, y: 0.7 }]);
-  assert('dust 2 points → particules créées', magic.particles.length - before >= 2,
-    `${before}->${magic.particles.length}`);
-  magic.dust(Array.from({ length: 500 }, () => ({ x: Math.random(), y: Math.random() })));
-  assert('dust plafonné à 200', magic.particles.length <= 200, `len=${magic.particles.length}`);
-  magic.dust(null);
-  magic.dust([]);
-  assert('dust(null/[]) ne throw pas', true);
-}
-
-/* --- 5. trail() avec compte explicite + hasTransform --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  assert('hasTransform false sans surface', magic.hasTransform === false);
-  magic.setSurface({ sourceWidth: 720, sourceHeight: 1280, width: 300, height: 500, fit: 'contain' });
-  assert('hasTransform true après setSurface', magic.hasTransform === true);
-  const before = magic.particles.length;
-  magic.trail({ x: 0.5, y: 0.5 }, 3);
-  const n = magic.particles.length - before;
-  assert('trail(count=3) → 3 particules (sans boost)', n === 3, `n=${n}`);
-}
-
-/* --- 6. processLandmarks(null / landmarks partiels) ne throw pas --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  let threw = null;
-  try { magic.processLandmarks(null); } catch (e) { threw = String(e); }
-  try { magic.processLandmarks([{ x: 0.5, y: 0.5 }]); } catch (e) { threw = String(e); }
-  assert('processLandmarks(null/partiel) ne throw pas', threw === null, threw);
-}
-
-/* --- 8. Callouts de gestes (import prototype AI Studio) --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-
-  // callout() direct : texte ancré créé
-  magic.callout({ x: 0.5, y: 0.5 }, 'TEST !', '#fff', 'test');
-  assert('callout() crée un texte', magic.callouts.length === 1, `len=${magic.callouts.length}`);
-  assert('callout : texte correct', magic.callouts[0].text === 'TEST !', magic.callouts[0].text);
-
-  // Debounce par geste : 2e appel immédiat du MÊME geste → ignoré
-  magic.callout({ x: 0.5, y: 0.5 }, 'TEST !', '#fff', 'test');
-  assert('callout débouncé (même geste)', magic.callouts.length === 1, `len=${magic.callouts.length}`);
-
-  // Borné à MAX_CALLOUTS (6) : on vide le cooldown entre chaque geste différent
-  for (let i = 0; i < 10; i++) {
-    magic._lastCalloutT[`g${i}`] = -1e9;
-    magic.callout({ x: 0.5, y: 0.5 }, `GESTE ${i}`, '#fff', `g${i}`);
-  }
-  assert('callouts bornés à 6', magic.callouts.length <= 6, `len=${magic.callouts.length}`);
-
-  // Claquement rapide → callout « CLAQUEMENT ! » ajouté
-  magic.callouts = [];
-  magic._lastCalloutT = {};
-  magic._prev = {};
-  magic._procT = 0;
-  magic._prevClapDistN = undefined;
-  magic.processLandmarks(neutralPose());
-  magic.processLandmarks(neutralPose(0.49, 0.51));
-  const clapCallout = magic.callouts.find((c) => c.text.includes('CLAQUEMENT'));
-  assert('clap → callout CLAQUEMENT', !!clapCallout, JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  // Mains perdues puis réapparition proche → PAS de nouveau callout clap
-  const before = magic.callouts.length;
-  magic._prevClapDistN = 0.75;
-  magic._lastCalloutT = {}; // contourne le debounce du callout (teste le reset de _prevClapDistN)
-  magic.processLandmarks(neutralPose(0.49, 0.51));
-  assert('réapparition mains proches → pas de clap', magic.callouts.length === before,
-    `${before}->${magic.callouts.length}`);
-
-  // Tête rapide → callout TÊTE ; genoux rapides → callout GENOUX
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  const lmHead = neutralPose();
-  lmHead[0] = mk(0.2, 0.25); // nez rapide
-  magic._procT = performance.now();
-  magic.processLandmarks(lmHead);
-  assert('tête rapide → callout TÊTE', magic.callouts.some((c) => c.text.includes('TÊTE')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  const lmKnee = neutralPose();
-  lmKnee[25] = mk(0.7, 0.72); lmKnee[26] = mk(0.3, 0.72); // genoux rapides
-  magic._procT = performance.now();
-  magic.processLandmarks(lmKnee);
-  assert('genoux rapides → callout GENOUX', magic.callouts.some((c) => c.text.includes('GENOUX')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  // Changement de direction des hanches → callout FA'ARAPU (3 frames :
-  // baseline → déplacement droite (_prevHipVx posé) → retour gauche (signe inverse))
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());                    // baseline _prevHipX
-  const lmHipR = neutralPose();
-  lmHipR[23] = mk(0.60, 0.60); lmHipR[24] = mk(0.68, 0.60); // hanches vers la droite
-  magic.processLandmarks(lmHipR);                           // _prevHipVx = +0.14
-  const lmHipL = neutralPose();
-  lmHipL[23] = mk(0.34, 0.60); lmHipL[24] = mk(0.42, 0.60); // hanches vers la gauche
-  magic.processLandmarks(lmHipL);                           // vx négatif → FA'ARAPU
-  assert('changement de direction → callout FA’ARAPU', magic.callouts.some((c) => c.text.includes('ARAPU')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  // Chevilles rapides → callout JAMBES (genoux immobiles : seul le callout leg doit sortir)
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  const lmLeg = neutralPose();
-  lmLeg[27] = mk(0.9, 0.90); lmLeg[28] = mk(0.1, 0.90);
-  magic._procT = performance.now();
-  magic.processLandmarks(lmLeg);
-  assert('chevilles rapides → callout JAMBES', magic.callouts.some((c) => c.text.includes('JAMBES')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  // Bras ÉCARTÉS : distance mains normalisée épaules 0.75 → 2.0 (seuil 1.5,
-  // hystérésis prev ≤ 1.45) → ligne néon + callout + _wasArmSpread posé
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  const lmSpread = neutralPose();
-  lmSpread[15] = mk(0.10, 0.45); lmSpread[16] = mk(0.90, 0.45); // mains très écartées
-  lmSpread[19] = mk(0.10, 0.48); lmSpread[20] = mk(0.90, 0.48);
-  magic.processLandmarks(lmSpread);
-  assert('bras écartés → callout BRAS ÉCARTÉS', magic.callouts.some((c) => c.text.includes('ÉCARTÉS')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-  assert('bras écartés → _wasArmSpread posé', magic._wasArmSpread === true);
-
-  // Maintenu écarté : hystérésis (prev 2.0 > 1.45) → PAS de re-déclenchement
-  const spreadCount = magic.callouts.length;
-  magic.processLandmarks(lmSpread);
-  assert('bras maintenus écartés → pas de re-spread (hystérésis)', magic.callouts.length === spreadCount,
-    `${spreadCount}->${magic.callouts.length}`);
-
-  // Bras RESSERRÉS : distN 2.0 → 0.5 (zone 0.45–0.85, hors clap) → implosion + callout
-  const lmContract = neutralPose();
-  lmContract[15] = mk(0.40, 0.45); lmContract[16] = mk(0.60, 0.45);
-  lmContract[19] = mk(0.40, 0.48); lmContract[20] = mk(0.60, 0.48);
-  magic.processLandmarks(lmContract);
-  assert('bras resserrés → callout BRAS RESSERRÉS', magic.callouts.some((c) => c.text.includes('RESSERRÉS')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-  assert('bras resserrés → _wasArmSpread retombé', magic._wasArmSpread === false);
-
-  // Direction imposée : clap depuis l'état « écarté » (2.0 → 0.05 franchit la zone
-  // resserré) → _wasArmSpread reste true, mais la RÉOUVERTURE (0.05 → 0.5, distN
-  // qui CROÎT) ne doit PAS déclencher d'implosion (closing false)
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());
-  magic.processLandmarks(lmSpread);             // 0.75 → 2.0 : spread
-  const lmClapFromSpread = neutralPose();
-  lmClapFromSpread[15] = mk(0.49, 0.45); lmClapFromSpread[16] = mk(0.51, 0.45);
-  lmClapFromSpread[19] = mk(0.49, 0.48); lmClapFromSpread[20] = mk(0.51, 0.48);
-  magic.processLandmarks(lmClapFromSpread);     // 2.0 → 0.05 : clap (hors zone resserré)
-  assert('clap depuis écarté : état spread conservé', magic._wasArmSpread === true);
-  const beforeContract = magic.callouts.length;
-  const lmReopen = neutralPose();
-  lmReopen[15] = mk(0.40, 0.45); lmReopen[16] = mk(0.60, 0.45); // réouverture → distN 0.5
-  lmReopen[19] = mk(0.40, 0.48); lmReopen[20] = mk(0.60, 0.48);
-  magic.processLandmarks(lmReopen);             // 0.05 → 0.5 : opening → pas d'implosion
-  assert('réouverture après clap → pas implosion (direction)',
-    magic.callouts.length === beforeContract,
-    `${beforeContract}->${magic.callouts.length}`);
-
-  // dust COLORÉ par zone : 'leg' crée des FluidDustParticle (cercles, pas emoji)
-  resetSystem();
-  magic.attach(canvas);
-  magic.dust([{ x: 0.5, y: 0.8 }], 'leg');
-  const d = magic.particles[0];
-  assert('dust zone leg → poussière colorée (radius, pas emoji)',
-    d && typeof d.radius === 'number' && !('emoji' in d), JSON.stringify(d && Object.keys(d)));
-
-  // crownHalo (tête) : 1 👑 + cercles dorés ; kneeSparks (genoux) : ⚡/✨
-  resetSystem();
-  magic.attach(canvas);
-  magic.crownHalo({ x: 0.5, y: 0.2 });
-  assert('crownHalo → particules créées (halo couronne)', magic.particles.length >= 6,
-    `len=${magic.particles.length}`);
-  resetSystem();
-  magic.attach(canvas);
-  magic.kneeSparks({ x: 0.4, y: 0.7 }, { x: 0.6, y: 0.7 });
-  assert('kneeSparks → particules créées (éclairs genoux)', magic.particles.length >= 6,
-    `len=${magic.particles.length}`);
-
-  // TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se déplace
-  // latéralement → aura pulsante + callout (vitesse normalisée par dt)
-  resetSystem();
-  magic.attach(canvas);
-  magic.torsoAura({ x: 0.5, y: 0.35 });
-  assert('torsoAura → particules créées (aura buste)', magic.particles.length >= 6,
-    `len=${magic.particles.length}`);
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());            // centre épaules = 0.50
-  const lmTorso = neutralPose();
-  lmTorso[11] = mk(0.42, 0.35); lmTorso[12] = mk(0.78, 0.35); // centre = 0.60 → inclinaison
-  magic.processLandmarks(lmTorso);                  // dt ~0 → vitesse énorme
-  assert('inclinaison du buste → callout TRONC', magic.callouts.some((c) => c.text.includes('TRONC')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  // Épaules perdues (visibilité < 0.4) puis réapparition DÉCALÉE → PAS de faux
-  // callout TRONC (le centre précédent est oublié, comme le clap)
-  resetSystem();
-  magic.attach(canvas);
-  magic.processLandmarks(neutralPose());            // centre = 0.50, _prevTorsoCx posé
-  const lmLost = neutralPose();
-  lmLost[11] = mk(0.42, 0.35, 0.1); lmLost[12] = mk(0.78, 0.35, 0.1); // épaules invisibles
-  magic.processLandmarks(lmLost);                   // _prevTorsoCx oublié
-  const lmRespawn = neutralPose();
-  lmRespawn[11] = mk(0.60, 0.35); lmRespawn[12] = mk(0.90, 0.35);    // réapparition décalée
-  magic.processLandmarks(lmRespawn);                // centre 0.75 mais prev inconnu → pas de tronc
-  assert('réapparition épaules décalées → pas de faux TRONC',
-    !magic.callouts.some((c) => c.text.includes('TRONC')),
-    JSON.stringify(magic.callouts.map((c) => c.text)));
-
-  /* --- Intensité → densité : clap FORT = plus de cercles que clap LÉGER --- */
-  resetSystem();
-  magic.attach(canvas);
-  magic.clapExplosion({ x: 0.5, y: 0.5 }, 0);   // léger : 6 cercles + 👏
-  const clapLight = magic.particles.length;
-  resetSystem();
-  magic.attach(canvas);
-  magic.clapExplosion({ x: 0.5, y: 0.5 }, 1);   // fort : 16 cercles + 👏
-  const clapStrong = magic.particles.length;
-  assert('clap fort → plus de cercles que clap léger', clapStrong > clapLight,
-    `${clapLight} vs ${clapStrong}`);
-  assert('clap léger ≥ 7 (min 6 + 👏)', clapLight >= 7, `light=${clapLight}`);
-  assert('clap fort ≤ 17 (max 16 + 👏)', clapStrong <= 17, `strong=${clapStrong}`);
-
-  // NOTE : pas de test « clap doux vs fort via processLandmarks » — dt est
-  // clampé à max 1/8, donc un vrai clap lent ne peut pas être simulé par un
-  // grand _procT ; la densité est testée par les appels directs ci-dessus
-  // (clapExplosion intensité 0 vs 1) qui couvrent la gamme complète.
-
-  // Autres signatures : densité croissante avec l'intensité
-  resetSystem();
-  magic.attach(canvas);
-  magic.crownHalo({ x: 0.5, y: 0.2 }, 0);
-  const crownLight = magic.particles.length;
-  resetSystem();
-  magic.attach(canvas);
-  magic.crownHalo({ x: 0.5, y: 0.2 }, 1);
-  const crownStrong = magic.particles.length;
-  assert('halo tête fort > léger', crownStrong > crownLight, `${crownLight} vs ${crownStrong}`);
-
-  resetSystem();
-  magic.attach(canvas);
-  magic.kneeSparks({ x: 0.4, y: 0.7 }, { x: 0.6, y: 0.7 }, 0);
-  const kneeLight = magic.particles.length;
-  resetSystem();
-  magic.attach(canvas);
-  magic.kneeSparks({ x: 0.4, y: 0.7 }, { x: 0.6, y: 0.7 }, 1);
-  const kneeStrong = magic.particles.length;
-  assert('sparks genoux fort > léger', kneeStrong > kneeLight, `${kneeLight} vs ${kneeStrong}`);
-
-  resetSystem();
-  magic.attach(canvas);
-  magic.torsoAura({ x: 0.5, y: 0.35 }, 0);
-  const torsoLight = magic.particles.length;
-  resetSystem();
-  magic.attach(canvas);
-  magic.torsoAura({ x: 0.5, y: 0.35 }, 1);
-  const torsoStrong = magic.particles.length;
-  assert('aura tronc fort > léger', torsoStrong > torsoLight, `${torsoLight} vs ${torsoStrong}`);
-
-  resetSystem();
-  magic.attach(canvas);
-  magic.dust([{ x: 0.5, y: 0.4 }], 'leg', 0);   // 1 cercle par point
-  const dustLight = magic.particles.length;
-  resetSystem();
-  magic.attach(canvas);
-  magic.dust([{ x: 0.5, y: 0.4 }], 'leg', 1);   // 2 cercles par point
-  const dustStrong = magic.particles.length;
-  assert('dust fort = 2× dust léger', dustStrong === dustLight * 2,
-    `${dustLight} vs ${dustStrong}`);
-
-  // Vidés au disable
-  magic.setEnabled(false);
-  assert('callouts vidés après disable', magic.callouts.length === 0, `len=${magic.callouts.length}`);
-  magic.callout({ x: 0.5, y: 0.5 }, 'X', '#fff', 'x');
-  assert('aucun callout quand désactivé', magic.callouts.length === 0);
-}
-
-/* --- 7. Traînée déclenchée par un mouvement rapide de cheville (jambes) --- */
-{
-  resetSystem();
-  magic.attach(canvas);
-  const lm1 = neutralPose();
-  const lm2 = neutralPose();
-  lm2[27] = mk(0.75, 0.90); // cheville gauche bouge vite
-  magic.processLandmarks(lm1);
-  magic._procT = performance.now() - 1000; // dt 1 s → vitesse modérée
-  const before = magic.particles.length;
-  magic.processLandmarks(lm2);
-  // speedOf(27) = |0.75-0.47|/0.5s... dt=1s → 0.28/1 = 0.28 u/s < seuil 0.45 → pas de dust
-  const grew = magic.particles.length - before;
-  assert('cheville lente → pas de dust (seuil)', grew < 5, `grew=${grew}`);
-  // Maintenant rapide : dt court
-  magic._procT = performance.now();
-  const lm3 = neutralPose();
-  lm3[27] = mk(0.9, 0.90);
-  magic.processLandmarks(lm3); // dt ~0 → vitesse énorme → dust
-  assert('cheville rapide → dust (jambes)', magic.particles.length > before, `${before}->${magic.particles.length}`);
-}
-
-magic.setEnabled(false);
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);

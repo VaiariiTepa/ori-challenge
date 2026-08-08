@@ -224,7 +224,7 @@ ondulant (`sin`), très léger à rendre. Remplace les emojis miniatures (échel
 | **Bras écartés** | ligne néon de 7 cercles le long du segment mains + `👐` au milieu | `armLine()` |
 | **Bras resserrés** | implosion violette convergente + `🤲` | `armImplosion()` |
 | **Tronc / buste** | aura pulsante vert/rouge/bleu, 4-10 cercles selon l'inclinaison | `torsoAura(lm, intensité)` |
-| **Hanches** | jet d'emojis (inchangé) + callout FA'ARAPU | `hipJet()` |
+| **Hanches** | jet d'emojis 3-7 (6-14 en Fun) selon la vélocité + callout FA'ARAPU | `hipJet(lm, intensité)` |
 | **Bras/jambes en mouvement** | poussière colorée par zone (néon bras / cyan jambes), 1-2 cercles par point | `dust(points, zone, intensité)` |
 
 **Densité proportionnelle à l'intensité du geste** (helpers `_normalizeSpeed` / `_sigCount`) :
@@ -238,6 +238,9 @@ de rapprochement élevée) produit plus de cercles dorés qu'un clap léger :
 | Tête | nez 0,55 → 4 | 4-10 + 👑 |
 | Genoux | somme genoux 1,5 → 8 | 2-5 par genou + ⚡/✨ |
 | Tronc | centre épaules 0,85 → 4 | 4-10 |
+| Hanches (demi-tour) | `\|vx\|/dt` 0,5 → 4 | 3-7 émojis (6-14 en Fun) |
+| Hanches (roulis) | `hipSpeed` 0,9 → 4 | 3-7 émojis (6-14 en Fun) |
+| Épaules (trail) | vitesse 0,8 → 2 | 1-3 cercles par point (épaississement visible dès ~1,1 u/s) |
 | Bras/jambes | vitesse max de la zone 0,45 → 3 | 1-2 cercles par point |
 
 > Plages LARGES volontairement : `dt` est clampé à max 1/8 s et un clap traverse

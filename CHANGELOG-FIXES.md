@@ -208,6 +208,13 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | **Densité fixe** : clap fort et clap léger produisaient le même nombre de cercles — l'effort du geste n'était pas lisible visuellement | helpers `_normalizeSpeed` (vitesse u/s → 0..1 linéaire borné, garde `Number.isFinite`) + `_sigCount` (intensité → nombre de cercles dans une fourchette) ; chaque signature paramétrée par l'intensité calculée depuis sa vitesse de détection : clap 0,35→12 u/s → 6-16 cercles (+ 👏), tête 0,55→4 → 4-10 (+ 👑), genoux 1,5→8 → 2-5 par genou, tronc 0,85→4 → 4-10, bras/jambes 0,45→3 → 1-2 cercles par point ; **plages larges** car dt clampé à 1/8 + traversée clap ≥ 0,4 u → la vitesse réelle dépasse presque toujours 3 u/s (un max bas = intensité toujours 1,0 = clap binaire) ; caps partagés préservés (réserves emojis fixes) | `tests/test-magic-triggers.js` 45/45 : clap fort > léger (intensité 0 vs 1), halo/sparks/aura/dust croissants avec l'intensité ; test « clap doux par dt » retiré — dt clampé à 1/8 rend un vrai clap lent insimulable via _procT (couvert par les appels directs) |
 | Vitesse recalculée plusieurs fois par frame | `processLandmarks` : chaque vitesse de geste calculée UNE fois puis réutilisée (headSpeed, kneeSpeedSum, legSpeedSum, armMaxSpeed, legMaxSpeed) | lint + 47/47 |
 
+## Passe densité élargie (2026-08-07) — hanches + épaules proportionnelles
+
+| Cause | Correction | Test |
+|---|---|---|
+| **`hipJet` fixe** : le jet de hanches (fa'arapu + roulis continu) produisait toujours 7 émojis (12 en Fun) — un demi-tour lent et un fa'arapu vif rendaient pareil | `hipJet(lm, intensité)` : 3..7 émojis (6..14 en Fun) selon la vitesse ; branchement des DEUX déclencheurs — demi-tour : `\|vx\|/dt` (0,5→4 u/s), roulis : `hipSpeed` (0,9→4 u/s) | `tests/test-magic-triggers.js` : jet hanches fort > léger, léger ≥ 3, fort ≤ 7 (49/49) |
+| **Trail épaules fixe** : 1 seul cercle de poussière quelle que soit la vitesse de l'épaule | trail épaules : `1 + round(intensité × 2)` cercles (0,8→2 u/s → 1..3 par point — hi=2 pour que l'épaississement soit visible dès ~1,1 u/s, pas seulement sur les flicks violents) — le trail s'épaissit quand le bras bouge vite | lint + 53/53 |
+
 ## Passe callouts de gestes (2026-08-07) — import prototype AI Studio
 
 | Cause | Correction | Test |

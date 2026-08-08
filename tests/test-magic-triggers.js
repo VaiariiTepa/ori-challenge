@@ -239,6 +239,8 @@ console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, tra
   magic.processLandmarks(lmHipL);                           // vx négatif → FA'ARAPU
   assert('changement de direction → callout FA’ARAPU', magic.callouts.some((c) => c.text.includes('ARAPU')),
     JSON.stringify(magic.callouts.map((c) => c.text)));
+  assert('fa\'arapu → jet hanches spawné (≥ 3 particules)', magic.particles.length >= 3,
+    `len=${magic.particles.length}`);
 
   // Chevilles rapides → callout JAMBES (genoux immobiles : seul le callout leg doit sortir)
   resetSystem();
@@ -411,6 +413,33 @@ console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, tra
   const dustStrong = magic.particles.length;
   assert('dust fort = 2× dust léger', dustStrong === dustLight * 2,
     `${dustLight} vs ${dustStrong}`);
+
+  // hipJet (hanches) : densité proportionnelle à l'intensité (3..7 émojis)
+  resetSystem();
+  magic.attach(canvas);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 0);
+  const hipLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 1);
+  const hipStrong = magic.particles.length;
+  assert('jet hanches fort > léger', hipStrong > hipLight, `${hipLight} vs ${hipStrong}`);
+  assert('jet hanches léger ≥ 3 (min 3)', hipLight >= 3, `light=${hipLight}`);
+  assert('jet hanches fort ≤ 7 (max 7)', hipStrong <= 7, `strong=${hipStrong}`);
+
+  // Gamme Fun boostée (6..14) : proportionnalité conservée
+  magic.setFunBoost(true);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 0);
+  const hipBoostLight = magic.particles.length;
+  resetSystem();
+  magic.attach(canvas);
+  magic.hipJet({ x: 0.5, y: 0.6 }, 1);
+  const hipBoostStrong = magic.particles.length;
+  magic.setFunBoost(false);
+  assert('jet hanches Fun fort > léger', hipBoostStrong > hipBoostLight,
+    `${hipBoostLight} vs ${hipBoostStrong}`);
+  assert('jet hanches Fun léger ≥ 6 (min 6)', hipBoostLight >= 6, `light=${hipBoostLight}`);
+  assert('jet hanches Fun fort ≤ 14 (max 14)', hipBoostStrong <= 14, `strong=${hipBoostStrong}`);
 
   // Vidés au disable
   magic.setEnabled(false);

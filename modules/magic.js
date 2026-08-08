@@ -369,12 +369,17 @@ class MagicSystem {
     this._spawn(x, y, this.countForIntensity(intensity));
   }
 
-  /** Giclée / Jet d'émojis aux hanches au changement de direction (fa'arapu) */
-  hipJet(lmPoint) {
+  /** Giclée / Jet d'émojis aux hanches au changement de direction (fa'arapu).
+   *  Densité proportionnelle à l'intensité du mouvement des hanches :
+   *  rotation rapide → 3..7 émojis (6..14 en Fun boosté), légère → moins.
+   *  `intensity` 0..1 (vitesse normalisée, voir processLandmarks). */
+  hipJet(lmPoint, intensity = 1) {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
     const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    const n = this.funBoost ? 12 : 7;
+    const n = this.funBoost
+      ? this._sigCount(intensity, 6, 14)
+      : this._sigCount(intensity, 3, 7);
     for (let i = 0; i < n; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
       const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
@@ -642,7 +647,10 @@ class MagicSystem {
           const vx = midHipX - this._prevHipX;
           if (this._prevHipVx !== undefined) {
             if (Math.sign(vx) !== Math.sign(this._prevHipVx) && Math.abs(this._prevHipVx) > 0.002) {
-              this.hipJet({ x: midHipX, y: midHipY });
+              // Intensité = vitesse du demi-tour (|vx|/dt, 0.5..4 u/s → 0..1) :
+              // fa'arapu VIF → giclée dense, demi-tour lent → jet léger.
+              this.hipJet({ x: midHipX, y: midHipY },
+                this._normalizeSpeed(Math.abs(vx) / dt, 0.5, 4));
               this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
             }
           }
@@ -650,10 +658,13 @@ class MagicSystem {
         }
         this._prevHipX = midHipX;
       }
-    // 1 bis. Hanches — roulis continu rapide (jet régulier, débouncé)
+    // 1 bis. Hanches — roulis continu rapide (jet régulier, débouncé).
+    //    Intensité = hipSpeed (0.9..4 u/s → 0..1) → giclée plus dense quand
+    //    le roulis s'accélère.
     const hipSpeed = (speedOf(23) + speedOf(24)) / 2;
     if (hipSpeed > 0.9 && hl && hr && (now - this._lastHipJetT) > 350) {
-      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 });
+      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 },
+        this._normalizeSpeed(hipSpeed, 0.9, 4));
       this._lastHipJetT = now;
     }
 
@@ -666,10 +677,16 @@ class MagicSystem {
       this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
     }
 
-    // 3. Épaules — trail léger (poussière néon)
+    // 3. Épaules — trail léger (poussière néon). Densité proportionnelle à la
+    //    vitesse : épaule rapide (0.8..2 u/s → 0..1) → 1..3 cercles par point
+    //    (hi=2 : l'épaississement doit être visible dès ~1,1 u/s, pas seulement
+    //    sur les flicks violents).
     for (const i of [11, 12]) {
       const p = P(i);
-      if (p && speedOf(i) > 0.8) this.trail(p, 1, 'arm');
+      const s = p ? speedOf(i) : 0;
+      if (p && s > 0.8) {
+        this.trail(p, 1 + Math.round(this._normalizeSpeed(s, 0.8, 2) * 2), 'arm');
+      }
     }
     // 3 bis. TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se
     //    déplace latéralement. Vitesse normalisée par dt (FPS-indépendant — le
