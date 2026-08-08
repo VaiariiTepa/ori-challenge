@@ -301,3 +301,20 @@ erreur réseau bloquante.
 
 ## Go/No-Go
 **No-Go provisoire resserré** (matrice §16 : **12/16 Fermés**, 4 Partiels code-ok/device) : les critères automatisables (1-4, 8, 9, 10, 11, 12, 13, 15) et l'offline en code (14) + la perf instrumentée (16) sont fermés et testés (passe 4 : `test-records-metric.js` 29/29, `test-leak-cycles.py` 12/12, `audit-a11y.py` 7/7, `test-perf-render.py` PASS — qui ont révélé et corrigé 3 vrais défauts : fuite ObjectURL replay, contraste AA du texte accent et du gradient CTA, hitboxes < 44 px). Restent à prouver sur device (5, 6, 7, 14) : alignement < 8 px, flip rapide, audio réellement audible dans le blob replay, mode avion. Relance de cette ligne après le passage device (protocole ci-dessus, tableau de résultat à remplir) — le logiciel n'a plus de critère §16 « Ouvert » sans test.
+
+### Audit global (re-pass complet — 2026-08-07, après commit `5215ecb`)
+
+`npm test` intégral re-exécuté, dépôt propre (zéro modification en attente) :
+
+- **13 suites unitaires** : transform 18/18 · finish-once 8/8 · stoprec 6/6 · countdown 6/6 ·
+  pose-scheduler 13/13 · calibration 34/34 · audio-loop 39/39 · storage 21/21 ·
+  stats-timezone 11/11 · magic 27/27 · magic-triggers 62/62 · fun-move-types 15/15 ·
+  records-metric 29/29 — **0 FAIL**
+- **Audits** : version SV-05 cohérente ✓ · a11y **7/7** · fuite 10 cycles **12/12** ·
+  perf rendu **PASS** (budget p95 31,6 ms ≤ 42 ms, rendu actif, UI live) — 0 erreur console
+- **E2E** : back-full **26/26** · fun-rythmé **6/6** · fun-fps **4/4** — CONSOLE_ERRORS 0 partout
+
+→ **Conclusion inchangée** : l'automatisable est 100 % vert et commité ; les 4 seuls critères
+non fermés exigent un téléphone réel (protocole §16.5/6/7/14 ci-dessus). Restent aussi ouverts
+hors matrice : §14 CSP, accessibilité avancée device (axe, lecteurs d'écran, zoom natif),
+refonte « grammaire iOS », réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).

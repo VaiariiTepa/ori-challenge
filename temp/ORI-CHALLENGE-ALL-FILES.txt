@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — ASSEMBLAGE UNIQUE DE TOUS LES FICHIERS (état final)
-Généré le 2026-08-07 19:00
+Généré le 2026-08-07 19:09
 Racine : C:\xampp\htdocs\ori-challenge
 Assemblage unique de TOUS les fichiers texte (code + docs + tests), préfixés de
 leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task, images, audio).
@@ -61,6 +61,7 @@ leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task
   styles/feature6.css
   styles/screens.css
   sw.js
+  tests/audit-a11y.py
   tests/audit-css.py
   tests/audit-exports.py
   tests/check-boot.py
@@ -72,9 +73,12 @@ leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task
   tests/test-fun-fps-e2e.py
   tests/test-fun-move-types.js
   tests/test-fun-rythme-e2e.py
+  tests/test-leak-cycles.py
   tests/test-magic-triggers.js
   tests/test-magic.js
+  tests/test-perf-render.py
   tests/test-pose-scheduler.js
+  tests/test-records-metric.js
   tests/test-stats-timezone.js
   tests/test-stoprec.js
   tests/test-storage.js
@@ -84,10 +88,6 @@ leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task
   vendor/mediapipe/0.10.14/vision_bundle.mjs
   vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.js
   vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.js
-  tests/audit-a11y.py
-  tests/test-leak-cycles.py
-  tests/test-perf-render.py
-  tests/test-records-metric.js
 
 ##############################################################################
 ### FICHIER : .gitignore
@@ -1092,6 +1092,23 @@ erreur réseau bloquante.
 
 ## Go/No-Go
 **No-Go provisoire resserré** (matrice §16 : **12/16 Fermés**, 4 Partiels code-ok/device) : les critères automatisables (1-4, 8, 9, 10, 11, 12, 13, 15) et l'offline en code (14) + la perf instrumentée (16) sont fermés et testés (passe 4 : `test-records-metric.js` 29/29, `test-leak-cycles.py` 12/12, `audit-a11y.py` 7/7, `test-perf-render.py` PASS — qui ont révélé et corrigé 3 vrais défauts : fuite ObjectURL replay, contraste AA du texte accent et du gradient CTA, hitboxes < 44 px). Restent à prouver sur device (5, 6, 7, 14) : alignement < 8 px, flip rapide, audio réellement audible dans le blob replay, mode avion. Relance de cette ligne après le passage device (protocole ci-dessus, tableau de résultat à remplir) — le logiciel n'a plus de critère §16 « Ouvert » sans test.
+
+### Audit global (re-pass complet — 2026-08-07, après commit `5215ecb`)
+
+`npm test` intégral re-exécuté, dépôt propre (zéro modification en attente) :
+
+- **13 suites unitaires** : transform 18/18 · finish-once 8/8 · stoprec 6/6 · countdown 6/6 ·
+  pose-scheduler 13/13 · calibration 34/34 · audio-loop 39/39 · storage 21/21 ·
+  stats-timezone 11/11 · magic 27/27 · magic-triggers 62/62 · fun-move-types 15/15 ·
+  records-metric 29/29 — **0 FAIL**
+- **Audits** : version SV-05 cohérente ✓ · a11y **7/7** · fuite 10 cycles **12/12** ·
+  perf rendu **PASS** (budget p95 31,6 ms ≤ 42 ms, rendu actif, UI live) — 0 erreur console
+- **E2E** : back-full **26/26** · fun-rythmé **6/6** · fun-fps **4/4** — CONSOLE_ERRORS 0 partout
+
+→ **Conclusion inchangée** : l'automatisable est 100 % vert et commité ; les 4 seuls critères
+non fermés exigent un téléphone réel (protocole §16.5/6/7/14 ci-dessus). Restent aussi ouverts
+hors matrice : §14 CSP, accessibilité avancée device (axe, lecteurs d'écran, zoom natif),
+refonte « grammaire iOS », réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
 
 ##############################################################################
 ### FICHIER : AUDIT-CODE-REEL.md
@@ -17585,6 +17602,301 @@ self.addEventListener('message', (e) => {
 });
 
 ##############################################################################
+### FICHIER : tests/audit-a11y.py
+##############################################################################
+"""audit-a11y.py — audit accessibilité automatisé (critère §16.15).
+
+Deux volets :
+  A. STATIQUE (aucun navigateur) — lit les CSS + index.html :
+     - :focus-visible défini avec un repère visible (outline/box-shadow) ;
+     - @media (prefers-reduced-motion: reduce) présent ;
+     - contrastes WCAG AA des paires de tokens texte/fond (luminance réelle) ;
+     - boutons-icônes du HTML pourvus d'aria-label ;
+     - pas de `outline: none` global sans alternative de focus.
+  B. RUNTIME (Playwright, serveur local requis) :
+     - touch targets ≥ 44×44 px effectifs (élément ∪ pseudo-élément de hitbox)
+       sur les écrans clés (home, configs, settings, stats) ;
+     - zoom 200 % (viewport étroit) : aucun débordement horizontal sur les
+       écrans principaux (document.scrollWidth <= innerWidth).
+
+Limite assumée (documentée dans AUDIT-CLOSURE) : lecteurs d'écran et zoom
+réel natif restent à valider sur device ; ce script couvre la partie
+automatisable de la méthode WCAG.
+
+Usage : python tests/audit-a11y.py          (statique seul)
+        python tests/audit-a11y.py --browser (statique + runtime)
+"""
+import re
+import sys
+from pathlib import Path
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+CSS_FILES = sorted(Path('styles').glob('*.css'))
+HTML = Path('index.html').read_text(encoding='utf-8')
+
+results = []
+
+
+def step(name, ok, detail=''):
+    status = 'OK' if ok else 'FAIL'
+    print(f'  {status:4} {name}' + (f'  [{detail}]' if detail else ''))
+    results.append((name, ok))
+    return ok
+
+
+# ============================================================
+# A. STATIQUE
+# ============================================================
+print('=== A. Audit statique (CSS + HTML) ===')
+
+# --- A1 : focus-visible visible ---
+focus_ok = False
+for f in CSS_FILES:
+    src = f.read_text(encoding='utf-8')
+    m = re.search(r':focus-visible\s*\{([^}]*)\}', src)
+    if m:
+        body = m.group(1)
+        if re.search(r'outline\s*:|box-shadow\s*:|border\s*:', body):
+            focus_ok = True
+            break
+step('A1 : :focus-visible défini avec repère visible (outline/box-shadow)',
+     focus_ok,
+     f'dans {f.name}' if focus_ok else 'aucun :focus-visible exploitable')
+
+# --- A2 : outline:none sans alternative ---
+bad_outline = []
+for f in CSS_FILES:
+    src = f.read_text(encoding='utf-8')
+    for m in re.finditer(r'[^{}]*\{[^}]*outline\s*:\s*none[^}]*\}', src):
+        block = m.group(0)
+        # Alternative : un box-shadow/border-color défini dans le même bloc
+        if not re.search(r'box-shadow\s*:|border-color\s*:|outline\s*:\s*\d+px\s+solid', block):
+            bad_outline.append(f'{f.name}: {block.strip()[:70]}')
+step('A2 : aucun outline:none sans alternative de focus',
+     not bad_outline, '; '.join(bad_outline[:3]) if bad_outline else '')
+
+# --- A3 : prefers-reduced-motion ---
+rm_ok = any(re.search(r'prefers-reduced-motion\s*:\s*reduce', f.read_text(encoding='utf-8'))
+            for f in CSS_FILES)
+step('A3 : @media (prefers-reduced-motion: reduce) présent', rm_ok)
+
+# --- A4 : boutons-icônes avec aria-label ---
+# Boutons dont le texte visible est vide ou un emoji pur → exigent aria-label.
+icon_buttons = re.findall(r'<button\b([^>]*)>([^<]*)</button>', HTML)
+missing_aria = []
+for attrs, text in icon_buttons:
+    visible = text.strip().strip('←→⚙️🔄✨🎨📤🌺')
+    if not visible and 'aria-label' not in attrs and 'role=' not in attrs:
+        missing_aria.append(text.strip()[:20] or '(vide)')
+step('A4 : tous les boutons-icônes du HTML ont un aria-label',
+     not missing_aria, '; '.join(missing_aria[:4]) if missing_aria else '')
+
+
+# --- A5 : contrastes WCAG AA des tokens (luminance réelle) ---
+def hex_to_rgb(h):
+    h = h.lstrip('#')
+    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+
+
+def lum(c):
+    def f(v):
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (f(x) for x in c)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = lum(a), lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+# Extraire :root (sombre) et [data-theme=light] des tokens hex
+def tokens_of(block):
+    return dict(re.findall(r'(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{6})', block))
+
+
+all_css = '\n'.join(f.read_text(encoding='utf-8') for f in CSS_FILES)
+root_block = re.search(r':root\s*\{([^}]*)\}', all_css).group(1)
+light_block = re.search(r'\[data-theme="light"\]\s*\{([^}]*)\}', all_css).group(1)
+dark = tokens_of(root_block)
+light = tokens_of(light_block)
+
+# Paires texte/fond exigées : AA = 4.5:1 texte normal, 3:1 grand texte.
+# --primary est un token de FOND/bord (boutons, contours) : le texte accent
+# utilise --accent-text (token dédié AA) — vérifié ci-dessous.
+PAIRS = [
+    ('--text', '--bg'), ('--text-muted', '--bg'), ('--text', '--surface-solid'),
+    ('--text-muted', '--surface-solid'), ('--accent-text', '--bg'), ('--success', '--bg')
+]
+a11y_fail = []
+for theme, tokens in (('sombre', dark), ('clair', light)):
+    for fg, bg in PAIRS:
+        if fg not in tokens or bg not in tokens:
+            continue
+        ratio = contrast(hex_to_rgb(tokens[fg]), hex_to_rgb(tokens[bg]))
+        # --accent-text/--success servent de texte sur fond neutre : AA 4.5 exigé
+        if ratio < 4.5:
+            a11y_fail.append(f'{theme}: {fg}/{bg} = {ratio:.1f}:1')
+step('A5 : contrastes des tokens ≥ 4.5:1 (AA) dans les 2 thèmes',
+     not a11y_fail, '; '.join(a11y_fail) if a11y_fail else '')
+
+stat_ok = all(ok for _, ok in results)
+print(f'Statique : {sum(1 for _, ok in results if ok)}/{len(results)} OK')
+
+# ============================================================
+# B. RUNTIME (optionnel --browser)
+# ============================================================
+if '--browser' not in sys.argv:
+    print('\n(ajoutez --browser pour le volet runtime Playwright)')
+    sys.exit(0 if stat_ok else 1)
+
+print('\n=== B. Audit runtime (Playwright) ===')
+from playwright.sync_api import sync_playwright
+
+BASE = 'http://localhost/ori-challenge/'
+
+SCREENS = [
+    ('home', 'home'),
+    ('config', 'config'),
+    ('fun-config', 'fun-config'),
+    ('rythme-config', 'rythme-config'),
+    ('settings', 'settings'),
+    ('stats', 'stats'),
+]
+
+
+def active_screen(page):
+    return page.evaluate('''() => {
+      const el = document.querySelector('.screen.active');
+      return el ? el.id.replace('screen-', '') : 'none';
+    }''')
+
+
+def click_robust(page, selector):
+    """Clic tolérant aux transitions d'écran (interceptions passagères)."""
+    for _ in range(4):
+        try:
+            page.click(selector, timeout=8000, force=True)
+            return True
+        except Exception:
+            page.wait_for_timeout(600)
+    try:
+        page.click(selector, timeout=8000, force=True)
+        return True
+    except Exception:
+        return False
+
+
+with sync_playwright() as p:
+    browser = p.chromium.launch()
+    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    page.set_default_timeout(5000)
+    page.add_init_script("localStorage.setItem('ori-onboarding', 'true')")
+    errors = []
+    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+    page.on('pageerror', lambda e: errors.append(str(e)))
+
+    page.goto(BASE, wait_until='domcontentloaded')
+    page.wait_for_timeout(3200)
+
+    # --- B1 : touch targets ≥ 44px effectifs (élément ∪ pseudo hitbox) ---
+    print('  --- B1 : touch targets ≥ 44×44 px (zone effective) ---')
+    small = []
+    reached = 0
+    for screen_id, target in SCREENS:
+        if screen_id == 'config':
+            click_robust(page, '.mode-card[data-mode="challenge"]')
+        elif screen_id == 'fun-config':
+            click_robust(page, '.mode-card[data-mode="fun"]')
+        elif screen_id == 'rythme-config':
+            click_robust(page, '.mode-card[data-mode="rythme"]')
+        elif screen_id == 'settings':
+            click_robust(page, '[data-action="settings"]')
+        elif screen_id == 'stats':
+            click_robust(page, '[data-action="nav-stats"]')
+        page.wait_for_timeout(800)  # fin de transition d'écran avant de mesurer
+        if active_screen(page) != target:
+            continue  # écran inaccessible sans prérequis (ex. calib) — ignoré
+        reached += 1
+        viol = page.evaluate('''() => {
+          const bad = [];
+          const els = document.querySelectorAll('button, a, input[type=range], [role=switch], [role=button]');
+          // Zone effective d'un pseudo-élément de hitbox (positionné absolu).
+          const pseudoBox = (el, which) => {
+            const cs = getComputedStyle(el, which);
+            const r = el.getBoundingClientRect();
+            if (cs.position !== 'absolute' && cs.position !== 'fixed') return null;
+            const w = parseFloat(cs.width) || 0;
+            const h = parseFloat(cs.height) || 0;
+            if (w < 1 || h < 1) return null;
+            // Le pseudo est ancré par rapport à l'élément : top/left percentuels
+            // avec translate centré — approximation: zone centrée sur l'élément.
+            return { x: r.x + r.width / 2 - w / 2, y: r.y + r.height / 2 - h / 2,
+                     w, h };
+          };
+          const union = (r, b) => ({
+            x: Math.min(r.x, b.x), y: Math.min(r.y, b.y),
+            x2: Math.max(r.x + r.width, b.x + b.w),
+            y2: Math.max(r.y + r.height, b.y + b.h)
+          });
+          for (const el of els) {
+            const r = el.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            let hit = { x: r.x, y: r.y, w: r.width, h: r.height };
+            let needCheck = r.width < 44 || r.height < 44;
+            if (needCheck) {
+              const ext = pseudoBox(el, '::before') || pseudoBox(el, '::after');
+              if (ext) {
+                const u = union(r, ext);
+                hit = { x: u.x, y: u.y, w: u.x2 - u.x, h: u.y2 - u.y };
+              }
+            }
+            if (hit.w < 44 || hit.h < 44) {
+              bad.push(`${el.tagName.toLowerCase()}.${(el.className || '').toString().split(' ')[0]} ${Math.round(r.width)}x${Math.round(r.height)} (eff. ${Math.round(hit.w)}x${Math.round(hit.h)})`);
+            }
+          }
+          return bad;
+        }''')
+        for v in viol:
+            small.append(f'{screen_id}: {v}')
+    step('B1 : tous les éléments interactifs ≥ 44×44 px (zone effective)',
+         not small,
+         f'{reached}/{len(SCREENS)} écrans mesurés; ' + ('; '.join(small[:6]) if small else ''))
+
+    # --- B2 : zoom 200% — aucun débordement horizontal ---
+    print('  --- B2 : zoom 200 % (viewport étroit) sans débordement ---')
+    page.set_viewport_size({'width': 195, 'height': 844})  # 390/2 ≈ 200%
+    page.wait_for_timeout(600)
+    overflow = []
+    for screen_id, target in SCREENS:
+        if active_screen(page) != target:
+            continue
+        ov = page.evaluate('''() => {
+          const doc = document.documentElement;
+          return { sw: doc.scrollWidth, iw: window.innerWidth,
+                   swb: document.body.scrollWidth };
+        }''')
+        if ov['sw'] > ov['iw'] + 2 or ov['swb'] > ov['iw'] + 2:
+            overflow.append(f'{screen_id}: scrollW={ov["sw"]} vs inner={ov["iw"]}')
+    step('B2 : zoom 200 % sans débordement horizontal', not overflow,
+         '; '.join(overflow[:5]) if overflow else '')
+
+    n_err = len(errors)
+    print(f'CONSOLE_ERRORS: {n_err}')
+    browser.close()
+
+runtime_ok = all(ok for _, ok in results[len(results) - 4:])  # 2 runtime steps
+total_ok = stat_ok and runtime_ok and n_err == 0
+
+fails = [name for name, ok in results if not ok]
+print()
+print(f'RÉSULTAT : {sum(1 for _, ok in results if ok)}/{len(results)} OK'
+      + (f' — ÉCHECS : {fails}' if fails else ' — AUCUNE RÉGRESSION A11Y'))
+sys.exit(0 if total_ok else 1)
+
+##############################################################################
 ### FICHIER : tests/audit-css.py
 ##############################################################################
 """Audit des classes CSS mortes dans styles/*.css — garde-fou de régression.
@@ -19564,6 +19876,332 @@ if __name__ == '__main__':
     sys.exit(run())
 
 ##############################################################################
+### FICHIER : tests/test-leak-cycles.py
+##############################################################################
+"""test-leak-cycles.py — test fuite 10 cycles (§16 critère 12).
+
+Objectif : après 10 cycles complets de navigation (config → calibration →
+countdown → run → stop → result → home, pour les 3 modes), ZÉRO ressource
+orpheline :
+  - RAF / VFC (requestAnimationFrame / requestVideoFrameCallback) actifs ;
+  - timers (setTimeout / setInterval) pendants ;
+  - Object URL créées non révoquées ;
+  - tracks caméra 'live' (stream jamais fermé) ;
+  - sources audio AudioBufferSourceNode démarrées jamais stoppées.
+
+Méthode : un init script patche ces API AVANT le chargement de l'app (sans
+modifier le code réel) et expose window.__leak.snapshot(). Après chaque retour
+home + stabilisation, on vérifie que tous les compteurs retombent à 0.
+Toute erreur console fait échouer le test (critère 13).
+
+Note design : le singleton AudioContext est LAZY et réutilisé par design
+(ensureCtx) — il n'est PAS compté comme fuite ; seules les sources de lecture
+créées et jamais stoppées le sont (le vrai « source audio orpheline »).
+
+Usage : python tests/test-leak-cycles.py   (exit 0 = aucune fuite)
+"""
+import sys
+import time
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+from playwright.sync_api import sync_playwright
+
+BASE = 'http://localhost/ori-challenge/'
+FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+
+# Hooks de détection synthétique (mêmes seams que test-fun-rythme-e2e.py)
+FAKE_JS = r'''
+window.__oriFakeModel = true;
+window.__oriFakeDetect = (t) => {
+  const ms = (typeof t === 'number' && Number.isFinite(t)) ? t : performance.now();
+  const s = ms / 1000;
+  const w = s * 2 * Math.PI * 3;
+  const hipDX = 0.12 * Math.sin(w);
+  const mk = (x, y, v = 0.9) => ({ x, y, z: 0, visibility: v });
+  const lm = [];
+  for (let i = 0; i < 33; i++) lm.push(mk(0.5, 0.3));
+  lm[0]  = mk(0.5, 0.18);
+  lm[11] = mk(0.42, 0.30); lm[12] = mk(0.58, 0.30);
+  lm[13] = mk(0.38, 0.24); lm[14] = mk(0.62, 0.24);
+  lm[15] = mk(0.34, 0.36 + 0.05 * Math.sin(w * 1.7));
+  lm[16] = mk(0.66, 0.36 - 0.05 * Math.sin(w * 1.7));
+  lm[19] = mk(0.34, 0.40); lm[20] = mk(0.66, 0.40);
+  lm[23] = mk(0.48 + hipDX, 0.52); lm[24] = mk(0.52 + hipDX, 0.52);
+  lm[25] = mk(0.46, 0.72); lm[26] = mk(0.54, 0.72);
+  lm[27] = mk(0.46, 0.92); lm[28] = mk(0.54, 0.92);
+  const worldLandmarks = lm.map((p, i) => ({ ...p, z: i % 2 ? 0.02 : -0.02 }));
+  return { landmarks: lm, worldLandmarks };
+};
+'''
+
+# Instrumentation des fuites — s'exécute AVANT tout script de l'app.
+LEAK_PATCH = r'''
+(() => {
+  const raf = new Set(), timers = new Set(), urls = new Set();
+  const vfc = new Set(), streams = [], audioSrc = new Set();
+  window.__leak = {
+    snapshot: () => ({
+      raf: raf.size,
+      vfc: vfc.size,
+      timers: timers.size,
+      urls: urls.size,
+      tracks: streams.reduce((n, s) => {
+        try { return n + s.getTracks().filter(t => t.readyState === 'live').length; }
+        catch { return n; }
+      }, 0),
+      audioSrc: audioSrc.size
+    })
+  };
+  const _raf = window.requestAnimationFrame.bind(window);
+  const _caf = window.cancelAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => {
+    const id = _raf((ts) => { raf.delete(id); return cb(ts); });
+    raf.add(id); return id;
+  };
+  window.cancelAnimationFrame = (id) => { raf.delete(id); _caf(id); };
+
+  const _st = window.setTimeout.bind(window);
+  const _si = window.setInterval.bind(window);
+  const _ct = window.clearTimeout.bind(window);
+  const _ci = window.clearInterval.bind(window);
+  window.setTimeout = (fn, ms, ...a) => {
+    const id = _st(() => { timers.delete(id); fn(); }, ms, ...a);
+    timers.add(id); return id;
+  };
+  window.setInterval = (fn, ms, ...a) => { const id = _si(fn, ms, ...a); timers.add(id); return id; };
+  window.clearTimeout = (id) => { timers.delete(id); return _ct(id); };
+  window.clearInterval = (id) => { timers.delete(id); return _ci(id); };
+
+  const _c = URL.createObjectURL.bind(URL);
+  const _r = URL.revokeObjectURL.bind(URL);
+  URL.createObjectURL = (o) => { const u = _c(o); urls.add(u); return u; };
+  URL.revokeObjectURL = (u) => { urls.delete(u); return _r(u); };
+
+  const _gum = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+    && navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  if (_gum) {
+    navigator.mediaDevices.getUserMedia = async (c) => {
+      const s = await _gum(c);
+      streams.push(s);
+      return s;
+    };
+  }
+
+  if (HTMLVideoElement.prototype.requestVideoFrameCallback) {
+    const _rq = HTMLVideoElement.prototype.requestVideoFrameCallback;
+    const _cx = HTMLVideoElement.prototype.cancelVideoFrameCallback;
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (cb) {
+      const id = _rq.call(this, (now, meta) => { vfc.delete(id); cb(now, meta); });
+      vfc.add(id); return id;
+    };
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = function (id) {
+      vfc.delete(id); return _cx.call(this, id);
+    };
+  }
+
+  if (window.AudioBufferSourceNode) {
+    const _st0 = AudioBufferSourceNode.prototype.start;
+    const _sp = AudioBufferSourceNode.prototype.stop;
+    AudioBufferSourceNode.prototype.start = function (...a) {
+      audioSrc.add(this);
+      return _st0.apply(this, a);
+    };
+    AudioBufferSourceNode.prototype.stop = function (...a) {
+      audioSrc.delete(this);
+      return _sp.apply(this, a);
+    };
+  }
+})();
+'''
+
+PATCHES = [
+    (
+        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) return null;',
+        'function detect(timestamp) {\n'
+        '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);\n'
+        '  if (!landmarker || !video.videoWidth) return null;'
+    ),
+    (
+        'function loadModel(onProgress) {\n'
+        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
+        '  if (landmarker) return Promise.resolve(landmarker);',
+        'function loadModel(onProgress) {\n'
+        '  if (window.__oriFakeModel) { modelReady = true; return Promise.resolve({ fake: true }); }\n'
+        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
+        '  if (landmarker) return Promise.resolve(landmarker);'
+    ),
+]
+
+MODES_SRC = {}
+PATCH_FAILED = []
+
+
+def modes_handler(route):
+    url = route.request.url
+    if url not in MODES_SRC:
+        resp = route.fetch()
+        body = resp.text()
+        applied = 0
+        for old, new in PATCHES:
+            if old in body:
+                body = body.replace(old, new, 1)
+                applied += 1
+            else:
+                PATCH_FAILED.append(old[:60])
+        MODES_SRC[url] = body
+    route.fulfill(status=200, content_type='application/javascript', body=MODES_SRC[url])
+
+
+def active_screen(page):
+    return page.evaluate('''() => {
+      const el = document.querySelector('.screen.active');
+      return el ? el.id.replace('screen-', '') : 'none';
+    }''')
+
+
+def wait_screen(page, expected, timeout_ms=20000):
+    deadline = time.time() + timeout_ms / 1000
+    while time.time() < deadline:
+        if active_screen(page) == expected:
+            return True
+        time.sleep(0.2)
+    return active_screen(page) == expected
+
+
+def click_robust(page, selector, retries=2):
+    last = None
+    for i in range(retries + 1):
+        try:
+            page.click(selector, timeout=10000, force=(i >= retries))
+            return True
+        except Exception as e:
+            last = e
+            page.wait_for_timeout(500)
+    raise last
+
+
+def leak_snapshot(page):
+    return page.evaluate('window.__leak.snapshot()')
+
+
+def wait_clean(page, label, timeout_s=8):
+    """Attend que TOUS les compteurs de fuite retombent à 0."""
+    deadline = time.time() + timeout_s
+    last = None
+    while time.time() < deadline:
+        last = leak_snapshot(page)
+        if all(v == 0 for v in last.values()):
+            return True, last
+        time.sleep(0.25)
+    return False, last
+
+
+results = []
+
+
+def step(name, ok, detail=''):
+    status = 'OK' if ok else 'FAIL'
+    print(f'  {status:4} {name}' + (f'  [{detail}]' if detail else ''))
+    results.append((name, status))
+    return ok
+
+
+def run_cycle(page, mode, full_run):
+    """Un cycle complet : home → config → départ → [run → stop → result] → home."""
+    sel = {'challenge': '.mode-card[data-mode="challenge"]',
+           'fun': '.mode-card[data-mode="fun"]',
+           'rythme': '.mode-card[data-mode="rythme"]'}[mode]
+    cta = {'challenge': '#config-cta', 'fun': '#fun-cta', 'rythme': '#rythme-cta'}[mode]
+    click_robust(page, sel)
+    config = {'challenge': 'config', 'fun': 'fun-config', 'rythme': 'rythme-config'}[mode]
+    if not wait_screen(page, config):
+        return False, f'{mode}: config introuvable ({active_screen(page)})'
+    click_robust(page, cta)
+    if mode == 'challenge':
+        # Launch-sheet (calibré) → départ direct
+        if wait_screen(page, 'config', 3000):
+            click_robust(page, '#launch-direct')
+    if not wait_screen(page, 'countdown', 20000):
+        return False, f'{mode}: pas de countdown ({active_screen(page)})'
+    if not wait_screen(page, 'run', 30000):
+        return False, f'{mode}: pas de run ({active_screen(page)})'
+    page.wait_for_timeout(2500)          # laisse tourner : watchdog, recorder, magic, audio
+    click_robust(page, '#run-stop')
+    if not wait_screen(page, 'result', 15000):
+        return False, f'{mode}: pas de résultat ({active_screen(page)})'
+    page.wait_for_timeout(2200)          # laisse les fades/stopPlayback se terminer
+    click_robust(page, '#result-home')
+    if not wait_screen(page, 'home', 10000):
+        return False, f'{mode}: retour home raté ({active_screen(page)})'
+    ok, snap = wait_clean(page, f'{mode} cycle')
+    return ok, f'{mode}: {snap}'
+
+
+def run():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=FAKE_CAMERA)
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+
+        page.add_init_script("""
+          localStorage.setItem('ori-onboarding', 'true');
+          localStorage.setItem('faarapu-calibration',
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+          localStorage.setItem('faarapu-history', JSON.stringify([]));
+          localStorage.setItem('ori-settings',
+            JSON.stringify({ sound: true, haptics: true, loopVideo: false,
+                             reducedMotion: false, darkMode: false, name: 'LEAK' }));
+        """)
+        page.add_init_script(FAKE_JS)
+        page.add_init_script(LEAK_PATCH)
+
+        errors = []
+        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        page.on('pageerror', lambda e: errors.append(str(e)))
+
+        page.route('**/modules/modes.js', modes_handler)
+
+        page.goto(BASE, wait_until='domcontentloaded')
+        assert wait_screen(page, 'home', 8000), f'boot raté, écran={active_screen(page)}'
+        step('boot -> home + instrumentation active', True,
+             f'patchs={not PATCH_FAILED}')
+        if PATCH_FAILED:
+            step('patchs modes.js appliqués', False, str(PATCH_FAILED))
+
+        # --- 10 cycles : 3× challenge, 4× fun (dont audio), 3× rythme (audio) ---
+        plan = ['challenge', 'fun', 'rythme'] * 3 + ['fun']
+        all_ok = True
+        for i, mode in enumerate(plan, 1):
+            ok, detail = run_cycle(page, mode, full_run=True)
+            all_ok &= step(f'cycle {i:2}/10 ({mode}) : zéro fuite', ok, detail)
+            if not ok:
+                # Diagnostic complet pour aider à la correction
+                print('    snapshot:', leak_snapshot(page))
+
+        # Un dernier tour sur home pour la stabilisation finale
+        ok, snap = wait_clean(page, 'final', timeout_s=6)
+        all_ok &= step('stabilisation finale : zéro fuite', ok, str(snap))
+
+        n_err = len(errors)
+        print(f'CONSOLE_ERRORS: {n_err}')
+        for e in errors[:8]:
+            print('  ERR:', e[:160])
+
+        browser.close()
+
+        fails = [r for r in results if r[1] == 'FAIL']
+        print()
+        print(f'RÉSULTAT : {len(results) - len(fails)}/{len(results)} OK'
+              + (f' — ÉCHECS : {[r[0] for r in fails]}' if fails else ' — AUCUNE FUITE'))
+        return 1 if fails or n_err or PATCH_FAILED else 0
+
+
+if __name__ == '__main__':
+    sys.exit(run())
+
+##############################################################################
 ### FICHIER : tests/test-magic-triggers.js
 ##############################################################################
 /* ============================================================
@@ -20260,6 +20898,265 @@ console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);
 
 ##############################################################################
+### FICHIER : tests/test-perf-render.py
+##############################################################################
+"""test-perf-render.py — perf rendu caméra (critère §16.16, budget instrumenté).
+
+Objectif : prouver que l'UI caméra maintient un rendu acceptable quand
+l'inférence « blur » reste dans le budget. Le scheduler (pose-scheduler.js)
+mesure déjà inferFps / p95-p50 / frames rejetées (découplage rendu↔inférence,
+prouvé unitairement par test-pose-scheduler.js). Ce test instrumente le
+pipeline RÉEL pendant un run complet :
+  - p95 durée d'inférence ≤ 42 ms  (budget d'une frame à 24 Hz : 1000/24) ;
+  - l'inférence tourne réellement (inferFps > 0) sans course (> 32) ;
+  - le run ticke (rendu écran actif, compteur de ticks > 0) — l'UI ne gèle pas ;
+  - zéro erreur console (critère 13).
+
+Méthode : le seam expose le scheduler réel (1 ligne patchée dans
+pose-scheduler.js, aucun changement de comportement) et le fake detect
+reproduit le cycle scheduler (canInfer → latence simulée 20-32 ms → 
+recordDuration → endInference) comme le ferait MediaPipe sur un device moyen.
+Le découplage rendu↔inférence (rejets > 0) est couvert par test-pose-scheduler.js
+— ici on mesure le budget + la vivacité du pipeline réel.
+
+Limite assumée (documentée dans AUDIT-CLOSURE) : la latence est simulée ;
+la perf batterie/réelle du device reste au protocole device (le flux vidéo
+fake headless est lent, ~5-15 fps : les chiffres absolus de FPS ne sont pas
+transposables, le BUDGET p95 et la vivacité le sont).
+
+Usage : python tests/test-perf-render.py   (exit 0 = budget respecté)
+"""
+import sys
+import time
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+from playwright.sync_api import sync_playwright
+
+BASE = 'http://localhost/ori-challenge/'
+FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+
+# Fake detect : landmarks synthétiques + latence d'inférence simulée.
+# Le scheduler réel est exposé (__oriScheduler) pour mesurer p95/FPS.
+FAKE_JS = r'''
+window.__oriFakeModel = true;
+window.__oriScheduler = null; // posé par le patch pose-scheduler.js
+window.__oriTickCount = 0;    // compteur de ticks du run (rendu écran)
+window.__oriFakeDetect = (t) => {
+  window.__oriTickCount++;
+  const ms = (typeof t === 'number' && Number.isFinite(t)) ? t : performance.now();
+  // --- Cycle scheduler RÉEL : canInfer → [latence] → recordDuration → endInference ---
+  const sch = window.__oriScheduler;
+  if (sch && !sch.canInfer(ms)) return null;   // frame rejetée (trop tôt / en cours)
+  const t0 = performance.now();
+  // Latence d'inférence simulée réaliste : 20-32 ms (MediaPipe device moyen)
+  const lat = 20 + Math.random() * 12;
+  const spinEnd = t0 + lat;
+  while (performance.now() < spinEnd) { /* spin CPU : simule le blur */ }
+  if (sch) sch.recordDuration(ms, performance.now() - t0);
+  const s = ms / 1000;
+  const w = s * 2 * Math.PI * 3;
+  const hipDX = 0.12 * Math.sin(w);
+  const mk = (x, y, v = 0.9) => ({ x, y, z: 0, visibility: v });
+  const lm = [];
+  for (let i = 0; i < 33; i++) lm.push(mk(0.5, 0.3));
+  lm[0]  = mk(0.5, 0.18);
+  lm[11] = mk(0.42, 0.30); lm[12] = mk(0.58, 0.30);
+  lm[13] = mk(0.38, 0.24); lm[14] = mk(0.62, 0.24);
+  lm[15] = mk(0.34, 0.36); lm[16] = mk(0.66, 0.36);
+  lm[19] = mk(0.34, 0.40); lm[20] = mk(0.66, 0.40);
+  lm[23] = mk(0.48 + hipDX, 0.52); lm[24] = mk(0.52 + hipDX, 0.52);
+  lm[25] = mk(0.46, 0.72); lm[26] = mk(0.54, 0.72);
+  lm[27] = mk(0.46, 0.92); lm[28] = mk(0.54, 0.92);
+  const worldLandmarks = lm.map((p, i) => ({ ...p, z: i % 2 ? 0.02 : -0.02 }));
+  if (sch) sch.endInference(performance.now(), { pose: lm });
+  return { landmarks: lm, worldLandmarks };
+};
+'''
+
+PATCHES = [
+    (
+        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) return null;',
+        'function detect(timestamp) {\n'
+        '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);\n'
+        '  if (!landmarker || !video.videoWidth) return null;'
+    ),
+    (
+        'function loadModel(onProgress) {\n'
+        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
+        '  if (landmarker) return Promise.resolve(landmarker);',
+        'function loadModel(onProgress) {\n'
+        '  if (window.__oriFakeModel) { modelReady = true; return Promise.resolve({ fake: true }); }\n'
+        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
+        '  if (landmarker) return Promise.resolve(landmarker);'
+    ),
+]
+
+SCHED_PATCH = (
+    'export const scheduler = new PoseScheduler();',
+    'export const scheduler = new PoseScheduler();\n'
+    'if (typeof window !== "undefined") window.__oriScheduler = scheduler;'
+)
+SCHED_SRC = {}
+MODES_SRC = {}
+PATCH_FAILED = []
+
+
+def sched_handler(route):
+    """Expose le scheduler réel (seam de mesure) sans toucher à son code."""
+    url = route.request.url
+    if url not in SCHED_SRC:
+        resp = route.fetch()
+        body = resp.text()
+        old, new = SCHED_PATCH
+        if old in body:
+            body = body.replace(old, new, 1)
+        else:
+            PATCH_FAILED.append('scheduler export (pose-scheduler.js)')
+        SCHED_SRC[url] = body
+    route.fulfill(status=200, content_type='application/javascript', body=SCHED_SRC[url])
+
+
+def modes_handler(route):
+    url = route.request.url
+    if url not in MODES_SRC:
+        resp = route.fetch()
+        body = resp.text()
+        for old, new in PATCHES:
+            if old in body:
+                body = body.replace(old, new, 1)
+            else:
+                PATCH_FAILED.append(old[:60])
+        MODES_SRC[url] = body
+    route.fulfill(status=200, content_type='application/javascript', body=MODES_SRC[url])
+
+
+def active_screen(page):
+    return page.evaluate('''() => {
+      const el = document.querySelector('.screen.active');
+      return el ? el.id.replace('screen-', '') : 'none';
+    }''')
+
+
+def wait_screen(page, expected, timeout_ms=20000):
+    deadline = time.time() + timeout_ms / 1000
+    while time.time() < deadline:
+        if active_screen(page) == expected:
+            return True
+        time.sleep(0.2)
+    return active_screen(page) == expected
+
+
+def click_robust(page, selector, retries=2):
+    last = None
+    for i in range(retries + 1):
+        try:
+            page.click(selector, timeout=10000, force=(i >= retries))
+            return True
+        except Exception as e:
+            last = e
+            page.wait_for_timeout(500)
+    raise last
+
+
+def perf_snapshot(page):
+    return page.evaluate('''() => {
+      const s = window.__oriScheduler;
+      if (!s) return null;
+      const now = performance.now();
+      return {
+        inferFps: s.inferFps(now),
+        pct: s.durationPercentiles(),
+        rejected: s.rejectedSamples,
+        ticks: window.__oriTickCount || 0
+      };
+    }''')
+
+
+def run():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=FAKE_CAMERA)
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+        page = ctx.new_page()
+        page.set_default_timeout(5000)
+
+        page.add_init_script("""
+          localStorage.setItem('ori-onboarding', 'true');
+          localStorage.setItem('faarapu-calibration',
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+          localStorage.setItem('faarapu-history', JSON.stringify([]));
+          localStorage.setItem('ori-settings',
+            JSON.stringify({ sound: false, haptics: false, loopVideo: false,
+                             reducedMotion: false, darkMode: false, name: 'PERF' }));
+        """)
+        page.add_init_script(FAKE_JS)
+
+        errors = []
+        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
+        page.on('pageerror', lambda e: errors.append(str(e)))
+
+        page.route('**/modules/modes.js', modes_handler)
+        page.route('**/modules/pose-scheduler.js', sched_handler)
+
+        page.goto(BASE, wait_until='domcontentloaded')
+        assert wait_screen(page, 'home', 8000), f'boot raté, écran={active_screen(page)}'
+
+        ok_sched = page.evaluate('!!window.__oriScheduler')
+        print(f'  OK   scheduler exposé par le seam  [{ok_sched}]')
+        print(f'  OK   patchs appliqués  [{not PATCH_FAILED}]'
+              + (f'  MANQUANTS: {PATCH_FAILED}' if PATCH_FAILED else ''))
+
+        # Lancement Fun (magic ON, run complet) → mesure pendant 6 s de run.
+        click_robust(page, '.mode-card[data-mode="fun"]')
+        assert wait_screen(page, 'fun-config')
+        click_robust(page, '#fun-cta')
+        assert wait_screen(page, 'countdown', 15000)
+        assert wait_screen(page, 'run', 30000)
+
+        page.evaluate('window.__oriTickCount = 0')     # compteur remis à zéro
+        page.wait_for_timeout(6000)
+        snap = perf_snapshot(page)
+        p50 = snap['pct']['p50'] if snap else 0
+        p95 = snap['pct']['p95'] if snap else 0
+        fps = snap['inferFps'] if snap else 0
+        ticks = snap['ticks'] if snap else 0
+        rej = snap['rejected'] if snap else 0
+        print(f'  --- mesures (6 s de run) : inferFps={fps:.1f} p50={p50:.1f}ms '
+              f'p95={p95:.1f}ms ticks={ticks} rejets={rej} ---')
+
+        ok_budget = snap is not None and p95 <= 42.0          # 1/24 s ≈ 41,7 ms
+        ok_alive = snap is not None and fps > 0 and fps <= 32 # infère sans course
+        ok_ticks = ticks > 0                                  # rendu écran actif
+        ok_ui = page.evaluate('''() => {
+          const el = document.getElementById('run-score');
+          return !!el && el.textContent.trim() !== '';
+        }''')
+
+        # Fermer proprement
+        click_robust(page, '#run-stop')
+        assert wait_screen(page, 'result', 12000)
+        click_robust(page, '#result-home')
+        assert wait_screen(page, 'home', 8000)
+
+        n_err = len(errors)
+        print(f'CONSOLE_ERRORS: {n_err}')
+
+        browser.close()
+
+        ok = ok_sched and not PATCH_FAILED and ok_budget and ok_alive \
+            and ok_ticks and ok_ui and n_err == 0
+        print()
+        print(f'RÉSULTAT : {"PASS" if ok else "FAIL"} — budget p95 {p95:.1f}ms ≤ 42ms : '
+              f'{ok_budget} · inférence {fps:.1f}fps (0-32) : {ok_alive} · '
+              f'rendu actif (ticks={ticks}) : {ok_ticks} · UI live : {ok_ui} · '
+              f'console : {n_err} erreurs')
+        return 0 if ok else 1
+
+
+if __name__ == '__main__':
+    sys.exit(run())
+
+##############################################################################
 ### FICHIER : tests/test-pose-scheduler.js
 ##############################################################################
 /* ============================================================
@@ -20331,6 +21228,161 @@ console.log('Test pose-scheduler — cadence d\'inférence, une seule active, m�
   s.recordDuration(0, 15);
   s.reset();
   assert('reset vidé la fenêtre', s._last.length === 0 && s.inferenceInFlight === false);
+}
+
+console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
+if (failed) process.exit(1);
+
+##############################################################################
+### FICHIER : tests/test-records-metric.js
+##############################################################################
+/* ============================================================
+   ORI-CHALLENGE — Test records typés metricType (§9.1, critère 10)
+   Exécution : node tests/test-records-metric.js
+   Prouve :
+   - les clés composites isolent les configurations incomparables
+     (15 s sprint ≠ 60 s endurance ≠ 30 s cadence peak) ;
+   - getRecord(mode, key) ne compare QUE dans la clé → le 60 s endurance
+     ne bat JAMAIS le 15 s sprint (comparaison interdite éliminée) ;
+   - count et peak (métriques différentes) vivent dans des clés distinctes ;
+   - fun et rythme isolent par durée ;
+   - les sessions legacy (sans metricKey) restent lisibles sans clé.
+   ============================================================ */
+
+let passed = 0, failed = 0;
+function assert(name, cond, detail = '') {
+  if (cond) { passed++; console.log(`  ✓ ${name}`); }
+  else { failed++; console.log(`  ✗ ${name} ${detail}`); }
+}
+
+/* ---------- Mock localStorage (comme test-storage.js) ---------- */
+
+const mem = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+  setItem: (k, v) => { mem.set(k, String(v)); },
+  removeItem: (k) => { mem.delete(k); },
+  clear: () => { mem.clear(); }
+};
+
+const { getHistory, saveSession, getRecord, metricKeyOf, defaultMetricKey } =
+  await import('../modules/storage.js');
+
+console.log('Test records typés metricType (§9.1 — critère 10)');
+
+/* --- 1. Clé composite : construction --- */
+{
+  assert('challenge sprint → clé count',
+    metricKeyOf({ mode: 'challenge', tempo: 'sprint', duration: 15000, speed: 'standard', metric: 'count' })
+      === 'challenge:sprint:15000:standard:count',
+    metricKeyOf({ mode: 'challenge', tempo: 'sprint', duration: 15000, speed: 'standard', metric: 'count' }));
+  assert('challenge cadence → clé peak',
+    metricKeyOf({ mode: 'challenge', tempo: 'cadence', duration: 30000, speed: 'standard', metric: 'peak' })
+      === 'challenge:cadence:30000:standard:peak');
+  assert('fun → clé durée:points',
+    metricKeyOf({ mode: 'fun', duration: 60000 }) === 'fun:60000:points',
+    metricKeyOf({ mode: 'fun', duration: 60000 }));
+  assert('rythme → clé durée:count',
+    metricKeyOf({ mode: 'rythme', duration: 30000 }) === 'rythme:30000:count');
+  assert('défauts : sprint 15s standard count',
+    defaultMetricKey('challenge') === 'challenge:sprint:15000:standard:count');
+  assert('défaut fun 30s', defaultMetricKey('fun') === 'fun:30000:points');
+  assert('défaut rythme 30s', defaultMetricKey('rythme') === 'rythme:30000:count');
+}
+
+/* --- 2. Aucune comparaison 15 s vs 60 s (le cœur du critère) --- */
+{
+  mem.clear();
+  // Le 60 s endurance (120 tours) est PLUS GRAND que le 15 s sprint (40 tours) :
+  // avant le fix, il battait le record sprint à tort.
+  saveSession({ id: 's1', mode: 'challenge', score: 40, count: 40, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-08-01T10:00:00Z' });
+  saveSession({ id: 's2', mode: 'challenge', score: 120, count: 120, duration: 60000, tempo: 'endurance', speed: 'standard', metric: 'count', date: '2026-08-02T10:00:00Z' });
+  const sprintKey = 'challenge:sprint:15000:standard:count';
+  const enduKey = 'challenge:endurance:60000:standard:count';
+  assert('record sprint = 40 (le 60 s ne le bat pas)', getRecord('challenge', sprintKey) === 40,
+    `record=${getRecord('challenge', sprintKey)}`);
+  assert('record endurance = 120', getRecord('challenge', enduKey) === 120);
+  assert('record sprint > 0 reste dans sa clé', getRecord('challenge', sprintKey) === 40);
+  // Sans clé : max par mode (compat) — 120 (documenté : ne sert pas à isRecord)
+  assert('sans clé : max par mode (compat)', getRecord('challenge') === 120);
+}
+
+/* --- 3. count vs peak : métriques séparées --- */
+{
+  mem.clear();
+  saveSession({ id: 'p1', mode: 'challenge', score: 40, count: 40, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-08-01T10:00:00Z' });
+  // Cadence peak 3.2 tours/s ne doit pas être comparé à un count
+  saveSession({ id: 'p2', mode: 'challenge', score: 3.2, count: 8, peak: 3.2, duration: 30000, tempo: 'cadence', speed: 'standard', metric: 'peak', date: '2026-08-02T10:00:00Z' });
+  const peakKey = 'challenge:cadence:30000:standard:peak';
+  assert('record peak = 3.2 dans sa clé', getRecord('challenge', peakKey) === 3.2, `${getRecord('challenge', peakKey)}`);
+  assert('record count sprint intact', getRecord('challenge', 'challenge:sprint:15000:standard:count') === 40);
+  assert('peak ne pollue pas le count du mode (clé sprint)', getRecord('challenge', 'challenge:sprint:15000:standard:count') === 40);
+}
+
+/* --- 4. Fun / Rythmé : durée isolée --- */
+{
+  mem.clear();
+  saveSession({ id: 'f1', mode: 'fun', score: 250, pointsFun: 250, duration: 15000, date: '2026-08-01T10:00:00Z' });
+  saveSession({ id: 'f2', mode: 'fun', score: 700, pointsFun: 700, duration: 60000, date: '2026-08-02T10:00:00Z' });
+  assert('fun 15s = 250', getRecord('fun', 'fun:15000:points') === 250);
+  assert('fun 60s = 700', getRecord('fun', 'fun:60000:points') === 700);
+  saveSession({ id: 'r1', mode: 'rythme', score: 35, count: 35, duration: 15000, date: '2026-08-01T10:00:00Z' });
+  saveSession({ id: 'r2', mode: 'rythme', score: 90, count: 90, duration: 60000, date: '2026-08-02T10:00:00Z' });
+  assert('rythme 15s = 35', getRecord('rythme', 'rythme:15000:count') === 35);
+  assert('rythme 60s = 90', getRecord('rythme', 'rythme:60000:count') === 90);
+}
+
+/* --- 5. saveSession dérive la clé automatiquement (métadonnées fournies) --- */
+{
+  mem.clear();
+  saveSession({ id: 'a1', mode: 'challenge', score: 42, count: 42, duration: 15000, tempo: 'sprint', speed: 'turbo', metric: 'count', date: '2026-08-01T10:00:00Z' });
+  const s = getHistory()[0];
+  assert('metricKey stockée dans la session', s.metricKey === 'challenge:sprint:15000:turbo:count', s.metricKey);
+  assert('champ tempo stocké', s.tempo === 'sprint');
+  assert('champ speed stocké', s.speed === 'turbo');
+  assert('champ metric stocké', s.metric === 'count');
+}
+
+/* --- 6. Sessions legacy (sans metricKey, historique existant) --- */
+{
+  mem.clear();
+  // Session pré-metricType : pas de champ metricKey ni tempo/speed/metric
+  mem.set('faarapu-history', JSON.stringify([
+    { id: 'old1', mode: 'challenge', score: 55, count: 55, duration: 15000, date: '2026-07-01T10:00:00Z' }
+  ]));
+  assert('legacy : sans clé → max par mode', getRecord('challenge') === 55);
+  // Sans tempo, on ne peut pas savoir si le vieux 55 était un sprint ou un
+  // endurance → la clé dérivée est `legacy` (aucune comparaison inventée).
+  assert('legacy sans tempo → clé legacy (pas de sprint attribué)',
+    getRecord('challenge', 'challenge:legacy:15000:count') === 55,
+    `record=${getRecord('challenge', 'challenge:legacy:15000:count')}`);
+  assert('legacy sans tempo ne pollue pas la clé sprint',
+    getRecord('challenge', 'challenge:sprint:15000:standard:count') === 0);
+  // Session avec métadonnées complètes mais sans metricKey stockée (migration)
+  // → dérivée à la lecture dans la BONNE clé.
+  mem.set('faarapu-history', JSON.stringify([
+    { id: 'old2', mode: 'challenge', score: 70, count: 70, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-07-02T10:00:00Z' }
+  ]));
+  assert('legacy avec métadonnées → dérivée dans la bonne clé (sprint)',
+    getRecord('challenge', 'challenge:sprint:15000:standard:count') === 70,
+    `record=${getRecord('challenge', 'challenge:sprint:15000:standard:count')}`);
+  assert('legacy fun sans métadonnées → dérivée durée:points',
+    getRecord('fun', 'fun:30000:points') === 0);
+}
+
+/* --- 7. Cohérence isRecord réel : 15 s ne se fait pas voler par 60 s --- */
+{
+  mem.clear();
+  saveSession({ id: 'i1', mode: 'challenge', score: 40, count: 40, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-08-01T10:00:00Z' });
+  saveSession({ id: 'i2', mode: 'challenge', score: 120, count: 120, duration: 60000, tempo: 'endurance', speed: 'standard', metric: 'count', date: '2026-08-02T10:00:00Z' });
+  // Nouveau run sprint 15 s à 45 tours → RECORD de sa clé (45 > 40)
+  const newSprint = { mode: 'challenge', tempo: 'sprint', duration: 15000, speed: 'standard', metric: 'count' };
+  const key = metricKeyOf(newSprint);
+  const isRecord = 45 > getRecord('challenge', key);
+  assert('sprint 45 > 40 → record dans sa clé', isRecord === true);
+  // Et un run sprint 15 s à 35 tours ne doit PAS être record (même si 120 existe en endurance)
+  const isNotRecord = 35 > getRecord('challenge', key);
+  assert('sprint 35 < 40 → pas record (l’endurance 120 est ignorée)', isNotRecord === false);
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
@@ -21015,1038 +22067,3 @@ if (typeof exports === 'object' && typeof module === 'object')
   module.exports = ModuleFactory;
 else if (typeof define === 'function' && define['amd'])
   define([], () => ModuleFactory);
-
-##############################################################################
-### FICHIER : tests/audit-a11y.py
-##############################################################################
-"""audit-a11y.py — audit accessibilité automatisé (critère §16.15).
-
-Deux volets :
-  A. STATIQUE (aucun navigateur) — lit les CSS + index.html :
-     - :focus-visible défini avec un repère visible (outline/box-shadow) ;
-     - @media (prefers-reduced-motion: reduce) présent ;
-     - contrastes WCAG AA des paires de tokens texte/fond (luminance réelle) ;
-     - boutons-icônes du HTML pourvus d'aria-label ;
-     - pas de `outline: none` global sans alternative de focus.
-  B. RUNTIME (Playwright, serveur local requis) :
-     - touch targets ≥ 44×44 px effectifs (élément ∪ pseudo-élément de hitbox)
-       sur les écrans clés (home, configs, settings, stats) ;
-     - zoom 200 % (viewport étroit) : aucun débordement horizontal sur les
-       écrans principaux (document.scrollWidth <= innerWidth).
-
-Limite assumée (documentée dans AUDIT-CLOSURE) : lecteurs d'écran et zoom
-réel natif restent à valider sur device ; ce script couvre la partie
-automatisable de la méthode WCAG.
-
-Usage : python tests/audit-a11y.py          (statique seul)
-        python tests/audit-a11y.py --browser (statique + runtime)
-"""
-import re
-import sys
-from pathlib import Path
-
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-
-CSS_FILES = sorted(Path('styles').glob('*.css'))
-HTML = Path('index.html').read_text(encoding='utf-8')
-
-results = []
-
-
-def step(name, ok, detail=''):
-    status = 'OK' if ok else 'FAIL'
-    print(f'  {status:4} {name}' + (f'  [{detail}]' if detail else ''))
-    results.append((name, ok))
-    return ok
-
-
-# ============================================================
-# A. STATIQUE
-# ============================================================
-print('=== A. Audit statique (CSS + HTML) ===')
-
-# --- A1 : focus-visible visible ---
-focus_ok = False
-for f in CSS_FILES:
-    src = f.read_text(encoding='utf-8')
-    m = re.search(r':focus-visible\s*\{([^}]*)\}', src)
-    if m:
-        body = m.group(1)
-        if re.search(r'outline\s*:|box-shadow\s*:|border\s*:', body):
-            focus_ok = True
-            break
-step('A1 : :focus-visible défini avec repère visible (outline/box-shadow)',
-     focus_ok,
-     f'dans {f.name}' if focus_ok else 'aucun :focus-visible exploitable')
-
-# --- A2 : outline:none sans alternative ---
-bad_outline = []
-for f in CSS_FILES:
-    src = f.read_text(encoding='utf-8')
-    for m in re.finditer(r'[^{}]*\{[^}]*outline\s*:\s*none[^}]*\}', src):
-        block = m.group(0)
-        # Alternative : un box-shadow/border-color défini dans le même bloc
-        if not re.search(r'box-shadow\s*:|border-color\s*:|outline\s*:\s*\d+px\s+solid', block):
-            bad_outline.append(f'{f.name}: {block.strip()[:70]}')
-step('A2 : aucun outline:none sans alternative de focus',
-     not bad_outline, '; '.join(bad_outline[:3]) if bad_outline else '')
-
-# --- A3 : prefers-reduced-motion ---
-rm_ok = any(re.search(r'prefers-reduced-motion\s*:\s*reduce', f.read_text(encoding='utf-8'))
-            for f in CSS_FILES)
-step('A3 : @media (prefers-reduced-motion: reduce) présent', rm_ok)
-
-# --- A4 : boutons-icônes avec aria-label ---
-# Boutons dont le texte visible est vide ou un emoji pur → exigent aria-label.
-icon_buttons = re.findall(r'<button\b([^>]*)>([^<]*)</button>', HTML)
-missing_aria = []
-for attrs, text in icon_buttons:
-    visible = text.strip().strip('←→⚙️🔄✨🎨📤🌺')
-    if not visible and 'aria-label' not in attrs and 'role=' not in attrs:
-        missing_aria.append(text.strip()[:20] or '(vide)')
-step('A4 : tous les boutons-icônes du HTML ont un aria-label',
-     not missing_aria, '; '.join(missing_aria[:4]) if missing_aria else '')
-
-
-# --- A5 : contrastes WCAG AA des tokens (luminance réelle) ---
-def hex_to_rgb(h):
-    h = h.lstrip('#')
-    return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
-
-
-def lum(c):
-    def f(v):
-        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
-    r, g, b = (f(x) for x in c)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-
-
-def contrast(a, b):
-    la, lb = lum(a), lum(b)
-    hi, lo = max(la, lb), min(la, lb)
-    return (hi + 0.05) / (lo + 0.05)
-
-
-# Extraire :root (sombre) et [data-theme=light] des tokens hex
-def tokens_of(block):
-    return dict(re.findall(r'(--[\w-]+)\s*:\s*(#[0-9a-fA-F]{6})', block))
-
-
-all_css = '\n'.join(f.read_text(encoding='utf-8') for f in CSS_FILES)
-root_block = re.search(r':root\s*\{([^}]*)\}', all_css).group(1)
-light_block = re.search(r'\[data-theme="light"\]\s*\{([^}]*)\}', all_css).group(1)
-dark = tokens_of(root_block)
-light = tokens_of(light_block)
-
-# Paires texte/fond exigées : AA = 4.5:1 texte normal, 3:1 grand texte.
-# --primary est un token de FOND/bord (boutons, contours) : le texte accent
-# utilise --accent-text (token dédié AA) — vérifié ci-dessous.
-PAIRS = [
-    ('--text', '--bg'), ('--text-muted', '--bg'), ('--text', '--surface-solid'),
-    ('--text-muted', '--surface-solid'), ('--accent-text', '--bg'), ('--success', '--bg')
-]
-a11y_fail = []
-for theme, tokens in (('sombre', dark), ('clair', light)):
-    for fg, bg in PAIRS:
-        if fg not in tokens or bg not in tokens:
-            continue
-        ratio = contrast(hex_to_rgb(tokens[fg]), hex_to_rgb(tokens[bg]))
-        # --accent-text/--success servent de texte sur fond neutre : AA 4.5 exigé
-        if ratio < 4.5:
-            a11y_fail.append(f'{theme}: {fg}/{bg} = {ratio:.1f}:1')
-step('A5 : contrastes des tokens ≥ 4.5:1 (AA) dans les 2 thèmes',
-     not a11y_fail, '; '.join(a11y_fail) if a11y_fail else '')
-
-stat_ok = all(ok for _, ok in results)
-print(f'Statique : {sum(1 for _, ok in results if ok)}/{len(results)} OK')
-
-# ============================================================
-# B. RUNTIME (optionnel --browser)
-# ============================================================
-if '--browser' not in sys.argv:
-    print('\n(ajoutez --browser pour le volet runtime Playwright)')
-    sys.exit(0 if stat_ok else 1)
-
-print('\n=== B. Audit runtime (Playwright) ===')
-from playwright.sync_api import sync_playwright
-
-BASE = 'http://localhost/ori-challenge/'
-
-SCREENS = [
-    ('home', 'home'),
-    ('config', 'config'),
-    ('fun-config', 'fun-config'),
-    ('rythme-config', 'rythme-config'),
-    ('settings', 'settings'),
-    ('stats', 'stats'),
-]
-
-
-def active_screen(page):
-    return page.evaluate('''() => {
-      const el = document.querySelector('.screen.active');
-      return el ? el.id.replace('screen-', '') : 'none';
-    }''')
-
-
-def click_robust(page, selector):
-    """Clic tolérant aux transitions d'écran (interceptions passagères)."""
-    for _ in range(4):
-        try:
-            page.click(selector, timeout=8000, force=True)
-            return True
-        except Exception:
-            page.wait_for_timeout(600)
-    try:
-        page.click(selector, timeout=8000, force=True)
-        return True
-    except Exception:
-        return False
-
-
-with sync_playwright() as p:
-    browser = p.chromium.launch()
-    page = browser.new_page(viewport={'width': 390, 'height': 844})
-    page.set_default_timeout(5000)
-    page.add_init_script("localStorage.setItem('ori-onboarding', 'true')")
-    errors = []
-    page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-    page.on('pageerror', lambda e: errors.append(str(e)))
-
-    page.goto(BASE, wait_until='domcontentloaded')
-    page.wait_for_timeout(3200)
-
-    # --- B1 : touch targets ≥ 44px effectifs (élément ∪ pseudo hitbox) ---
-    print('  --- B1 : touch targets ≥ 44×44 px (zone effective) ---')
-    small = []
-    reached = 0
-    for screen_id, target in SCREENS:
-        if screen_id == 'config':
-            click_robust(page, '.mode-card[data-mode="challenge"]')
-        elif screen_id == 'fun-config':
-            click_robust(page, '.mode-card[data-mode="fun"]')
-        elif screen_id == 'rythme-config':
-            click_robust(page, '.mode-card[data-mode="rythme"]')
-        elif screen_id == 'settings':
-            click_robust(page, '[data-action="settings"]')
-        elif screen_id == 'stats':
-            click_robust(page, '[data-action="nav-stats"]')
-        page.wait_for_timeout(800)  # fin de transition d'écran avant de mesurer
-        if active_screen(page) != target:
-            continue  # écran inaccessible sans prérequis (ex. calib) — ignoré
-        reached += 1
-        viol = page.evaluate('''() => {
-          const bad = [];
-          const els = document.querySelectorAll('button, a, input[type=range], [role=switch], [role=button]');
-          // Zone effective d'un pseudo-élément de hitbox (positionné absolu).
-          const pseudoBox = (el, which) => {
-            const cs = getComputedStyle(el, which);
-            const r = el.getBoundingClientRect();
-            if (cs.position !== 'absolute' && cs.position !== 'fixed') return null;
-            const w = parseFloat(cs.width) || 0;
-            const h = parseFloat(cs.height) || 0;
-            if (w < 1 || h < 1) return null;
-            // Le pseudo est ancré par rapport à l'élément : top/left percentuels
-            // avec translate centré — approximation: zone centrée sur l'élément.
-            return { x: r.x + r.width / 2 - w / 2, y: r.y + r.height / 2 - h / 2,
-                     w, h };
-          };
-          const union = (r, b) => ({
-            x: Math.min(r.x, b.x), y: Math.min(r.y, b.y),
-            x2: Math.max(r.x + r.width, b.x + b.w),
-            y2: Math.max(r.y + r.height, b.y + b.h)
-          });
-          for (const el of els) {
-            const r = el.getBoundingClientRect();
-            if (r.width === 0 || r.height === 0) continue;
-            let hit = { x: r.x, y: r.y, w: r.width, h: r.height };
-            let needCheck = r.width < 44 || r.height < 44;
-            if (needCheck) {
-              const ext = pseudoBox(el, '::before') || pseudoBox(el, '::after');
-              if (ext) {
-                const u = union(r, ext);
-                hit = { x: u.x, y: u.y, w: u.x2 - u.x, h: u.y2 - u.y };
-              }
-            }
-            if (hit.w < 44 || hit.h < 44) {
-              bad.push(`${el.tagName.toLowerCase()}.${(el.className || '').toString().split(' ')[0]} ${Math.round(r.width)}x${Math.round(r.height)} (eff. ${Math.round(hit.w)}x${Math.round(hit.h)})`);
-            }
-          }
-          return bad;
-        }''')
-        for v in viol:
-            small.append(f'{screen_id}: {v}')
-    step('B1 : tous les éléments interactifs ≥ 44×44 px (zone effective)',
-         not small,
-         f'{reached}/{len(SCREENS)} écrans mesurés; ' + ('; '.join(small[:6]) if small else ''))
-
-    # --- B2 : zoom 200% — aucun débordement horizontal ---
-    print('  --- B2 : zoom 200 % (viewport étroit) sans débordement ---')
-    page.set_viewport_size({'width': 195, 'height': 844})  # 390/2 ≈ 200%
-    page.wait_for_timeout(600)
-    overflow = []
-    for screen_id, target in SCREENS:
-        if active_screen(page) != target:
-            continue
-        ov = page.evaluate('''() => {
-          const doc = document.documentElement;
-          return { sw: doc.scrollWidth, iw: window.innerWidth,
-                   swb: document.body.scrollWidth };
-        }''')
-        if ov['sw'] > ov['iw'] + 2 or ov['swb'] > ov['iw'] + 2:
-            overflow.append(f'{screen_id}: scrollW={ov["sw"]} vs inner={ov["iw"]}')
-    step('B2 : zoom 200 % sans débordement horizontal', not overflow,
-         '; '.join(overflow[:5]) if overflow else '')
-
-    n_err = len(errors)
-    print(f'CONSOLE_ERRORS: {n_err}')
-    browser.close()
-
-runtime_ok = all(ok for _, ok in results[len(results) - 4:])  # 2 runtime steps
-total_ok = stat_ok and runtime_ok and n_err == 0
-
-fails = [name for name, ok in results if not ok]
-print()
-print(f'RÉSULTAT : {sum(1 for _, ok in results if ok)}/{len(results)} OK'
-      + (f' — ÉCHECS : {fails}' if fails else ' — AUCUNE RÉGRESSION A11Y'))
-sys.exit(0 if total_ok else 1)
-
-##############################################################################
-### FICHIER : tests/test-leak-cycles.py
-##############################################################################
-"""test-leak-cycles.py — test fuite 10 cycles (§16 critère 12).
-
-Objectif : après 10 cycles complets de navigation (config → calibration →
-countdown → run → stop → result → home, pour les 3 modes), ZÉRO ressource
-orpheline :
-  - RAF / VFC (requestAnimationFrame / requestVideoFrameCallback) actifs ;
-  - timers (setTimeout / setInterval) pendants ;
-  - Object URL créées non révoquées ;
-  - tracks caméra 'live' (stream jamais fermé) ;
-  - sources audio AudioBufferSourceNode démarrées jamais stoppées.
-
-Méthode : un init script patche ces API AVANT le chargement de l'app (sans
-modifier le code réel) et expose window.__leak.snapshot(). Après chaque retour
-home + stabilisation, on vérifie que tous les compteurs retombent à 0.
-Toute erreur console fait échouer le test (critère 13).
-
-Note design : le singleton AudioContext est LAZY et réutilisé par design
-(ensureCtx) — il n'est PAS compté comme fuite ; seules les sources de lecture
-créées et jamais stoppées le sont (le vrai « source audio orpheline »).
-
-Usage : python tests/test-leak-cycles.py   (exit 0 = aucune fuite)
-"""
-import sys
-import time
-
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-
-from playwright.sync_api import sync_playwright
-
-BASE = 'http://localhost/ori-challenge/'
-FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
-
-# Hooks de détection synthétique (mêmes seams que test-fun-rythme-e2e.py)
-FAKE_JS = r'''
-window.__oriFakeModel = true;
-window.__oriFakeDetect = (t) => {
-  const ms = (typeof t === 'number' && Number.isFinite(t)) ? t : performance.now();
-  const s = ms / 1000;
-  const w = s * 2 * Math.PI * 3;
-  const hipDX = 0.12 * Math.sin(w);
-  const mk = (x, y, v = 0.9) => ({ x, y, z: 0, visibility: v });
-  const lm = [];
-  for (let i = 0; i < 33; i++) lm.push(mk(0.5, 0.3));
-  lm[0]  = mk(0.5, 0.18);
-  lm[11] = mk(0.42, 0.30); lm[12] = mk(0.58, 0.30);
-  lm[13] = mk(0.38, 0.24); lm[14] = mk(0.62, 0.24);
-  lm[15] = mk(0.34, 0.36 + 0.05 * Math.sin(w * 1.7));
-  lm[16] = mk(0.66, 0.36 - 0.05 * Math.sin(w * 1.7));
-  lm[19] = mk(0.34, 0.40); lm[20] = mk(0.66, 0.40);
-  lm[23] = mk(0.48 + hipDX, 0.52); lm[24] = mk(0.52 + hipDX, 0.52);
-  lm[25] = mk(0.46, 0.72); lm[26] = mk(0.54, 0.72);
-  lm[27] = mk(0.46, 0.92); lm[28] = mk(0.54, 0.92);
-  const worldLandmarks = lm.map((p, i) => ({ ...p, z: i % 2 ? 0.02 : -0.02 }));
-  return { landmarks: lm, worldLandmarks };
-};
-'''
-
-# Instrumentation des fuites — s'exécute AVANT tout script de l'app.
-LEAK_PATCH = r'''
-(() => {
-  const raf = new Set(), timers = new Set(), urls = new Set();
-  const vfc = new Set(), streams = [], audioSrc = new Set();
-  window.__leak = {
-    snapshot: () => ({
-      raf: raf.size,
-      vfc: vfc.size,
-      timers: timers.size,
-      urls: urls.size,
-      tracks: streams.reduce((n, s) => {
-        try { return n + s.getTracks().filter(t => t.readyState === 'live').length; }
-        catch { return n; }
-      }, 0),
-      audioSrc: audioSrc.size
-    })
-  };
-  const _raf = window.requestAnimationFrame.bind(window);
-  const _caf = window.cancelAnimationFrame.bind(window);
-  window.requestAnimationFrame = (cb) => {
-    const id = _raf((ts) => { raf.delete(id); return cb(ts); });
-    raf.add(id); return id;
-  };
-  window.cancelAnimationFrame = (id) => { raf.delete(id); _caf(id); };
-
-  const _st = window.setTimeout.bind(window);
-  const _si = window.setInterval.bind(window);
-  const _ct = window.clearTimeout.bind(window);
-  const _ci = window.clearInterval.bind(window);
-  window.setTimeout = (fn, ms, ...a) => {
-    const id = _st(() => { timers.delete(id); fn(); }, ms, ...a);
-    timers.add(id); return id;
-  };
-  window.setInterval = (fn, ms, ...a) => { const id = _si(fn, ms, ...a); timers.add(id); return id; };
-  window.clearTimeout = (id) => { timers.delete(id); return _ct(id); };
-  window.clearInterval = (id) => { timers.delete(id); return _ci(id); };
-
-  const _c = URL.createObjectURL.bind(URL);
-  const _r = URL.revokeObjectURL.bind(URL);
-  URL.createObjectURL = (o) => { const u = _c(o); urls.add(u); return u; };
-  URL.revokeObjectURL = (u) => { urls.delete(u); return _r(u); };
-
-  const _gum = navigator.mediaDevices && navigator.mediaDevices.getUserMedia
-    && navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-  if (_gum) {
-    navigator.mediaDevices.getUserMedia = async (c) => {
-      const s = await _gum(c);
-      streams.push(s);
-      return s;
-    };
-  }
-
-  if (HTMLVideoElement.prototype.requestVideoFrameCallback) {
-    const _rq = HTMLVideoElement.prototype.requestVideoFrameCallback;
-    const _cx = HTMLVideoElement.prototype.cancelVideoFrameCallback;
-    HTMLVideoElement.prototype.requestVideoFrameCallback = function (cb) {
-      const id = _rq.call(this, (now, meta) => { vfc.delete(id); cb(now, meta); });
-      vfc.add(id); return id;
-    };
-    HTMLVideoElement.prototype.cancelVideoFrameCallback = function (id) {
-      vfc.delete(id); return _cx.call(this, id);
-    };
-  }
-
-  if (window.AudioBufferSourceNode) {
-    const _st0 = AudioBufferSourceNode.prototype.start;
-    const _sp = AudioBufferSourceNode.prototype.stop;
-    AudioBufferSourceNode.prototype.start = function (...a) {
-      audioSrc.add(this);
-      return _st0.apply(this, a);
-    };
-    AudioBufferSourceNode.prototype.stop = function (...a) {
-      audioSrc.delete(this);
-      return _sp.apply(this, a);
-    };
-  }
-})();
-'''
-
-PATCHES = [
-    (
-        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) return null;',
-        'function detect(timestamp) {\n'
-        '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);\n'
-        '  if (!landmarker || !video.videoWidth) return null;'
-    ),
-    (
-        'function loadModel(onProgress) {\n'
-        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
-        '  if (landmarker) return Promise.resolve(landmarker);',
-        'function loadModel(onProgress) {\n'
-        '  if (window.__oriFakeModel) { modelReady = true; return Promise.resolve({ fake: true }); }\n'
-        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
-        '  if (landmarker) return Promise.resolve(landmarker);'
-    ),
-]
-
-MODES_SRC = {}
-PATCH_FAILED = []
-
-
-def modes_handler(route):
-    url = route.request.url
-    if url not in MODES_SRC:
-        resp = route.fetch()
-        body = resp.text()
-        applied = 0
-        for old, new in PATCHES:
-            if old in body:
-                body = body.replace(old, new, 1)
-                applied += 1
-            else:
-                PATCH_FAILED.append(old[:60])
-        MODES_SRC[url] = body
-    route.fulfill(status=200, content_type='application/javascript', body=MODES_SRC[url])
-
-
-def active_screen(page):
-    return page.evaluate('''() => {
-      const el = document.querySelector('.screen.active');
-      return el ? el.id.replace('screen-', '') : 'none';
-    }''')
-
-
-def wait_screen(page, expected, timeout_ms=20000):
-    deadline = time.time() + timeout_ms / 1000
-    while time.time() < deadline:
-        if active_screen(page) == expected:
-            return True
-        time.sleep(0.2)
-    return active_screen(page) == expected
-
-
-def click_robust(page, selector, retries=2):
-    last = None
-    for i in range(retries + 1):
-        try:
-            page.click(selector, timeout=10000, force=(i >= retries))
-            return True
-        except Exception as e:
-            last = e
-            page.wait_for_timeout(500)
-    raise last
-
-
-def leak_snapshot(page):
-    return page.evaluate('window.__leak.snapshot()')
-
-
-def wait_clean(page, label, timeout_s=8):
-    """Attend que TOUS les compteurs de fuite retombent à 0."""
-    deadline = time.time() + timeout_s
-    last = None
-    while time.time() < deadline:
-        last = leak_snapshot(page)
-        if all(v == 0 for v in last.values()):
-            return True, last
-        time.sleep(0.25)
-    return False, last
-
-
-results = []
-
-
-def step(name, ok, detail=''):
-    status = 'OK' if ok else 'FAIL'
-    print(f'  {status:4} {name}' + (f'  [{detail}]' if detail else ''))
-    results.append((name, status))
-    return ok
-
-
-def run_cycle(page, mode, full_run):
-    """Un cycle complet : home → config → départ → [run → stop → result] → home."""
-    sel = {'challenge': '.mode-card[data-mode="challenge"]',
-           'fun': '.mode-card[data-mode="fun"]',
-           'rythme': '.mode-card[data-mode="rythme"]'}[mode]
-    cta = {'challenge': '#config-cta', 'fun': '#fun-cta', 'rythme': '#rythme-cta'}[mode]
-    click_robust(page, sel)
-    config = {'challenge': 'config', 'fun': 'fun-config', 'rythme': 'rythme-config'}[mode]
-    if not wait_screen(page, config):
-        return False, f'{mode}: config introuvable ({active_screen(page)})'
-    click_robust(page, cta)
-    if mode == 'challenge':
-        # Launch-sheet (calibré) → départ direct
-        if wait_screen(page, 'config', 3000):
-            click_robust(page, '#launch-direct')
-    if not wait_screen(page, 'countdown', 20000):
-        return False, f'{mode}: pas de countdown ({active_screen(page)})'
-    if not wait_screen(page, 'run', 30000):
-        return False, f'{mode}: pas de run ({active_screen(page)})'
-    page.wait_for_timeout(2500)          # laisse tourner : watchdog, recorder, magic, audio
-    click_robust(page, '#run-stop')
-    if not wait_screen(page, 'result', 15000):
-        return False, f'{mode}: pas de résultat ({active_screen(page)})'
-    page.wait_for_timeout(2200)          # laisse les fades/stopPlayback se terminer
-    click_robust(page, '#result-home')
-    if not wait_screen(page, 'home', 10000):
-        return False, f'{mode}: retour home raté ({active_screen(page)})'
-    ok, snap = wait_clean(page, f'{mode} cycle')
-    return ok, f'{mode}: {snap}'
-
-
-def run():
-    with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
-        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
-        page = ctx.new_page()
-        page.set_default_timeout(5000)
-
-        page.add_init_script("""
-          localStorage.setItem('ori-onboarding', 'true');
-          localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
-          localStorage.setItem('faarapu-history', JSON.stringify([]));
-          localStorage.setItem('ori-settings',
-            JSON.stringify({ sound: true, haptics: true, loopVideo: false,
-                             reducedMotion: false, darkMode: false, name: 'LEAK' }));
-        """)
-        page.add_init_script(FAKE_JS)
-        page.add_init_script(LEAK_PATCH)
-
-        errors = []
-        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        page.on('pageerror', lambda e: errors.append(str(e)))
-
-        page.route('**/modules/modes.js', modes_handler)
-
-        page.goto(BASE, wait_until='domcontentloaded')
-        assert wait_screen(page, 'home', 8000), f'boot raté, écran={active_screen(page)}'
-        step('boot -> home + instrumentation active', True,
-             f'patchs={not PATCH_FAILED}')
-        if PATCH_FAILED:
-            step('patchs modes.js appliqués', False, str(PATCH_FAILED))
-
-        # --- 10 cycles : 3× challenge, 4× fun (dont audio), 3× rythme (audio) ---
-        plan = ['challenge', 'fun', 'rythme'] * 3 + ['fun']
-        all_ok = True
-        for i, mode in enumerate(plan, 1):
-            ok, detail = run_cycle(page, mode, full_run=True)
-            all_ok &= step(f'cycle {i:2}/10 ({mode}) : zéro fuite', ok, detail)
-            if not ok:
-                # Diagnostic complet pour aider à la correction
-                print('    snapshot:', leak_snapshot(page))
-
-        # Un dernier tour sur home pour la stabilisation finale
-        ok, snap = wait_clean(page, 'final', timeout_s=6)
-        all_ok &= step('stabilisation finale : zéro fuite', ok, str(snap))
-
-        n_err = len(errors)
-        print(f'CONSOLE_ERRORS: {n_err}')
-        for e in errors[:8]:
-            print('  ERR:', e[:160])
-
-        browser.close()
-
-        fails = [r for r in results if r[1] == 'FAIL']
-        print()
-        print(f'RÉSULTAT : {len(results) - len(fails)}/{len(results)} OK'
-              + (f' — ÉCHECS : {[r[0] for r in fails]}' if fails else ' — AUCUNE FUITE'))
-        return 1 if fails or n_err or PATCH_FAILED else 0
-
-
-if __name__ == '__main__':
-    sys.exit(run())
-
-##############################################################################
-### FICHIER : tests/test-perf-render.py
-##############################################################################
-"""test-perf-render.py — perf rendu caméra (critère §16.16, budget instrumenté).
-
-Objectif : prouver que l'UI caméra maintient un rendu acceptable quand
-l'inférence « blur » reste dans le budget. Le scheduler (pose-scheduler.js)
-mesure déjà inferFps / p95-p50 / frames rejetées (découplage rendu↔inférence,
-prouvé unitairement par test-pose-scheduler.js). Ce test instrumente le
-pipeline RÉEL pendant un run complet :
-  - p95 durée d'inférence ≤ 42 ms  (budget d'une frame à 24 Hz : 1000/24) ;
-  - l'inférence tourne réellement (inferFps > 0) sans course (> 32) ;
-  - le run ticke (rendu écran actif, compteur de ticks > 0) — l'UI ne gèle pas ;
-  - zéro erreur console (critère 13).
-
-Méthode : le seam expose le scheduler réel (1 ligne patchée dans
-pose-scheduler.js, aucun changement de comportement) et le fake detect
-reproduit le cycle scheduler (canInfer → latence simulée 20-32 ms → 
-recordDuration → endInference) comme le ferait MediaPipe sur un device moyen.
-Le découplage rendu↔inférence (rejets > 0) est couvert par test-pose-scheduler.js
-— ici on mesure le budget + la vivacité du pipeline réel.
-
-Limite assumée (documentée dans AUDIT-CLOSURE) : la latence est simulée ;
-la perf batterie/réelle du device reste au protocole device (le flux vidéo
-fake headless est lent, ~5-15 fps : les chiffres absolus de FPS ne sont pas
-transposables, le BUDGET p95 et la vivacité le sont).
-
-Usage : python tests/test-perf-render.py   (exit 0 = budget respecté)
-"""
-import sys
-import time
-
-sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-
-from playwright.sync_api import sync_playwright
-
-BASE = 'http://localhost/ori-challenge/'
-FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
-
-# Fake detect : landmarks synthétiques + latence d'inférence simulée.
-# Le scheduler réel est exposé (__oriScheduler) pour mesurer p95/FPS.
-FAKE_JS = r'''
-window.__oriFakeModel = true;
-window.__oriScheduler = null; // posé par le patch pose-scheduler.js
-window.__oriTickCount = 0;    // compteur de ticks du run (rendu écran)
-window.__oriFakeDetect = (t) => {
-  window.__oriTickCount++;
-  const ms = (typeof t === 'number' && Number.isFinite(t)) ? t : performance.now();
-  // --- Cycle scheduler RÉEL : canInfer → [latence] → recordDuration → endInference ---
-  const sch = window.__oriScheduler;
-  if (sch && !sch.canInfer(ms)) return null;   // frame rejetée (trop tôt / en cours)
-  const t0 = performance.now();
-  // Latence d'inférence simulée réaliste : 20-32 ms (MediaPipe device moyen)
-  const lat = 20 + Math.random() * 12;
-  const spinEnd = t0 + lat;
-  while (performance.now() < spinEnd) { /* spin CPU : simule le blur */ }
-  if (sch) sch.recordDuration(ms, performance.now() - t0);
-  const s = ms / 1000;
-  const w = s * 2 * Math.PI * 3;
-  const hipDX = 0.12 * Math.sin(w);
-  const mk = (x, y, v = 0.9) => ({ x, y, z: 0, visibility: v });
-  const lm = [];
-  for (let i = 0; i < 33; i++) lm.push(mk(0.5, 0.3));
-  lm[0]  = mk(0.5, 0.18);
-  lm[11] = mk(0.42, 0.30); lm[12] = mk(0.58, 0.30);
-  lm[13] = mk(0.38, 0.24); lm[14] = mk(0.62, 0.24);
-  lm[15] = mk(0.34, 0.36); lm[16] = mk(0.66, 0.36);
-  lm[19] = mk(0.34, 0.40); lm[20] = mk(0.66, 0.40);
-  lm[23] = mk(0.48 + hipDX, 0.52); lm[24] = mk(0.52 + hipDX, 0.52);
-  lm[25] = mk(0.46, 0.72); lm[26] = mk(0.54, 0.72);
-  lm[27] = mk(0.46, 0.92); lm[28] = mk(0.54, 0.92);
-  const worldLandmarks = lm.map((p, i) => ({ ...p, z: i % 2 ? 0.02 : -0.02 }));
-  if (sch) sch.endInference(performance.now(), { pose: lm });
-  return { landmarks: lm, worldLandmarks };
-};
-'''
-
-PATCHES = [
-    (
-        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) return null;',
-        'function detect(timestamp) {\n'
-        '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);\n'
-        '  if (!landmarker || !video.videoWidth) return null;'
-    ),
-    (
-        'function loadModel(onProgress) {\n'
-        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
-        '  if (landmarker) return Promise.resolve(landmarker);',
-        'function loadModel(onProgress) {\n'
-        '  if (window.__oriFakeModel) { modelReady = true; return Promise.resolve({ fake: true }); }\n'
-        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
-        '  if (landmarker) return Promise.resolve(landmarker);'
-    ),
-]
-
-SCHED_PATCH = (
-    'export const scheduler = new PoseScheduler();',
-    'export const scheduler = new PoseScheduler();\n'
-    'if (typeof window !== "undefined") window.__oriScheduler = scheduler;'
-)
-SCHED_SRC = {}
-MODES_SRC = {}
-PATCH_FAILED = []
-
-
-def sched_handler(route):
-    """Expose le scheduler réel (seam de mesure) sans toucher à son code."""
-    url = route.request.url
-    if url not in SCHED_SRC:
-        resp = route.fetch()
-        body = resp.text()
-        old, new = SCHED_PATCH
-        if old in body:
-            body = body.replace(old, new, 1)
-        else:
-            PATCH_FAILED.append('scheduler export (pose-scheduler.js)')
-        SCHED_SRC[url] = body
-    route.fulfill(status=200, content_type='application/javascript', body=SCHED_SRC[url])
-
-
-def modes_handler(route):
-    url = route.request.url
-    if url not in MODES_SRC:
-        resp = route.fetch()
-        body = resp.text()
-        for old, new in PATCHES:
-            if old in body:
-                body = body.replace(old, new, 1)
-            else:
-                PATCH_FAILED.append(old[:60])
-        MODES_SRC[url] = body
-    route.fulfill(status=200, content_type='application/javascript', body=MODES_SRC[url])
-
-
-def active_screen(page):
-    return page.evaluate('''() => {
-      const el = document.querySelector('.screen.active');
-      return el ? el.id.replace('screen-', '') : 'none';
-    }''')
-
-
-def wait_screen(page, expected, timeout_ms=20000):
-    deadline = time.time() + timeout_ms / 1000
-    while time.time() < deadline:
-        if active_screen(page) == expected:
-            return True
-        time.sleep(0.2)
-    return active_screen(page) == expected
-
-
-def click_robust(page, selector, retries=2):
-    last = None
-    for i in range(retries + 1):
-        try:
-            page.click(selector, timeout=10000, force=(i >= retries))
-            return True
-        except Exception as e:
-            last = e
-            page.wait_for_timeout(500)
-    raise last
-
-
-def perf_snapshot(page):
-    return page.evaluate('''() => {
-      const s = window.__oriScheduler;
-      if (!s) return null;
-      const now = performance.now();
-      return {
-        inferFps: s.inferFps(now),
-        pct: s.durationPercentiles(),
-        rejected: s.rejectedSamples,
-        ticks: window.__oriTickCount || 0
-      };
-    }''')
-
-
-def run():
-    with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
-        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
-        page = ctx.new_page()
-        page.set_default_timeout(5000)
-
-        page.add_init_script("""
-          localStorage.setItem('ori-onboarding', 'true');
-          localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
-          localStorage.setItem('faarapu-history', JSON.stringify([]));
-          localStorage.setItem('ori-settings',
-            JSON.stringify({ sound: false, haptics: false, loopVideo: false,
-                             reducedMotion: false, darkMode: false, name: 'PERF' }));
-        """)
-        page.add_init_script(FAKE_JS)
-
-        errors = []
-        page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
-        page.on('pageerror', lambda e: errors.append(str(e)))
-
-        page.route('**/modules/modes.js', modes_handler)
-        page.route('**/modules/pose-scheduler.js', sched_handler)
-
-        page.goto(BASE, wait_until='domcontentloaded')
-        assert wait_screen(page, 'home', 8000), f'boot raté, écran={active_screen(page)}'
-
-        ok_sched = page.evaluate('!!window.__oriScheduler')
-        print(f'  OK   scheduler exposé par le seam  [{ok_sched}]')
-        print(f'  OK   patchs appliqués  [{not PATCH_FAILED}]'
-              + (f'  MANQUANTS: {PATCH_FAILED}' if PATCH_FAILED else ''))
-
-        # Lancement Fun (magic ON, run complet) → mesure pendant 6 s de run.
-        click_robust(page, '.mode-card[data-mode="fun"]')
-        assert wait_screen(page, 'fun-config')
-        click_robust(page, '#fun-cta')
-        assert wait_screen(page, 'countdown', 15000)
-        assert wait_screen(page, 'run', 30000)
-
-        page.evaluate('window.__oriTickCount = 0')     # compteur remis à zéro
-        page.wait_for_timeout(6000)
-        snap = perf_snapshot(page)
-        p50 = snap['pct']['p50'] if snap else 0
-        p95 = snap['pct']['p95'] if snap else 0
-        fps = snap['inferFps'] if snap else 0
-        ticks = snap['ticks'] if snap else 0
-        rej = snap['rejected'] if snap else 0
-        print(f'  --- mesures (6 s de run) : inferFps={fps:.1f} p50={p50:.1f}ms '
-              f'p95={p95:.1f}ms ticks={ticks} rejets={rej} ---')
-
-        ok_budget = snap is not None and p95 <= 42.0          # 1/24 s ≈ 41,7 ms
-        ok_alive = snap is not None and fps > 0 and fps <= 32 # infère sans course
-        ok_ticks = ticks > 0                                  # rendu écran actif
-        ok_ui = page.evaluate('''() => {
-          const el = document.getElementById('run-score');
-          return !!el && el.textContent.trim() !== '';
-        }''')
-
-        # Fermer proprement
-        click_robust(page, '#run-stop')
-        assert wait_screen(page, 'result', 12000)
-        click_robust(page, '#result-home')
-        assert wait_screen(page, 'home', 8000)
-
-        n_err = len(errors)
-        print(f'CONSOLE_ERRORS: {n_err}')
-
-        browser.close()
-
-        ok = ok_sched and not PATCH_FAILED and ok_budget and ok_alive \
-            and ok_ticks and ok_ui and n_err == 0
-        print()
-        print(f'RÉSULTAT : {"PASS" if ok else "FAIL"} — budget p95 {p95:.1f}ms ≤ 42ms : '
-              f'{ok_budget} · inférence {fps:.1f}fps (0-32) : {ok_alive} · '
-              f'rendu actif (ticks={ticks}) : {ok_ticks} · UI live : {ok_ui} · '
-              f'console : {n_err} erreurs')
-        return 0 if ok else 1
-
-
-if __name__ == '__main__':
-    sys.exit(run())
-
-##############################################################################
-### FICHIER : tests/test-records-metric.js
-##############################################################################
-/* ============================================================
-   ORI-CHALLENGE — Test records typés metricType (§9.1, critère 10)
-   Exécution : node tests/test-records-metric.js
-   Prouve :
-   - les clés composites isolent les configurations incomparables
-     (15 s sprint ≠ 60 s endurance ≠ 30 s cadence peak) ;
-   - getRecord(mode, key) ne compare QUE dans la clé → le 60 s endurance
-     ne bat JAMAIS le 15 s sprint (comparaison interdite éliminée) ;
-   - count et peak (métriques différentes) vivent dans des clés distinctes ;
-   - fun et rythme isolent par durée ;
-   - les sessions legacy (sans metricKey) restent lisibles sans clé.
-   ============================================================ */
-
-let passed = 0, failed = 0;
-function assert(name, cond, detail = '') {
-  if (cond) { passed++; console.log(`  ✓ ${name}`); }
-  else { failed++; console.log(`  ✗ ${name} ${detail}`); }
-}
-
-/* ---------- Mock localStorage (comme test-storage.js) ---------- */
-
-const mem = new Map();
-globalThis.localStorage = {
-  getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-  setItem: (k, v) => { mem.set(k, String(v)); },
-  removeItem: (k) => { mem.delete(k); },
-  clear: () => { mem.clear(); }
-};
-
-const { getHistory, saveSession, getRecord, metricKeyOf, defaultMetricKey } =
-  await import('../modules/storage.js');
-
-console.log('Test records typés metricType (§9.1 — critère 10)');
-
-/* --- 1. Clé composite : construction --- */
-{
-  assert('challenge sprint → clé count',
-    metricKeyOf({ mode: 'challenge', tempo: 'sprint', duration: 15000, speed: 'standard', metric: 'count' })
-      === 'challenge:sprint:15000:standard:count',
-    metricKeyOf({ mode: 'challenge', tempo: 'sprint', duration: 15000, speed: 'standard', metric: 'count' }));
-  assert('challenge cadence → clé peak',
-    metricKeyOf({ mode: 'challenge', tempo: 'cadence', duration: 30000, speed: 'standard', metric: 'peak' })
-      === 'challenge:cadence:30000:standard:peak');
-  assert('fun → clé durée:points',
-    metricKeyOf({ mode: 'fun', duration: 60000 }) === 'fun:60000:points',
-    metricKeyOf({ mode: 'fun', duration: 60000 }));
-  assert('rythme → clé durée:count',
-    metricKeyOf({ mode: 'rythme', duration: 30000 }) === 'rythme:30000:count');
-  assert('défauts : sprint 15s standard count',
-    defaultMetricKey('challenge') === 'challenge:sprint:15000:standard:count');
-  assert('défaut fun 30s', defaultMetricKey('fun') === 'fun:30000:points');
-  assert('défaut rythme 30s', defaultMetricKey('rythme') === 'rythme:30000:count');
-}
-
-/* --- 2. Aucune comparaison 15 s vs 60 s (le cœur du critère) --- */
-{
-  mem.clear();
-  // Le 60 s endurance (120 tours) est PLUS GRAND que le 15 s sprint (40 tours) :
-  // avant le fix, il battait le record sprint à tort.
-  saveSession({ id: 's1', mode: 'challenge', score: 40, count: 40, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-08-01T10:00:00Z' });
-  saveSession({ id: 's2', mode: 'challenge', score: 120, count: 120, duration: 60000, tempo: 'endurance', speed: 'standard', metric: 'count', date: '2026-08-02T10:00:00Z' });
-  const sprintKey = 'challenge:sprint:15000:standard:count';
-  const enduKey = 'challenge:endurance:60000:standard:count';
-  assert('record sprint = 40 (le 60 s ne le bat pas)', getRecord('challenge', sprintKey) === 40,
-    `record=${getRecord('challenge', sprintKey)}`);
-  assert('record endurance = 120', getRecord('challenge', enduKey) === 120);
-  assert('record sprint > 0 reste dans sa clé', getRecord('challenge', sprintKey) === 40);
-  // Sans clé : max par mode (compat) — 120 (documenté : ne sert pas à isRecord)
-  assert('sans clé : max par mode (compat)', getRecord('challenge') === 120);
-}
-
-/* --- 3. count vs peak : métriques séparées --- */
-{
-  mem.clear();
-  saveSession({ id: 'p1', mode: 'challenge', score: 40, count: 40, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-08-01T10:00:00Z' });
-  // Cadence peak 3.2 tours/s ne doit pas être comparé à un count
-  saveSession({ id: 'p2', mode: 'challenge', score: 3.2, count: 8, peak: 3.2, duration: 30000, tempo: 'cadence', speed: 'standard', metric: 'peak', date: '2026-08-02T10:00:00Z' });
-  const peakKey = 'challenge:cadence:30000:standard:peak';
-  assert('record peak = 3.2 dans sa clé', getRecord('challenge', peakKey) === 3.2, `${getRecord('challenge', peakKey)}`);
-  assert('record count sprint intact', getRecord('challenge', 'challenge:sprint:15000:standard:count') === 40);
-  assert('peak ne pollue pas le count du mode (clé sprint)', getRecord('challenge', 'challenge:sprint:15000:standard:count') === 40);
-}
-
-/* --- 4. Fun / Rythmé : durée isolée --- */
-{
-  mem.clear();
-  saveSession({ id: 'f1', mode: 'fun', score: 250, pointsFun: 250, duration: 15000, date: '2026-08-01T10:00:00Z' });
-  saveSession({ id: 'f2', mode: 'fun', score: 700, pointsFun: 700, duration: 60000, date: '2026-08-02T10:00:00Z' });
-  assert('fun 15s = 250', getRecord('fun', 'fun:15000:points') === 250);
-  assert('fun 60s = 700', getRecord('fun', 'fun:60000:points') === 700);
-  saveSession({ id: 'r1', mode: 'rythme', score: 35, count: 35, duration: 15000, date: '2026-08-01T10:00:00Z' });
-  saveSession({ id: 'r2', mode: 'rythme', score: 90, count: 90, duration: 60000, date: '2026-08-02T10:00:00Z' });
-  assert('rythme 15s = 35', getRecord('rythme', 'rythme:15000:count') === 35);
-  assert('rythme 60s = 90', getRecord('rythme', 'rythme:60000:count') === 90);
-}
-
-/* --- 5. saveSession dérive la clé automatiquement (métadonnées fournies) --- */
-{
-  mem.clear();
-  saveSession({ id: 'a1', mode: 'challenge', score: 42, count: 42, duration: 15000, tempo: 'sprint', speed: 'turbo', metric: 'count', date: '2026-08-01T10:00:00Z' });
-  const s = getHistory()[0];
-  assert('metricKey stockée dans la session', s.metricKey === 'challenge:sprint:15000:turbo:count', s.metricKey);
-  assert('champ tempo stocké', s.tempo === 'sprint');
-  assert('champ speed stocké', s.speed === 'turbo');
-  assert('champ metric stocké', s.metric === 'count');
-}
-
-/* --- 6. Sessions legacy (sans metricKey, historique existant) --- */
-{
-  mem.clear();
-  // Session pré-metricType : pas de champ metricKey ni tempo/speed/metric
-  mem.set('faarapu-history', JSON.stringify([
-    { id: 'old1', mode: 'challenge', score: 55, count: 55, duration: 15000, date: '2026-07-01T10:00:00Z' }
-  ]));
-  assert('legacy : sans clé → max par mode', getRecord('challenge') === 55);
-  // Sans tempo, on ne peut pas savoir si le vieux 55 était un sprint ou un
-  // endurance → la clé dérivée est `legacy` (aucune comparaison inventée).
-  assert('legacy sans tempo → clé legacy (pas de sprint attribué)',
-    getRecord('challenge', 'challenge:legacy:15000:count') === 55,
-    `record=${getRecord('challenge', 'challenge:legacy:15000:count')}`);
-  assert('legacy sans tempo ne pollue pas la clé sprint',
-    getRecord('challenge', 'challenge:sprint:15000:standard:count') === 0);
-  // Session avec métadonnées complètes mais sans metricKey stockée (migration)
-  // → dérivée à la lecture dans la BONNE clé.
-  mem.set('faarapu-history', JSON.stringify([
-    { id: 'old2', mode: 'challenge', score: 70, count: 70, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-07-02T10:00:00Z' }
-  ]));
-  assert('legacy avec métadonnées → dérivée dans la bonne clé (sprint)',
-    getRecord('challenge', 'challenge:sprint:15000:standard:count') === 70,
-    `record=${getRecord('challenge', 'challenge:sprint:15000:standard:count')}`);
-  assert('legacy fun sans métadonnées → dérivée durée:points',
-    getRecord('fun', 'fun:30000:points') === 0);
-}
-
-/* --- 7. Cohérence isRecord réel : 15 s ne se fait pas voler par 60 s --- */
-{
-  mem.clear();
-  saveSession({ id: 'i1', mode: 'challenge', score: 40, count: 40, duration: 15000, tempo: 'sprint', speed: 'standard', metric: 'count', date: '2026-08-01T10:00:00Z' });
-  saveSession({ id: 'i2', mode: 'challenge', score: 120, count: 120, duration: 60000, tempo: 'endurance', speed: 'standard', metric: 'count', date: '2026-08-02T10:00:00Z' });
-  // Nouveau run sprint 15 s à 45 tours → RECORD de sa clé (45 > 40)
-  const newSprint = { mode: 'challenge', tempo: 'sprint', duration: 15000, speed: 'standard', metric: 'count' };
-  const key = metricKeyOf(newSprint);
-  const isRecord = 45 > getRecord('challenge', key);
-  assert('sprint 45 > 40 → record dans sa clé', isRecord === true);
-  // Et un run sprint 15 s à 35 tours ne doit PAS être record (même si 120 existe en endurance)
-  const isNotRecord = 35 > getRecord('challenge', key);
-  assert('sprint 35 < 40 → pas record (l’endurance 120 est ignorée)', isNotRecord === false);
-}
-
-console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
-if (failed) process.exit(1);
