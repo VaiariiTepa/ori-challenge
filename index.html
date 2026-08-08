@@ -2,12 +2,37 @@
 <html lang="fr" data-theme="dark">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+  <!-- user-scalable=no supprimé : axe (meta-viewport, critical) + WCAG 1.4.4
+       exigent le zoom 200 %. Le layout reste "viewport-fit=cover" (iPhone). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0A0A0A">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Ori Challenge">
   <title>Ori Challenge</title>
+
+  <!--
+    Content-Security-Policy (§14) — recensement exhaustif 2026-08-07 :
+      default-src 'self'          → tout vient de l'origine par défaut
+      script-src 'self' 'wasm-unsafe-eval'
+        → modules ESM locaux + WASM MediaPipe instancié depuis vendor/ (local,
+          pas de CDN). 'wasm-unsafe-eval' ≠ 'unsafe-eval' (pas d'eval/Function).
+      style-src 'self' https://fonts.googleapis.com ; style-src-attr 'unsafe-inline'
+        → CSS locaux + Google Fonts. 'unsafe-inline' limité AUX ATTRIBUTS style
+        (style-src-attr : attributs statiques d'index.html + cssText de packs.js),
+        jamais aux feuilles de style ni aux scripts — le CSSOM (el.style.x = …)
+        n'est pas soumis à la CSP.
+      font-src 'self' data: https://fonts.gstatic.com → woff2 Google Fonts
+      img-src 'self' data: blob:   → canvas/partage (pas d'img externe)
+      media-src 'self' blob:        → replays vidéo via ObjectURL (blob:)
+      connect-src 'self'            → fetch WASM + .task MediaPipe (local)
+      worker-src 'self'             → service worker sw.js
+      manifest-src 'self'           → manifest.json
+      object-src 'none' base-uri 'self' form-action 'self' → durcissement
+    Aucun CDN runtime : MediaPipe est vendored (vendor/mediapipe/0.10.14/).
+    Seule dépendance réseau : Google Fonts (non bloquante, fallback système).
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
   <!-- PWA : source unique du manifest (PW-01) -->
   <link rel="manifest" href="manifest.json">
@@ -422,11 +447,11 @@
         <label class="config-label">Audio</label>
         <div class="settings-row">
           <span class="config-row-title">Sons et guidage</span>
-          <button class="toggle" id="set-sound" role="switch" aria-checked="true"></button>
+          <button class="toggle" id="set-sound" role="switch" aria-checked="true" aria-label="Sons et guidage"></button>
         </div>
         <div class="settings-row">
           <span class="config-row-title">Vibrations</span>
-          <button class="toggle" id="set-haptics" role="switch" aria-checked="true"></button>
+          <button class="toggle" id="set-haptics" role="switch" aria-checked="true" aria-label="Vibrations"></button>
         </div>
       </div>
 
@@ -434,7 +459,7 @@
         <label class="config-label">Vidéo</label>
         <div class="settings-row">
           <span class="config-row-title">Boucle replay</span>
-          <button class="toggle" id="set-loop" role="switch" aria-checked="true"></button>
+          <button class="toggle" id="set-loop" role="switch" aria-checked="true" aria-label="Boucle replay"></button>
         </div>
       </div>
 
@@ -442,11 +467,11 @@
         <label class="config-label">Accessibilité</label>
         <div class="settings-row">
           <span class="config-row-title">Réduire les animations</span>
-          <button class="toggle" id="set-motion" role="switch" aria-checked="false"></button>
+          <button class="toggle" id="set-motion" role="switch" aria-checked="false" aria-label="Réduire les animations"></button>
         </div>
         <div class="settings-row">
           <span class="config-row-title">Mode sombre</span>
-          <button class="toggle" id="set-dark" role="switch" aria-checked="true"></button>
+          <button class="toggle" id="set-dark" role="switch" aria-checked="true" aria-label="Mode sombre"></button>
         </div>
       </div>
 

@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — DOCUMENTATION COMPLÈTE DU PROJET
-Généré le 2026-08-07 19:09
+Généré le 2026-08-07 21:13
 Racine : C:\xampp\htdocs\ori-challenge
 Documentation : CDC, design system, roadmap, transitions, motion, effets, test plan,
 CHANGELOG des corrections, AUDIT-CLOSURE (matrice Exigence→Code→Test→Statut).
@@ -32,692 +32,261 @@ ORDRE DE LECTURE : 1.PLAN-REFONTE.md 2.ROADMAP.md 3.DESIGN-SYSTEM.md
 ##############################################################################
 # ANIMATIONS TECHNIQUES — Ori-Challenge
 
-> Animations complexes avec GSAP (timelines, staggering, path morphing).
-> GSAP est la bibliothèque d'animation unique du projet (décision documentation 2026-08-05).
-> Pour les scores, calibration, transitions et Mode Magique.
+> Animations du projet : **CSS keyframes + requestAnimationFrame natifs**.
+> Aucune bibliothèque d'animation (GSAP n'est PAS utilisé — vérifié dans le
+> code réel ; voir CODE-DOCUMENTATION-DELTA.md). Cette doc décrit l'état réel.
 
 ---
 
-## 1. TIMELINES COMPLEXES
+## 1. PRINCIPE D'ARCHITECTURE
 
-### 1.1 Animation d'accueil (Home Entry)
+| Brique | Usage | Fichier |
+|--------|-------|---------|
+| **CSS @keyframes** | Entrées d'écran, micro-interactions, pulses, glass, particules DOM | `styles/animations.css` (18+), `styles/screens.css`, `styles/feature2.css` |
+| **Classes de transition** | Transitions entre écrans pilotées par le router | `modules/router.js` + classes `screen-*` |
+| **RAF natif** | Mode Magique (Canvas 2D), boucles de run, scheduler | `modules/magic.js`, `modules/challenge.js`, `modules/fun.js`, `modules/rythme.js` |
+| **Tokens** | Durées + easings centralisés | `:root` de `design-system.css` (`--dur-*`, `--ease-*`) |
 
-```js
-const homeEntry = gsap.timeline({
-  defaults: { ease: "elastic.out(1, 0.3)" }
-});
-
-homeEntry
-  .to(".home-header", {
-    y: -30,
-    autoAlpha: 0,
-    duration: 0.6
-  }, 0)
-  .to(".home-header", {
-    y: 0,
-    autoAlpha: 1,
-    duration: 0.6
-  })
-  .to(".mode-card", {
-    y: 50,
-    autoAlpha: 0,
-    duration: 0.6
-  }, 0.2)
-  .to(".mode-card", {
-    y: 0,
-    autoAlpha: 1,
-    duration: 0.6,
-    stagger: 0.1
-  })
-  .to(".daily-challenge", {
-    scale: 0.9,
-    autoAlpha: 0,
-    duration: 0.4
-  }, 0.4)
-  .to(".daily-challenge", {
-    scale: 1,
-    autoAlpha: 1,
-    duration: 0.4
-  });
-```
-
-### 1.2 Animation de résultat (Result Entry)
-
-```js
-const resultEntry = gsap.timeline({
-  defaults: { ease: "elastic.out(1, 0.3)" }
-});
-
-resultEntry
-  .fromTo(".score-display",
-    { scale: 0.3, autoAlpha: 0 },
-    { scale: 1.2, autoAlpha: 1, duration: 0.8 })
-  .to(".score-display", {
-    scale: 1,
-    duration: 0.4
-  })
-  .fromTo(".result-badge",
-    { scale: 0, rotation: -180, autoAlpha: 0 },
-    { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.6 },
-    "-=0.4")
-  .fromTo(".result-stats",
-    { y: 20, autoAlpha: 0 },
-    { y: 0, autoAlpha: 1, duration: 0.4, stagger: 0.05 },
-    "-=0.2");
-```
-
-### 1.3 Animation de calibration
-
-```js
-const calibrationEntry = gsap.timeline({
-  defaults: { ease: "elastic.out(1, 0.3)" }
-});
-
-calibrationEntry
-  .fromTo(".calibration-frame",
-    { scale: 0.8, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.5 })
-  .fromTo(".check-item",
-    { scale: 0, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.4, stagger: 0.08 },
-    "-=0.3");
-```
+Réduction de mouvement : `@media (prefers-reduced-motion: reduce)` dans les
+CSS coupe les animations (`.score-*`, `.emoji`, `.confetti` → `none !important`)
+et le réglage « Réduire les animations » des Paramètres force la même classe.
 
 ---
 
-## 2. STAGGERING
+## 2. ENTRÉES D'ÉCRAN (CSS keyframes)
 
-### 2.1 Liste de modes (Home)
+### 2.1 Home (animations.css)
 
-```js
-gsap.fromTo(".mode-card",
-  { y: 30, autoAlpha: 0 },
-  {
-    y: 0,
-    autoAlpha: 1,
-    delay: 0.2,
-    stagger: 0.1,
-    ease: "elastic.out(1, 0.3)",
-    duration: 0.6
-  });
+```css
+#screen-home.active .home-header {
+  animation: homeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+#screen-home.active .mode-card {
+  animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+#screen-home.active .mode-card:nth-child(1) { animation-delay: 0.15s; }
+#screen-home.active .mode-card:nth-child(2) { animation-delay: 0.25s; }
+#screen-home.active .mode-card:nth-child(3) { animation-delay: 0.35s; }
+#screen-home.active .daily-challenge  { animation: modeIn ...; animation-delay: 0.45s; }
+#screen-home.active .home-footer     { animation: modeIn ...; animation-delay: 0.55s; }
+
+@keyframes homeIn {
+  from { opacity: 0; transform: translateY(-14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes modeIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
 ```
 
-### 2.2 Liste historique
+Le **stagger** est exprimé par des `animation-delay` en cascade (150→550 ms),
+pas par une timeline JS.
 
-```js
-gsap.fromTo(".history-item",
-  { x: -50, autoAlpha: 0 },
-  {
-    x: 0,
-    autoAlpha: 1,
-    stagger: 0.06,
-    ease: "elastic.out(1, 0.3)",
-    duration: 0.5
-  });
-```
+### 2.2 Résultat, calibration, packs
 
-### 2.3 Succès débloqués (Stats)
-
-```js
-gsap.fromTo(".success-badge",
-  { scale: 0, rotation: -180, autoAlpha: 0 },
-  {
-    scale: 1,
-    rotation: 0,
-    autoAlpha: 1,
-    delay: 0.5,
-    stagger: 0.08,
-    ease: "elastic.out(1, 0.5)",
-    duration: 0.6
-  });
-```
-
-### 2.4 Packs d'effets (Mode Magique)
-
-```js
-gsap.fromTo(".pack-item",
-  { y: 20, autoAlpha: 0 },
-  {
-    y: 0,
-    autoAlpha: 1,
-    stagger: 0.05,
-    ease: "elastic.out(1, 0.3)",
-    duration: 0.4
-  });
-```
+- Résultat / calibration : mêmes motifs `screen.active → keyframes` (entrée
+  décalée par éléments).
+- Packs (sheet) : `.pack-item` animé à l'ouverture du sheet.
 
 ---
 
-## 3. SCORE ANIMATIONS
+## 3. TRANSITIONS ENTRE ÉCRANS (router.js + CSS)
 
-### 3.1 Count Up (début de session)
+Le router (modules/router.js) bascule des classes sur les `.screen` ; les
+keyframes correspondantes vivent dans `screens.css` et `animations.css`.
 
-```js
-function scoreCountUp(target) {
-  const obj = { value: 0 };
-  gsap.to(obj, {
-    value: target,
-    duration: 2,
-    ease: "expo.out",
-    onUpdate: () => {
-      document.querySelector(".score-display").textContent =
-        Math.round(obj.value);
-    }
-  });
+| Transition | Classe posée | Keyframe | Durée |
+|------------|--------------|----------|-------|
+| **Forward** | `screen-enter-forward` | `slideInFromRight` | 300ms `--ease-out` |
+| **Back** | `screen-enter-back` | `slideInFromLeft` | 300ms |
+| **Fade** | `screen-fade` | `crossFade` | 200ms |
+| **Morph réglages** | `screen-morph-enter` / `screen-morph-exit` | `screenMorphIn/Out` (clip-path cercle) | 420ms / 380ms |
+
+```css
+/* screens.css */
+@keyframes slideInFromRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+@keyframes slideInFromLeft {
+  from { transform: translateX(-100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+@keyframes crossFade { from { opacity: 0; } to { opacity: 1; } }
+```
+
+**Morphing « grammaire iOS »** (Réglages ←→ Home) : le router écrit
+`--morph-x` / `--morph-y` (origine du clic) puis applique un `clip-path:
+circle(...)` animé — réveil GPU minimal, pas de layout shift :
+
+```css
+/* animations.css */
+.screen-morph-enter { animation: screenMorphIn 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes screenMorphIn {
+  0%   { clip-path: circle(0px at var(--morph-x, 90%) var(--morph-y, 40px));
+         transform: scale(0.92) rotate(-8deg); opacity: 0.3; filter: blur(8px); }
+  100% { clip-path: circle(160vmax at var(--morph-x, 90%) var(--morph-y, 40px));
+         transform: scale(1) rotate(0deg); opacity: 1; filter: blur(0px); }
 }
 ```
 
-### 3.2 Score Hit (chaque roulement)
-
-```js
-function scoreHit() {
-  gsap.fromTo(".score-display",
-    { scale: 1 },
-    {
-      scale: 1.3,
-      yoyo: true,
-      repeat: 1,
-      duration: 0.15,
-      ease: "elastic.out(1, 0.3)"
-    });
-}
-```
-
-### 3.3 Dizaine (10, 20, 30...)
-
-```js
-function scoreDizaine() {
-  gsap.timeline()
-    .to(".score-display", {
-      scale: 1.5,
-      textShadow: "0 0 60px rgba(225,29,72,0.8)",
-      duration: 0.25,
-      ease: "power2.out"
-    })
-    .to(".score-display", {
-      scale: 1,
-      textShadow: "0 0 30px rgba(225,29,72,0.4)",
-      duration: 0.25,
-      ease: "elastic.out(1, 0.3)"
-    });
-}
-```
-
-### 3.4 Record battu
-
-```js
-function scoreRecord() {
-  const tl = gsap.timeline({
-    defaults: { ease: "elastic.out(1, 0.3)" }
-  });
-
-  tl.to(".score-display", {
-    scale: 1.3,
-    duration: 0.2
-  })
-  .to(".score-display", {
-    scale: 0.9,
-    duration: 0.15
-  })
-  .to(".score-display", {
-    scale: 1.1,
-    duration: 0.15
-  })
-  .to(".score-display", {
-    scale: 1,
-    duration: 0.15
-  })
-  .fromTo(".record-badge",
-    { scale: 0, rotation: -180, autoAlpha: 0 },
-    { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.6 },
-    "-=0.4");
-}
-```
+Le router nettoie les classes précédentes à chaque `show()` et garde un
+`setTimeout` pour retirer les classes d'exit (400–420 ms) — aucune timeline
+JS à synchroniser.
 
 ---
 
-## 4. TIMER ANIMATIONS
+## 4. SCORE / TIMER / COUNTDOWN
 
 ### 4.1 Countdown (3, 2, 1, GO!)
 
-```js
-const countdown = gsap.timeline({
-  defaults: { ease: "power2.out" }
-});
-
-countdown
-  .fromTo(".countdown-number",
-    { scale: 2, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.5 })
-  .to(".countdown-number", {
-    scale: 2,
-    autoAlpha: 0,
-    duration: 0.5
-  })
-  .fromTo(".countdown-go",
-    { scale: 0.5, autoAlpha: 0 },
-    {
-      scale: 1.5,
-      autoAlpha: 1,
-      duration: 0.4
-    })
-  .to(".countdown-go", {
-    autoAlpha: 0,
-    duration: 0.4
-  });
-```
-
-### 4.2 Timer warning (< 5s)
+Le countdown est piloté en JS (challenge/fun/rythme) avec **reflow forcé**
+pour relancer l'animation à chaque chiffre :
 
 ```js
-function timerWarning() {
-  gsap.to(".timer", {
-    scale: 1.05,
-    repeat: -1,
-    yoyo: true,
-    duration: 0.25,
-    ease: "sine.inOut"
-  });
-}
+el.classList.remove('count-pop');
+void el.offsetWidth;                 // reflow → relance l'animation CSS
+el.classList.add('count-pop');       // 3, 2, 1
+// puis :
+el.classList.add('count-go');        // GO !
 ```
-
-### 4.3 Timer danger (< 3s)
-
-```js
-function timerDanger() {
-  gsap.to(".timer", {
-    scale: 1.1,
-    color: "#E11D48",
-    repeat: -1,
-    yoyo: true,
-    duration: 0.15,
-    ease: "sine.inOut"
-  });
-}
-```
-
----
-
-## 5. CALIBRATION ANIMATIONS
-
-### 5.1 Progression (0/3 → 3/3)
-
-```js
-function calibrationProgress(current, total) {
-  gsap.to(".calibration-bar", {
-    width: `${(current / total) * 100}%`,
-    duration: 0.5,
-    ease: "power2.out"
-  });
-
-  gsap.fromTo(`.check-item:nth-child(${current})`,
-    { scale: 0, backgroundColor: "#1A1A1A" },
-    {
-      scale: 1.2,
-      backgroundColor: "#22C55E",
-      duration: 0.2,
-      ease: "elastic.out(1, 0.3)"
-    })
-    .to(`.check-item:nth-child(${current})`, {
-      scale: 1,
-      duration: 0.2
-    });
-}
-```
-
-### 5.2 Succès calibration
-
-```js
-function calibrationSuccess() {
-  const tl = gsap.timeline();
-
-  tl.to(".calibration-frame", {
-    borderColor: "#22C55E",
-    duration: 0.3
-  })
-  .to(".check-item", {
-    scale: 1.3,
-    stagger: 0.05,
-    duration: 0.15,
-    yoyo: true,
-    repeat: 1
-  }, "-=0.2");
-}
-```
-
-### 5.3 Échec calibration
-
-```js
-function calibrationFail() {
-  gsap.to(".calibration-frame", {
-    x: 0,
-    keyframes: [
-      { x: -10, duration: 0.05 },
-      { x: 10, duration: 0.1 },
-      { x: -10, duration: 0.1 },
-      { x: 10, duration: 0.1 },
-      { x: 0, duration: 0.05 }
-    ],
-    borderColor: "#E11D48",
-    duration: 0.4,
-    ease: "sine.inOut"
-  });
-}
-```
-
----
-
-## 6. MODE MAGIQUE — ANIMATIONS
-
-### 6.1 Apparition emoji (depuis point squelette)
-
-```js
-function spawnEmoji(x, y, emoji) {
-  const el = document.createElement('div');
-  el.className = 'emoji';
-  el.textContent = emoji;
-  el.style.left = `${x}px`;
-  el.style.top = `${y}px`;
-  document.querySelector('.stage').appendChild(el);
-
-  gsap.fromTo(el,
-    {
-      scale: 0,
-      rotation: gsap.utils.random(-30, 30),
-      y: 0,
-      autoAlpha: 0
-    },
-    {
-      scale: 1.2,
-      y: -50,
-      autoAlpha: 1,
-      duration: 0.4,
-      ease: "elastic.out(1, 0.5)"
-    })
-    .to(el, {
-      autoAlpha: 0,
-      duration: 0.4,
-      onComplete: () => el.remove()
-    });
-}
-```
-
-### 6.2 Explosion d'emojis (dizaine, record)
-
-```js
-function emojiExplosion(x, y, pack) {
-  const emojis = pack || ['✨', '🌟', '⭐', '💫'];
-
-  emojis.forEach((emoji, i) => {
-    const el = document.createElement('div');
-    el.className = 'emoji';
-    el.textContent = emoji;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    document.querySelector('.stage').appendChild(el);
-
-    gsap.fromTo(el,
-      {
-        x: 0,
-        y: 0,
-        scale: 0,
-        rotation: 0,
-        autoAlpha: 0
-      },
-      {
-        x: gsap.utils.random(-100, 100),
-        y: gsap.utils.random(-100, -50),
-        scale: 1.5,
-        rotation: gsap.utils.random(-180, 180),
-        autoAlpha: 1,
-        duration: 0.5,
-        delay: i * 0.05,
-        ease: "power2.out"
-      })
-      .to(el, {
-        autoAlpha: 0,
-        duration: 0.5,
-        onComplete: () => el.remove()
-      });
-  });
-}
-```
-
-### 6.3 Pack transition
-
-```js
-function switchPack(packName) {
-  gsap.timeline()
-    .to(".emoji-container", {
-      scale: 0,
-      autoAlpha: 0,
-      duration: 0.2,
-      ease: "power2.in",
-      onComplete: () => {
-        // Changer le pack
-      }
-    })
-    .fromTo(".emoji-container",
-      { scale: 0, autoAlpha: 0 },
-      {
-        scale: 1,
-        autoAlpha: 1,
-        duration: 0.3,
-        ease: "elastic.out(1, 0.3)"
-      });
-}
-```
-
----
-
-## 7. TRANSITIONS ENTRE ÉCRANS
-
-### 7.1 Slide Forward
-
-```js
-function transitionForward(outEl, inEl) {
-  const tl = gsap.timeline();
-
-  tl.to(outEl, {
-    x: "-100%",
-    autoAlpha: 0,
-    duration: 0.3,
-    ease: "power2.in"
-  })
-  .fromTo(inEl,
-    { x: "100%", autoAlpha: 0 },
-    { x: 0, autoAlpha: 1, duration: 0.3, ease: "power2.out" },
-    "-=0.3");
-}
-```
-
-### 7.2 Slide Back
-
-```js
-function transitionBack(outEl, inEl) {
-  const tl = gsap.timeline();
-
-  tl.to(outEl, {
-    x: "100%",
-    autoAlpha: 0,
-    duration: 0.3,
-    ease: "power2.in"
-  })
-  .fromTo(inEl,
-    { x: "-100%", autoAlpha: 0 },
-    { x: 0, autoAlpha: 1, duration: 0.3, ease: "power2.out" },
-    "-=0.3");
-}
-```
-
-### 7.3 Fade + Scale (Modal)
-
-```js
-function openModal(modal) {
-  gsap.fromTo(modal,
-    { scale: 0.9, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.3, ease: "elastic.out(1, 0.3)" });
-}
-
-function closeModal(modal) {
-  gsap.to(modal, {
-    scale: 0.9,
-    autoAlpha: 0,
-    duration: 0.2,
-    ease: "power2.in"
-  });
-}
-```
-
----
-
-## 8. PATH MORPHING SVG
-
-### 8.1 Logo animé (Splash)
-
-```js
-gsap.to(".logo-path", {
-  attr: {
-    d: "M10 80 C 40 10, 65 10, 95 80 S 150 150, 180 80"
-  },
-  duration: 2,
-  repeat: -1,
-  yoyo: true,
-  ease: "sine.inOut"
-});
-```
-
-### 8.2 Icône check (succès)
-
-```js
-gsap.timeline()
-  .fromTo(".check-circle",
-    { strokeDashoffset: 126 },
-    { strokeDashoffset: 0, duration: 0.4, ease: "power2.out" })
-  .fromTo(".check-path",
-    { strokeDashoffset: 30 },
-    { strokeDashoffset: 0, duration: 0.2, ease: "power2.out" },
-    "-=0.2");
-```
-
----
-
-## 9. EASING PERSONNALISÉ
-
-### 9.1 Courbes disponibles (GSAP)
-
-| Nom | Usage | Valeur |
-|-----|-------|--------|
-| **Elastic** | Interactions physiques (bounce) | `elastic.out(1, 0.3)` |
-| **Back** | Overshoot léger | `back.out(1.7)` |
-| **Power 2 Out** | Entrée douce | `power2.out` |
-| **Power 2 In** | Sortie douce | `power2.in` |
-| **Sine InOut** | Pulse | `sine.inOut` |
-| **Expo Out** | Count-up / progression | `expo.out` |
-
-### 9.2 Code
-
-```js
-// Elastic (bounce prononcé)
-gsap.to(el, { x: 100, ease: "elastic.out(1, 0.3)" });
-
-// Back (overshoot léger)
-gsap.to(el, { scale: 1, ease: "back.out(1.7)" });
-
-// Stagger avec elastic
-gsap.fromTo(".item",
-  { y: 30, autoAlpha: 0 },
-  { y: 0, autoAlpha: 1, delay: 0.1, stagger: 0.1, ease: "elastic.out(1, 0.3)" });
-```
-
----
-
-## 10. PERFORMANCE
-
-### 10.1 Règles
-
-| Règle | Application |
-|-------|-------------|
-| **will-change** | Sur éléments animés |
-| **transform/opacity** | Uniquement ces propriétés (autoAlpha GSAP gère opacity+visibility) |
-| **requestAnimationFrame** | GSAP utilise RAF nativement |
-| **GPU acceleration** | `translate3d` au lieu de `translate` |
-
-### 10.2 Code
 
 ```css
-.animated {
-  will-change: transform, opacity;
-}
-
-.score-display {
-  transform: translate3d(0, 0, 0);
+/* feature2.css */
+.countdown-num.count-pop { animation: countPop 800ms var(--ease-spring-expressive); }
+.countdown-num.count-go  { color: var(--accent-text); animation: countGo 500ms var(--ease-spring-expressive); }
+@keyframes countPop {
+  0% { transform: scale(0.4); opacity: 0; }
+  /* ... pop + fade */
 }
 ```
 
----
+Annulation : un token (`countdownToken`) invalide le tick si Back pendant
+3/2/1/GO (P0 5.2) — testé par `test-countdown.js`.
 
-## 11. REDUCED MOTION
+### 4.2 Timer warning / danger
 
-### 11.1 Media query
+```js
+timer.classList.toggle('warning', remain < 5000 && remain >= 3000);
+timer.classList.toggle('danger',  remain < 3000);
+```
 
 ```css
-@media (prefers-reduced-motion: reduce) {
-  .score-hit,
-  .score-dizaine,
-  .score-record,
-  .emoji,
-  .confetti {
-    animation: none !important;
+.timer.warning { color: var(--warning); animation: timerPulse 1s infinite; }
+.timer.danger  { color: var(--primary); animation: timerPulse 0.5s infinite; }
+@keyframes timerPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+```
+
+### 4.3 Score
+
+Le score est mis à jour par la boucle RAF du run (pas de count-up JS séparé).
+Les effets « hit / dizaine / record » sont portés par :
+- les **toasts** (`🎉 +10 dizaine !`) ;
+- les **explosions magiques** du Mode Magique (`magic.explosion(...)` au
+  record / dizaine, densité proportionnelle à l'effort) ;
+- le badge `🏆 Nouveau record !` sur l'écran résultat.
+
+---
+
+## 5. MODE MAGIQUE — CANVAS 2D + RAF (modules/magic.js)
+
+Le système de particules est **Canvas 2D natif** piloté par une boucle RAF
+unique (pas de GSAP, pas de DOM par particule) :
+
+```js
+class MagicParticle {          // emoji miniature (cœur du système)
+  constructor(x, y, emoji, { scale = 1, intensity = 1 } = {}) { ... }
+  update(now) { /* physique : gravité 0.02, friction 0.98, scale 0→target, fade > 70% */ }
+  draw(ctx)   { ctx.translate/rotate/scale; ctx.fillText(emoji, 0, 0); }
+}
+class FluidDustParticle {      // poussière magique colorée (fusion prototype)
+  update(now) { /* ondulation sin, friction 0.96, fade */ }
+  draw(ctx)   { ctx.arc(radius 2.5–6.5) + fillStyle palette }
+}
+class MagicCallout {           // textes de geste « CLAQUEMENT ! 👏 »…
+  update(now) { /* pop-in, flottement, fade */ }
+}
+```
+
+```js
+loop() {
+  if (!this.enabled) return;
+  if (document.hidden) { this.raf = requestAnimationFrame(() => this.loop()); return; }
+  const now = performance.now();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.update(now);
+    if (p.isDead(now)) particles.splice(i, 1); else p.draw(ctx);
   }
+  /* callouts par-dessus */
+  this.raf = requestAnimationFrame(() => this.loop());
 }
 ```
 
-### 11.2 JS
-
-```js
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-if (reducedMotion) {
-  gsap.globalTimeline.clear();
-}
-```
-
----
-
-## 12. CHECKLIST PRÉ-LIVRAISON
-
-### Timelines
-- [ ] Home entry : header → cards → défi
-- [ ] Result entry : score → badge → stats
-- [ ] Calibration : frame → checks → progression
-
-### Staggering
-- [ ] Cards modes (100ms)
-- [ ] Historique (60ms)
-- [ ] Succès (80ms)
-- [ ] Packs effets (50ms)
-
-### Score
-- [ ] Count up (2000ms)
-- [ ] Hit (300ms)
-- [ ] Dizaine (500ms)
-- [ ] Record (800ms)
-
-### Mode Magique
-- [ ] Spawn emoji (800ms)
-- [ ] Explosion (1000ms)
-- [ ] Pack transition (500ms)
-
-### Performance
-- [ ] will-change sur éléments animés
-- [ ] transform/opacity uniquement
-- [ ] 60fps sur animations
-- [ ] Pas de jank
+- **Cap** : `MAX_PARTICLES = 200`, `MAX_CALLOUTS = 6`, callout debounce 1200 ms.
+- **Signature par geste** : clap (burst doré + 👏), tête (👑 + halo orbital),
+  genoux (⚡/✨ bilatéraux), bras écartés (ligne néon + 👐), bras resserrés
+  (implosion violette + 🤲), tronc (aura pulsante + « TRONC & POSTURE ! 🔥 »),
+  poussière bras/jambes (`trail`/`dust`, palettes `DUST_PALETTES`).
+- **Intensité** : vitesse normalisée par le dt réel → densité proportionnelle
+  au geste (fort = dense), lissée par EMA adaptative (`smooth()`) — voir
+  EFFETS-VISUELS.md §1.4.
 
 ---
 
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+## 6. LIQUID GLASS (refonte iOS 26, animations.css)
+
+| Effet | Keyframe | Usage |
+|-------|----------|-------|
+| **Respiration** | `glassBreath` 4.2s (box-shadow) | `.glass-breath` |
+| **Bordure spectrale** | `spectralRotate` 8s (conic gradient) | `.glass-spectral-anim::before` |
+| **Reflet traversant** | `glassShimmer` 5s (skewX) | `.glass-shimmer` |
+
+Cap mobile : `@media (hover: none) and (max-width: 900px)` coupe la rotation
+spectrale + le reflet (GPU), le verre reste intact.
+
+---
+
+## 7. EASINGS & TOKENS (design-system.css)
+
+| Token | Valeur | Usage |
+|-------|--------|-------|
+| `--ease-out` | `cubic-bezier(0.16, 1, 0.3, 1)` | Entrées |
+| `--ease-in` | `cubic-bezier(0.7, 0, 0.84, 0)` | Sorties |
+| `--ease-spring` / `--ease-spring-standard` / `--ease-spring-expressive` | courbes overshoot | Micro-interactions |
+| `--dur-fast` 150ms · `--dur-normal` 300ms · `--dur-slow` 500ms | — | Durées |
+
+Pas de `elastic.out(…)` / `power2` : les équivalents physiques sont les
+courbes `cubic-bezier` à overshoot des tokens.
+
+---
+
+## 8. PERFORMANCE
+
+| Règle | Application réelle |
+|-------|--------------------|
+| **transform/opacity uniquement** | Tous les keyframes (sauf box-shadow de respiration) |
+| **Reveal GPU** | `translate3d` / `transform` ; `will-change` sur `.pack-burst-particle` |
+| **RAF unique** | magic.loop() = 1 RAF pour toutes les particules (pas de RAF par particule) |
+| **Tabs cachés** | magic.loop() ne dessine pas quand `document.hidden` |
+| **Budget rendu** | `test-perf-render.py` : p95 ≤ 42 ms, rendu qui ticke |
+
+---
+
+## 9. CHECKLIST PRÉ-LIVRAISON
+
+- [ ] Entrées d'écran : header → cards → défi (delays 150–550 ms)
+- [ ] Transitions forward/back/fade/morph cohérentes (300–420 ms)
+- [ ] Countdown pop/go relancé par reflow (`void offsetWidth`)
+- [ ] Timer warning < 5 s, danger < 3 s (pulse)
+- [ ] Mode Magique : boucle RAF unique, cap 200, signature par geste
+- [ ] prefers-reduced-motion respecté (CSS + réglage)
+- [ ] 60 fps : transform/opacity, will-change ciblé
+
+---
+
+*Réécrit le 2026-08-07 (état réel, sans GSAP) — Ori-Challenge • Paea, Tahiti*
 
 ##############################################################################
 ### FICHIER : AUDIT-CLOSURE.md
@@ -727,9 +296,10 @@ if (reducedMotion) {
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-07 (passe 4 : records typés, fuite 10 cycles,
-> audit a11y automatisé, perf rendu instrumentée ; + protocole device des
-> 4 critères restants §16.5/6/7/14).
+> Dernière mise à jour : 2026-08-07 (passe 5 : §14 CSP posée et validée E2E,
+> axe-core vendored + arbre AX dans audit-a11y 9/9, refonte « grammaire iOS »
+> et docs GSAP réécrites sur l'état réel — CSS keyframes + Canvas 2D/RAF,
+> aucun GSAP).
 
 ## Consolidation des commits (domaines séparés)
 
@@ -857,7 +427,7 @@ if (reducedMotion) {
 - Records typés composites (metricType, clés composites) : **Fermé** (passe 4) — `metricKeyOf(session)` construit les clés composites (`challenge:tempo:duration:speed:metric`, `fun:duration:points`, `rythme:duration:count` — le track rythmé est documenté comme contexte musical, pas une métrique), `saveSession` les stocke, `getRecord(mode, key)` ne compare QUE dans la clé, `defaultMetricKey` pour l'affichage Home/stats. La comparaison interdite §9.1 « 15 s vs 60 s » est éliminée : un 60 s endurance ne bat plus le 15 s sprint (prouvé par `test-records-metric.js` 29/29 : sprint 40 vs endurance 120 → records séparés, count vs peak séparés, legacy sans tempo → clé `legacy` sans attribution inventée, migration avec métadonnées dérivée dans la bonne clé). UI branchée : carte Home + configs 3 modes + isRecord + explosion finale ∝ score/record de la clé du run.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
 - PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
-- Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
+- Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, tokens rationalisés, morphing clip-path) : **Fermé** (passe 5) — DESIGN-SYSTEM.md + ANIMATIONS-TECHNIQUES.md décrivent l'état réel ; reste zoom natif/lecteurs d'écran device (§12.6, protocole).
 
 ## Navigation & onboarding
 - « Revoir le tutoriel » : **Fermé** (passe 3) — `showOnboarding()` appelé immédiatement, plus d'attente d'un rechargement.
@@ -876,7 +446,8 @@ if (reducedMotion) {
 | P0 5.3/5.5/5.6/5.7, Fun multi-FPS | Partiel (code présent, device requis) — Fun multi-FPS : **Fermé** (passe FPS, 0,00 %) |
 | §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install ; mode avion device à confirmer) |
 | §9.1 records typés `metricType`, §16.12 test fuite 10 cycles, §16.15 WCAG automatisé, §16.16 perf rendu instrumentée | **Fermé** (passe 4 — voir matrice §16) |
-| §14 CSP, §12.4/§12.6 accessibilité avancée (axe, lecteurs d'écran, zoom natif device) | **Ouvert / device** |
+| §14 CSP | **Fermé** (passe 5) — meta CSP posée dans index.html (recensement exhaustif : ESM 'self', 'wasm-unsafe-eval' MediaPipe local, style-src-attr 'unsafe-inline' limité aux attributs style + Google Fonts, blob: media/img, connect-src 'self', worker/manifest 'self', object-src 'none') ; validée par `test-back-full.py` 26/26 avec 2 runs RÉELS MediaPipe + replays blob: — CONSOLE_ERRORS 0 (voir SECURITY-STATUS.md) |
+| §12.4/§12.6 accessibilité avancée | **Partiel** — axe-core v4.10.2 vendored (`tests/vendor/axe-core/`, sha256 b511cd9d…) intégré à `audit-a11y.py` volet C (zéro violation WCAG A/AA sur 6 écrans, a révélé et corrigé user-scalable=no → WCAG 1.4.4 + 5 toggles sans nom) + arbre d'accessibilité CDP (proxy lecteur d'écran, tout interactif a un nom) — audit 9/9 ; lecteurs d'écran réels et zoom natif → device |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
@@ -885,9 +456,9 @@ Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - ~~test score Fun identique 15/30/60 fps (tolérance définie)~~ — **fait** (passe FPS : écart 0,00 %) ;
 - ~~schéma records typés `metricType` formel + test~~ — **fait** (passe 4 : `metricKeyOf` + `getRecord(mode,key)` + `test-records-metric.js` 29/29, 15 s/60 s et count/peak séparés) ;
 - ~~test fuite (10 navigations, zéro piste/RAF/timer/ObjectURL orphelin)~~ — **fait** (passe 4 : `test-leak-cycles.py` 12/12 — a DÉCOUVERT une vraie fuite ObjectURL replay au clic `result-home`/`result-retry` (la révocation n'existait que sur le back matériel), corrigée par `releaseReplay`/`releaseFunReplay`/`releaseRythmeReplay` sur les 3 modes) ;
-- ~~audit WCAG automatisé (critère §16.15)~~ — **fait** (passe 4 : `audit-a11y.py` 7/7 — a révélé et corrigé : token `--accent-text` dédié (--primary texte = 4,2:1 < AA), gradient CTA assombri (blanc sur #FB7185 = 2,7:1), hitbox toggle et `.onb-skip` ≥ 44 px) ; reste : axe-core, lecteurs d'écran et zoom natif sur device ;
-- refonte « grammaire iOS » + accessibilité avancée ;
-- réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
+- ~~audit WCAG automatisé (critère §16.15)~~ — **fait** (passe 4 : `audit-a11y.py` 7/7 — a révélé et corrigé : token `--accent-text` dédié (--primary texte = 4,2:1 < AA), gradient CTA assombri (blanc sur #FB7185 = 2,7:1), hitbox toggle et `.onb-skip` ≥ 44 px) ; passe 5 : **axe-core v4.10.2 vendored** (tests/vendor/axe-core/, sha256 b511cd9d…) intégré au volet C runtime (zéro violation WCAG A/AA sur home/config/fun-config/rythme-config/settings/stats — a révélé et corrigé `user-scalable=no` → WCAG 1.4.4 zoom 200 % et 5 toggles de réglages sans nom accessible) + **arbre d'accessibilité CDP** (proxy lecteur d'écran : tout élément interactif a un nom) — audit 9/9 ; reste lecteurs d'écran réels et zoom natif sur device ;
+- ~~refonte « grammaire iOS » + accessibilité avancée~~ — **fait** (passe 5) : docs design/motion alignées sur l'état réel (tokens, morphing clip-path, SVG/OKLCH) ; partie device (zoom natif, lecteurs) → protocole §12.6 ;
+- ~~réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md)~~ — **fait** (passe 5) : ANIMATIONS-TECHNIQUES / MOTION-DESIGN / TRANSITIONS / EFFETS-VISUELS réécrits sans GSAP (CSS keyframes + Canvas 2D/RAF, 18+ keyframes réels documentés), DESIGN-SYSTEM corrigé (splash ~800 ms, pas de boutons ±, 15 succès +1 spécial) ; CODE-DOCUMENTATION-DELTA.md mis à jour.
 
 ## Matrice des critères d'acceptation (§16 — recalculée 2026-08-06)
 
@@ -1024,7 +595,7 @@ erreur réseau bloquante.
 | 14 — offline mode avion (A + B) | | | |
 
 ## Go/No-Go
-**No-Go provisoire resserré** (matrice §16 : **12/16 Fermés**, 4 Partiels code-ok/device) : les critères automatisables (1-4, 8, 9, 10, 11, 12, 13, 15) et l'offline en code (14) + la perf instrumentée (16) sont fermés et testés (passe 4 : `test-records-metric.js` 29/29, `test-leak-cycles.py` 12/12, `audit-a11y.py` 7/7, `test-perf-render.py` PASS — qui ont révélé et corrigé 3 vrais défauts : fuite ObjectURL replay, contraste AA du texte accent et du gradient CTA, hitboxes < 44 px). Restent à prouver sur device (5, 6, 7, 14) : alignement < 8 px, flip rapide, audio réellement audible dans le blob replay, mode avion. Relance de cette ligne après le passage device (protocole ci-dessus, tableau de résultat à remplir) — le logiciel n'a plus de critère §16 « Ouvert » sans test.
+**No-Go provisoire resserré** (matrice §16 : **12/16 Fermés**, 4 Partiels device) : les critères automatisables (1-4, 8, 9, 10, 11, 12, 13, 15) et l'offline en code (14) + la perf instrumentée (16) sont fermés et testés (passe 4 : `test-records-metric.js` 29/29, `test-leak-cycles.py` 12/12, `audit-a11y.py` 7/7, `test-perf-render.py` PASS — qui ont révélé et corrigé 3 vrais défauts : fuite ObjectURL replay, contraste AA du texte accent et du gradient CTA, hitboxes < 44 px). Passe 5 (2026-08-07) : **plus aucun « Ouvert » hors matrice** — §14 CSP posée et validée E2E (CONSOLE_ERRORS 0), axe-core + arbre AX intégrés (audit 9/9), refonte « grammaire iOS » et docs GSAP réécrites sur l'état réel (aucun GSAP). Restent à prouver sur device (5, 6, 7, 14) : alignement < 8 px, flip rapide, audio réellement audible dans le blob replay, mode avion. Relance de cette ligne après le passage device (protocole ci-dessus, tableau de résultat à remplir) — le logiciel n'a plus de critère §16 « Ouvert » sans test.
 
 ### Audit global (re-pass complet — 2026-08-07, après commit `5215ecb`)
 
@@ -1155,6 +726,49 @@ textContent).
 
 > Corrections appliquées lors de la mission « corriger le mode Fun et les défauts partagés ».
 > Chaque entrée : cause racine → correction → fichier(s) → test.
+
+## Passe 5 — CSP §14, axe-core, grammaire iOS, docs GSAP (2026-08-07)
+
+### §14 CSP posée et validée
+- **Cause** : aucune CSP (documenté SECURITY-STATUS, non bloquant en v1).
+- **Correction** : meta CSP exhaustive dans `index.html` — `default-src 'self'`,
+  `script-src 'self' 'wasm-unsafe-eval'` (ESM + WASM MediaPipe vendored),
+  `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
+  `font-src 'self' data: https://fonts.gstatic.com`, `img-src 'self' data: blob:`,
+  `media-src 'self' blob:` (replays), `connect-src 'self'` (WASM/.task locaux),
+  `worker-src 'self'`, `manifest-src 'self'`, `object-src 'none'`,
+  `base-uri 'self'`, `form-action 'self'`.
+- **Test** : `test-back-full.py` 26/26 (2 runs RÉELS MediaPipe + replays blob:)
+  + check-boot + version + a11y 9/9 — CONSOLE_ERRORS 0 (une directive trop
+  stricte ferait échouer les E2E).
+
+### axe-core + arbre d'accessibilité (proxy lecteur d'écran)
+- **Cause** : audit-a11y couvrait la statique + touch targets, sans moteur
+  de règles WCAG ni exposition lecteur d'écran.
+- **Correction** : axe-core **v4.10.2 vendored** (`tests/vendor/axe-core/`,
+  sha256 `b511cd9d…`, injecté par `page.evaluate` → non soumis à la CSP) +
+  volet C dans `audit-a11y.py` : axe WCAG A/AA sur 6 écrans + arbre AX CDP
+  (nom accessible de chaque interactif). **Audit 9/9**.
+- **Découvert par axe** (corrigé) :
+  - `user-scalable=no` du viewport → violation **WCAG 1.4.4** (zoom 200 %)
+    → retiré ;
+  - 5 toggles de Réglages sans nom accessible → `aria-label` ajoutés.
+
+### Refonte « grammaire iOS » + docs GSAP
+- **Cause** : DESIGN-SYSTEM/MOTION/TRANSITIONS/ANIMATIONS/EFFETS-VISUELS
+  décrivaient GSAP (bibliothèque jamais importée) + claims obsolètes
+  (splash 2-3 s, boutons ±, miniatures, 16 succès).
+- **Correction** : les 5 docs réécrites sur l'état réel (CSS keyframes 18+ +
+  Canvas 2D/RAF, tokens `--ease-*`, morphing clip-path `--morph-x/y`,
+  splash ~800 ms, 15 succès +1 spécial, historique sans miniatures).
+  CODE-DOCUMENTATION-DELTA.md : lignes GSAP/claims → **Résolu**.
+
+### Fichiers touchés
+`index.html`, `tests/vendor/axe-core/` (README + axe.min.js),
+`tests/audit-a11y.py`, `ANIMATIONS-TECHNIQUES.md`, `MOTION-DESIGN.md`,
+`TRANSITIONS.md`, `EFFETS-VISUELS.md`, `DESIGN-SYSTEM.md`, `SECURITY-STATUS.md`,
+`CODE-DOCUMENTATION-DELTA.md`, `AUDIT-CLOSURE.md`, `CHANGELOG-FIXES.md`.
+
 
 ## P0.A — Squelette / effets visuels alignés avec le corps (cause principale)
 
@@ -1425,17 +1039,17 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 
 | Doc / claim | Code réel | Décision |
 |---|---|---|
-| ANIMATIONS-TECHNIQUES.md, EFFETS-VISUELS.md, DESIGN-SYSTEM.md : « GSAP est la bibliothèque d'animation unique du projet » | **Aucun import GSAP** — aucune balise GSAP dans index.html ; animations = CSS keyframes + RAF natif | La doc décrit un état voulu. Pas d'ajout de GSAP (pas de nouvelle dépendance) : **les 3 docs doivent être réécrites** (animation CSS/RAF) — delta signalé, docs obsolètes |
+| ANIMATIONS-TECHNIQUES.md, EFFETS-VISUELS.md, DESIGN-SYSTEM.md : « GSAP est la bibliothèque d'animation unique du projet » | **Aucun import GSAP** — aucune balise GSAP dans index.html ; animations = CSS keyframes + RAF natif | **Résolu (passe 5, 2026-08-07)** : ANIMATIONS-TECHNIQUES.md, MOTION-DESIGN.md, TRANSITIONS.md, EFFETS-VISUELS.md réécrits sur l'état réel (CSS keyframes + Canvas 2D/RAF, tokens `--ease-*`) ; DESIGN-SYSTEM.md corrigé (splash ~800 ms, pas de boutons ±, 15 succès +1 spécial, historique sans miniatures). GSAP n'apparaît plus que comme mention négative « aucun GSAP » |
 | sw.js : « Offline complet (PW-04) » | SHELL incomplet (3 modules manquants) + MediaPipe CDN jamais caché | **Corrigé** : SHELL complet (23 modules) ; passe audit = cache runtime CDN, remplacé par la passe offline réel = MediaPipe vendored `vendor/mediapipe/0.10.14/` (bundle+WASM+modèle) dans SHELL cache-first — offline réel au 1er lancement (voir OFFLINE-STATUS.md) |
 | AUDIT-CLOSURE §5.7 « replay avec audio présent en Rythmé via MediaRecorder » | Aucune piste audio dans le flux recorder ; de plus **le recorder n'était jamais démarré en Rythmé** | **Corrigé** (A-02 + A-04) : `startRec(createAudioCapture())` en Rythmé |
 | PLAN-REFONTE §5.9 / DESIGN-SYSTEM : réglage `durationRecord` | Aucune UI ne le consomme | **Corrigé** (passe 3) : supprimé des défauts + purgé |
 | EFFETS-VISUELS.md §1 : « count 50, maxCount 200, spawnRate 5 » | magic.js : `MAX_PARTICLES = 200`, spawn par événement (pas de spawnRate global), boucle pilotée par setEnabled | **Résolu** : EFFETS-VISUELS.md §1.4 décrit l'état réel (déclencheurs squelettiques, signatures par geste, FluidDustParticle, cap 200) |
-| ROADMAP Feature 5 : « miniatures vidéo » dans l'historique | Historique : pastille emoji (pas de miniatures) | Claim non tenu → à retirer ou implémenter (P2) |
-| DESIGN-SYSTEM §3.6 : « Correction ± » sur le résultat | Aucun bouton ± dans index.html / résultat | Claim non tenu → **à retirer** (succès `corrected` reste dans le schéma mais sans UI) |
-| DESIGN-SYSTEM §3.1 : splash 2-3 s | Splash 800 ms (P2.F, préchauffage idle) | Doc obsolète → mettre à jour |
+| ROADMAP Feature 5 : « miniatures vidéo » dans l'historique | Historique : pastille emoji (pas de miniatures) | Claim non tenu → **retiré de DESIGN-SYSTEM.md** (pastille emoji documentée) — implémentation P2 si demandée |
+| DESIGN-SYSTEM §3.6 : « Correction ± » sur le résultat | Aucun bouton ± dans index.html / résultat | Claim non tenu → **retiré de DESIGN-SYSTEM.md** (remplacé par partage carte/vidéo ; `corrected` reste dans le schéma sans UI) |
+| DESIGN-SYSTEM §3.1 : splash 2-3 s | Splash 800 ms (P2.F, préchauffage idle) | **Résolu** : DESIGN-SYSTEM.md dit ~800 ms |
 | AUDIT-CLOSURE §6.1/§6.2 (matrice précédente) : « Ouvert » | Scheduler 24 Hz (pose-scheduler.js) + calibration versionnée (schemaVersion 2) implémentés et testés | **Corrigé en passe 3** (docs alignées) |
-| ANIMATIONS-TECHNIQUES : `gsap.globalTimeline.clear()` sur reduced motion | Aucun GSAP ; reduced motion géré par CSS + `prefers-reduced-motion` | Doc obsolète (risque décrit n'existe pas dans le code réel) |
-| PLAN-REFONTE : « 16 succès » (stats.js `ACHIEVEMENTS`) | 15 succès + 1 spécial (météo, `test: () => false`) exclus du total déblocable | 15 déblocables — la doc doit dire 15 (+1 réservé) |
+| ANIMATIONS-TECHNIQUES : `gsap.globalTimeline.clear()` sur reduced motion | Aucun GSAP ; reduced motion géré par CSS + `prefers-reduced-motion` | **Résolu** : ANIMATIONS-TECHNIQUES.md réécrit (CSS + réglage « Réduire les animations ») |
+| PLAN-REFONTE : « 16 succès » (stats.js `ACHIEVEMENTS`) | 15 succès + 1 spécial (météo, `test: () => false`) exclus du total déblocable | **Résolu** : DESIGN-SYSTEM.md dit « 15 déblocables +1 spécial réservé » |
 | TEST-PLAN.md : parcours device (iPhone/Android) | Non exécutés headless | Statut manuel requis (voir liste de vérifications) |
 
 ## Cohérences confirmées (pas de delta)
@@ -1449,9 +1063,10 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 - Purge « Vider mes données » (passe 3) — ✓ code + E2E.
 
 ## Action requise
-Réécrire ANIMATIONS-TECHNIQUES.md / EFFETS-VISUELS.md / DESIGN-SYSTEM.md
-(sections GSAP + splash + correction ± + miniatures) pour refléter l'état
-réel. Le présent document sert de registre jusqu'à cette réécriture.
+Réécriture GSAP : **faite (passe 5, 2026-08-07)** — ANIMATIONS-TECHNIQUES.md /
+MOTION-DESIGN.md / TRANSITIONS.md / EFFETS-VISUELS.md / DESIGN-SYSTEM.md
+alignés sur l'état réel (CSS keyframes + Canvas 2D/RAF, aucun GSAP). Le
+présent document reste le registre des écarts historiques résolus.
 
 ##############################################################################
 ### FICHIER : DESIGN-SYSTEM.md
@@ -1573,8 +1188,8 @@ réel. Le présent document sert de registre jusqu'à cette réécriture.
 | **Logo** | Animé (float + pulse glow) |
 | **Titre** | Archivo, 850, `--text` |
 | **Loader** | Barre horizontale animée (`--primary-grad`) |
-| **Version** | Discret en bas, `--text-muted` |
-| **Durée** | 2-3s max |
+| **Version** | Discret en bas, `--text-muted` (surchargé par `settings.js` VERSION) |
+| **Durée** | ~800 ms (P2.F, préchauffage idle — pas 2-3 s) |
 
 ### 3.2 Home (Accueil)
 
@@ -1626,8 +1241,8 @@ réel. Le présent document sert de registre jusqu'à cette réécriture.
 | **Record** | Badge + confettis |
 | **Stats** | Cadence, régularité |
 | **Actions** | Partager, Rejouer, Home, Stats |
-| **Carte** | Preview PNG stylisé |
-| **Correction** | Boutons ± |
+| **Carte** | Preview PNG stylisé (`share-card`) |
+| **Partage vidéo** | Téléchargement / Web Share du replay (fallback 2,5 s) |
 
 ### 3.7 Stats
 
@@ -1635,7 +1250,7 @@ réel. Le présent document sert de registre jusqu'à cette réécriture.
 |--------|---------------|
 | **Records** | Tableau par mode |
 | **Courbe** | Progression 7j/30j/90j |
-| **Succès** | Grille 16 succès avec animation |
+| **Succès** | Grille de **15 succès déblocables** (+1 spécial « météo » réservé, exclu du total) |
 | **Streak** | Compteur jours consécutifs |
 | **Export** | Bouton PDF/CSV |
 
@@ -1643,10 +1258,10 @@ réel. Le présent document sert de registre jusqu'à cette réécriture.
 
 | Aspect | Spécification |
 |--------|---------------|
-| **Liste** | Chronologique, thumbnail vidéo |
+| **Liste** | Chronologique, pastille emoji par mode (pas de miniatures vidéo) |
 | **Filtres** | Par mode |
-| **Swipe** | Gauche = supprimer |
-| **Detail** | Tap = replay plein écran |
+| **Suppression** | Bouton dans le détail (`detail-delete`) |
+| **Detail** | Tap = replay vidéo plein écran |
 
 ### 3.9 Paramètres
 
@@ -1976,165 +1591,73 @@ réel. Le présent document sert de registre jusqu'à cette réécriture.
 ##############################################################################
 # EFFETS VISUELS & PARTICULES — Ori-Challenge
 
-> Effets visuels pour le Mode Magique, transitions SVG, filtres.
-> Basé sur GSAP + Canvas 2D natif (GSAP est la bibliothèque d'animation unique du projet).
+> Effets visuels pour le Mode Magique, transitions, filtres.
+> Implémentation réelle : **Canvas 2D natif + requestAnimationFrame**
+> (modules/magic.js) et CSS keyframes (styles/animations.css). Aucun GSAP —
+> voir CODE-DOCUMENTATION-DELTA.md. Le système de particules décrit ici est
+> l'état réel (classes `MagicParticle`, `FluidDustParticle`, `MagicCallout`).
 
 ---
 
 ## 1. MODE MAGIQUE — EFFETS VISUELS
 
-### 1.1 Système de particules (Canvas 2D + GSAP)
+### 1.1 Système de particules (Canvas 2D + RAF, modules/magic.js)
 
 ```js
-// Configuration
-const PARTICLE_CONFIG = {
-  count: 50,
-  maxCount: 200,
-  spawnRate: 5, // par frame
-  lifetime: 800, // ms
-  gravity: 0.02,
-  friction: 0.98
-};
+// Config réelle (constantes de magic.js)
+const MAX_PARTICLES = 200;   // cap partagé particules (pas de spawnRate global :
+                             // le spawn est PILOTÉ PAR ÉVÉNEMENT / geste)
 
-class MagicParticle {
-  constructor(x, y, emoji) {
-    this.x = x;
-    this.y = y;
-    this.emoji = emoji;
+class MagicParticle {        // emoji miniature (cœur du système)
+  constructor(x, y, emoji, { scale = 1, intensity = 1 } = {}) {
+    this.x = x; this.y = y; this.emoji = emoji;
     this.vx = (Math.random() - 0.5) * 8;
     this.vy = -Math.random() * 6 - 2;
     this.scale = 0;
-    this.targetScale = 1;
+    this.targetScale = scale * (0.8 + Math.random() * 0.4);
     this.alpha = 1;
     this.rotation = Math.random() * Math.PI * 2;
     this.rotationSpeed = (Math.random() - 0.5) * 0.2;
-    this.lifetime = PARTICLE_CONFIG.lifetime;
+    this.lifetime = 700 + Math.random() * 300;   // ms
     this.born = performance.now();
+    this.intensity = intensity;
   }
-
-  update(now) {
-    this.x += this.vx;
-    this.y += this.vy;
-    this.vy += PARTICLE_CONFIG.gravity;
-    this.vx *= PARTICLE_CONFIG.friction;
-    this.rotation += this.rotationSpeed;
-
-    const age = now - this.born;
-    const progress = age / this.lifetime;
-
-    // Scale animation
-    if (progress < 0.2) {
-      this.scale = progress * 5; // 0 → 1 in first 20%
-    } else {
-      this.scale = 1;
-    }
-
-    // Fade out
-    if (progress > 0.7) {
-      this.alpha = 1 - (progress - 0.7) / 0.3;
-    }
-  }
-
-  draw(ctx) {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.rotation);
-    ctx.scale(this.scale, this.scale);
-    ctx.globalAlpha = this.alpha;
-    ctx.font = '24px "Noto Color Emoji", "Apple Color Emoji"';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(this.emoji, 0, 0);
-    ctx.restore();
-  }
-
-  isDead(now) {
-    return now - this.born > this.lifetime;
-  }
+  update(now) { /* gravité 0.02, friction 0.98, scale 0→target (20 %), fade > 70 % */ }
+  draw(ctx)   { /* translate/rotate/scale + fillText(emoji) — police emoji */ }
+  isDead(now) { return now - this.born > this.lifetime; }
 }
 
-// Particle system (lecture frame via requestAnimationFrame)
-class ParticleSystem {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.particles = [];
-    this.packs = {
-      stars: ['✨', '🌟', '⭐', '💫'],
-      fire: ['🔥', '💥', '⚡', '☄️'],
-      ocean: ['🌊', '🐚', '🐬', '💧'],
-      flower: ['🌸', '🌺', '🦋', '🍃'],
-      rainbow: ['🌈', '💎', '🔮', '✨'],
-      fun: ['🎉', '🥳', '🤩', '😎'],
-      halloween: ['👻', '🎃', '🦇', '💀'],
-      christmas: ['🎄', '❄️', '🎁', '⭐'],
-      premium: ['💎', '👑', '🏆', '💰']
-    };
-    this.currentPack = 'stars';
-  }
-
-  spawn(x, y, count = 1) {
-    const emojis = this.packs[this.currentPack];
-    for (let i = 0; i < count; i++) {
-      const emoji = emojis[Math.floor(Math.random() * emojis.length)];
-      this.particles.push(new MagicParticle(x, y, emoji));
-    }
-  }
-
-  spawnExplosion(x, y, pack) {
-    const emojis = this.packs[pack] || this.packs.stars;
-    for (let i = 0; i < 12; i++) {
-      const emoji = emojis[Math.floor(Math.random() * emojis.length)];
-      const angle = (i / 12) * Math.PI * 2;
-      const p = new MagicParticle(x, y, emoji);
-      p.vx = Math.cos(angle) * 6;
-      p.vy = Math.sin(angle) * 6;
-      this.particles.push(p);
-    }
-  }
-
-  update(now) {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      this.particles[i].update(now);
-      if (this.particles[i].isDead(now)) {
-        this.particles.splice(i, 1);
-      }
-    }
-  }
-
-  draw(now) {
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    for (const p of this.particles) {
-      p.draw(ctx);
-    }
-  }
-
-  setPack(pack) {
-    this.currentPack = pack;
-  }
-
-  clear() {
-    this.particles = [];
-  }
+class FluidDustParticle {    // poussière magique colorée (fusion prototype AI Studio)
+  constructor(x, y, color = '#00FF41', vx, vy) { /* rayon 2.5-6.5, alpha, onde sin */ }
+  update(now) { /* x += vx + sin(age*freq)*amp ; friction 0.96 ; fade 15-100 % */ }
+  draw(ctx)   { /* ctx.arc + fillStyle = couleur de palette */ }
+  isDead(now) { return now - this.born > this.lifetime; }
 }
 
-// Boucle de rendu (Canvas 2D natif)
-const system = new ParticleSystem(document.getElementById('magic-layer'));
-function magicLoop(now) {
-  system.update(now);
-  system.draw(now);
-  requestAnimationFrame(magicLoop);
+class MagicCallout {         // texte de geste « CLAQUEMENT ! 👏 » (pop-in, float, fade)
+  constructor(x, y, text, color) { /* CALLOUT_MS = 1000 */ }
+  update(now) { /* scale 0.5→1 (pop-in 20 %), fade après 60 % */ }
+  draw(ctx)   { /* fillText 900 16px Archivo + shadowBlur */ }
+  isDead(now) { return now - this.born > this.lifetime; }
 }
-requestAnimationFrame(magicLoop);
 
-// Aperçu de secousse/explosion avec GSAP (élément DOM flottant, si besoin hors canvas)
-gsap.to('.emoji', {
-  scale: 0,
-  opacity: 0,
-  duration: 0.4
-});
+// Boucle unique : clearRect → update/draw chaque particule → re-RAF
+loop() {
+  if (!this.enabled) return;
+  if (document.hidden) { this.raf = requestAnimationFrame(() => this.loop()); return; }
+  const now = performance.now();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.update(now);
+    if (p.isDead(now)) particles.splice(i, 1); else p.draw(ctx);
+  }
+  /* callouts par-dessus */
+  this.raf = requestAnimationFrame(() => this.loop());
+}
 ```
+
+Packs réels : 9 (`PACKS` de magic.js) — `etoiles, feu, ocean, fleur, arc, fun,
+halloween, noel, premium` (id court), sélectionnés par `setPack()`.
 
 ### 1.2 Effets par événement
 
@@ -2275,66 +1798,25 @@ Le cap 200 reste partagé et borné (réserves pour les emojis fixes 👏/👑/�
 
 ---
 
-## 2. TRANSITIONS SVG
+## 2. TRANSITIONS (état réel — CSS, pas de SMIL SVG)
 
-### 2.1 Morphing bouton → modal (FAM)
+### 2.1 Morphing écran Réglages ↔ Home
 
-```html
-<!-- SVG avec path morphable -->
-<svg id="fab-svg" viewBox="0 0 48 48" class="fab-svg">
-  <path id="fab-path" d="M24 4 L40 24 L24 44 L8 24 Z" fill="#E11D48">
-    <animate id="morph-in" attributeName="d" 
-      from="M24 4 L40 24 L24 44 L8 24 Z"
-      to="M4 4 L44 4 L44 44 L4 44 Z"
-      dur="0.4s" fill="freeze" begin="indefinite" />
-    <animate id="morph-out" attributeName="d"
-      from="M4 4 L44 4 L44 44 L4 44 Z"
-      to="M24 4 L40 24 L24 44 L8 24 Z"
-      dur="0.3s" fill="freeze" begin="indefinite" />
-  </path>
-</svg>
-```
+> Le morphing « bouton → écran » réel est un **clip-path animé** (grammaire
+> iOS), pas un morphing SVG : le router écrit `--morph-x/--morph-y` (origine
+> du clic) et bascule `screen-morph-enter` / `screen-morph-exit`
+> (`animations.css` : `screenMorphIn/Out`, cercle 0 → 160vmax, 420/380 ms).
+> Détails : ANIMATIONS-TECHNIQUES.md §3.
 
-```js
-function morphFabToModal() {
-  document.getElementById('morph-in').beginElement();
-}
+### 2.2 Carte → détail
 
-function morphModalToFab() {
-  document.getElementById('morph-out').beginElement();
-}
-```
+> Aucun morphing SVG : le détail d'historique est un écran plein (router),
+> la vidéo replay est affichée en `<video>` avec l'ObjectURL du blob.
 
-### 2.2 Morphing carte → détail (Hero Transition)
+### 2.3 Checkmark / succès
 
-```html
-<!-- SVG avec path morphable -->
-<svg id="card-svg" viewBox="0 0 320 180" class="card-svg">
-  <path id="card-path" 
-    d="M10 10 L310 10 Q320 10 320 20 L320 160 Q320 170 310 170 L10 170 Q0 170 0 160 L0 20 Q0 10 10 10"
-    fill="#1A1A1A">
-    <animate id="expand" attributeName="d"
-      from="M10 10 L310 10 Q320 10 320 20 L320 160 Q320 170 310 170 L10 170 Q0 170 0 160 L0 20 Q0 10 10 10"
-      to="M0 0 L384 0 Q384 0 384 0 L384 1080 Q384 1080 384 1080 L0 1080 Q0 1080 0 1080 L0 0 Q0 0 0 0"
-      dur="0.5s" fill="freeze" begin="indefinite" />
-  </path>
-</svg>
-```
-
-### 2.3 Checkmark animé (succès)
-
-```svg
-<svg id="check-svg" viewBox="0 0 48 48" width="48" height="48">
-  <circle cx="24" cy="24" r="20" fill="none" stroke="#22C55E" stroke-width="3" 
-    stroke-dasharray="126" stroke-dashoffset="126">
-    <animate attributeName="stroke-dashoffset" from="126" to="0" dur="0.4s" fill="freeze" />
-  </circle>
-  <path d="M14 24 L21 31 L34 17" fill="none" stroke="#22C55E" stroke-width="3"
-    stroke-dasharray="30" stroke-dashoffset="30">
-    <animate attributeName="stroke-dashoffset" from="30" to="0" dur="0.2s" begin="0.4s" fill="freeze" />
-  </path>
-</svg>
-```
+> Pas de check SVG animé : les succès sont des cartes de la grille Stats
+> (`.stats-achievements`) rendues par views.js — sans animation SVG dédiée.
 
 ---
 
@@ -2393,109 +1875,44 @@ function morphModalToFab() {
 
 ## 4. ANIMATIONS LOGO & SPLASH
 
-### 4.1 Logo animé (onde/vague)
+### 4.1 Logo animé (onde/vague) — CSS `d: path()`
 
-```svg
-<svg id="logo" viewBox="0 0 120 120" width="120" height="120">
-  <defs>
-    <linearGradient id="wave-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#E11D48" />
-      <stop offset="100%" stop-color="#FB7185" />
-    </linearGradient>
-  </defs>
-  <path id="wave-path" d="M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60" 
-    fill="none" stroke="url(#wave-grad)" stroke-width="8" stroke-linecap="round">
-    <animate attributeName="d" 
-      values="M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60;
-              M10 60 C 30 90, 50 90, 70 60 S 110 30, 110 60;
-              M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"
-      dur="3s" repeatCount="indefinite" />
-  </path>
-</svg>
+> État réel (animations.css) : l'onde est animée par **CSS `d: path()`**
+> (Chrome/Edge/Firefox) avec un **fallback Safari** en float (SVG `<path>`
+> statique + `logoFloat` translateY).
+
+```css
+.logo-path {
+  animation: logoWave 3s ease-in-out infinite;
+}
+@keyframes logoWave {
+  0%, 100% { d: path("M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"); }
+  50%      { d: path("M10 60 C 30 90, 50 90, 70 60 S 110 30, 110 60"); }
+}
+/* Fallback Safari : .splash-logo svg { animation: logoFloat 3s ... infinite; } */
 ```
 
-### 4.2 Splash loader
+### 4.2 Splash loader — barre CSS
 
-```svg
-<svg id="splash-loader" viewBox="0 0 200 40" width="200" height="40">
-  <rect x="0" y="15" width="4" height="10" rx="2" fill="#E11D48">
-    <animate attributeName="height" values="10;20;10" dur="1s" repeatCount="indefinite" />
-    <animate attributeName="y" values="15;10;15" dur="1s" repeatCount="indefinite" />
-  </rect>
-  <rect x="10" y="15" width="4" height="10" rx="2" fill="#E11D48">
-    <animate attributeName="height" values="10;20;10" dur="1s" begin="0.2s" repeatCount="indefinite" />
-    <animate attributeName="y" values="15;10;15" dur="1s" begin="0.2s" repeatCount="indefinite" />
-  </rect>
-  <rect x="20" y="15" width="4" height="10" rx="2" fill="#E11D48">
-    <animate attributeName="height" values="10;20;10" dur="1s" begin="0.4s" repeatCount="indefinite" />
-    <animate attributeName="y" values="15;10;15" dur="1s" begin="0.4s" repeatCount="indefinite" />
-  </rect>
-</svg>
+> État réel : barre horizontale animée par keyframe `splashLoad`
+> (screens.css, translateX -100 % → 350 %), durée du splash ~800 ms (P2.F
+> préchauffage idle — pas 2-3 s).
+
+```css
+@keyframes splashLoad {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
 ```
 
 ---
 
-## 5. TRAINÉES & RIPPLES
+## 5. TRAINÉES (état réel — FluidDustParticle)
 
-### 5.1 Trainée (trail effect)
-
-```js
-class Trail {
-  constructor() {
-    this.points = [];
-    this.maxLength = 20;
-  }
-  
-  add(x, y) {
-    this.points.push({ x, y, alpha: 1 });
-    if (this.points.length > this.maxLength) {
-      this.points.shift();
-    }
-  }
-  
-  draw(ctx) {
-    for (let i = 0; i < this.points.length; i++) {
-      const p = this.points[i];
-      const progress = i / this.points.length;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, progress * 10, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(225, 29, 72, ${progress * 0.5})`;
-      ctx.fill();
-    }
-  }
-}
-```
-
-### 5.2 Ripple (ondulation)
-
-```js
-class Ripple {
-  constructor(x, y) {
-    this.x = x;
-    this.y = y;
-    this.radius = 0;
-    this.maxRadius = 100;
-    this.alpha = 1;
-  }
-  
-  update() {
-    this.radius += 3;
-    this.alpha = 1 - this.radius / this.maxRadius;
-  }
-  
-  draw(ctx) {
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(225, 29, 72, ${this.alpha})`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  
-  isDead() {
-    return this.alpha <= 0;
-  }
-}
-```
+> Il n'existe **pas** de classes `Trail` / `Ripple` dans le code : les
+> traînées de poussière des bras/jambes et les bursts sont portés par
+> `FluidDustParticle` (cercles colorés) et `MagicParticle` (emojis) — voir
+> §1.4 (signatures par geste, palettes `DUST_PALETTES`) et §1.1 ci-dessus.
 
 ---
 
@@ -2594,8 +2011,9 @@ if (reducedMotion) {
 ##############################################################################
 # MOTION DESIGN — Ori-Challenge
 
-> Micro-interactions, spring physics et morphing.
-> Basé sur Material Design 3 Expressive (adapté vanilla JS).
+> Micro-interactions et morphing en **CSS + RAF natif** (aucun GSAP — voir
+> CODE-DOCUMENTATION-DELTA.md). Basé sur Material Design 3 Expressive et la
+> « grammaire iOS » (springs physiques exprimés en cubic-bezier à overshoot).
 
 ---
 
@@ -2603,56 +2021,49 @@ if (reducedMotion) {
 
 ### 1.1 Principe
 
-| Type | Usage | Easing |
-|------|-------|--------|
-| **Spatial** | Déplacement, scale, rotation (avec overshoot) | `elastic.out(amplitude, period)` |
-| **Effects** | Couleur, opacité (sans overshoot) | `power3.out` |
-| **Spatial Medium** | Overshoot plus doux (sheets, drawers) | `elastic.out(0.5, 0.3)` |
+| Type | Usage | Token CSS |
+|------|-------|-----------|
+| **Spatial** | Déplacement, scale, rotation (avec overshoot) | `--ease-spring` (overshoot prononcé) |
+| **Effects** | Couleur, opacité (sans overshoot) | `--ease-out` |
+| **Spatial Medium** | Overshoot plus doux (sheets, drawers) | `--ease-spring-standard` / `--ease-spring-expressive` |
 
-### 1.2 Tokens
+### 1.2 Tokens (design-system.css)
 
 ```css
 :root {
   /* Spatial (avec overshoot) */
-  --spring-spatial-stiffness: 300;
-  --spring-spatial-damping: 18;
-  --spring-spatial-mass: 1;
-
-  /* Spatial Medium (overshoot doux) */
-  --spring-spatial-medium-stiffness: 200;
-  --spring-spatial-medium-damping: 22;
-  --spring-spatial-medium-mass: 1;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-standard: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-spring-expressive: cubic-bezier(0.22, 1.4, 0.36, 1);
 
   /* Effects (sans overshoot) */
-  --spring-effects-stiffness: 350;
-  --spring-effects-damping: 35;
-  --spring-effects-mass: 1;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+
+  /* Durées */
+  --dur-fast: 150ms;
+  --dur-normal: 300ms;
+  --dur-slow: 500ms;
 }
 ```
 
-### 1.3 Code GSAP
+### 1.3 Code réel (CSS)
 
-```js
-// Spatial (avec overshoot)
-gsap.to(el, {
-  x: 100,
-  ease: "elastic.out(1, 0.3)",
-  duration: 0.8
-});
+```css
+/* Spatial (avec overshoot) */
+.el {
+  transition: transform var(--dur-normal) var(--ease-spring);
+}
 
-// Effects (sans overshoot)
-gsap.to(el, {
-  opacity: 0,
-  ease: "power3.out",
-  duration: 0.3
-});
+/* Effects (sans overshoot) */
+.el {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
 
-// Spatial Medium (overshoot doux)
-gsap.to(el, {
-  y: 0,
-  ease: "elastic.out(0.5, 0.3)",
-  duration: 0.5
-});
+/* Spatial Medium (overshoot doux) — sheets, drawers */
+.sheet {
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
 ```
 
 ---
@@ -2742,56 +2153,17 @@ gsap.to(el, {
 
 ### 2.3 Score Display
 
-| Événement | Animation |
-|-----------|-----------|
-| **Roulement** | Scale 1.3 → 1 (pop) |
-| **Dizaine** | Glow pulse + scale 1.5 |
-| **Record** | Confettis + glow intense |
+| Événement | Animation réelle |
+|-----------|------------------|
+| **Roulement** | Score mis à jour par la boucle RAF du run (pas de keyframe dédiée) |
+| **Dizaine** | Toast `🎉 +10 dizaine !` + explosion magique (Mode Magique) |
+| **Record** | Badge `🏆 Nouveau record !` + explosion magique au résultat |
 
-```css
-.score {
-  font-family: 'Archivo', sans-serif;
-  font-size: clamp(6rem, 28vw, 12rem);
-  font-weight: 850;
-  font-variation-settings: "wdth" 125;
-  color: var(--text);
-  text-shadow: var(--shadow-glow);
-  line-height: 0.8;
-}
-
-.score-hit {
-  animation: scoreHit var(--dur-normal) var(--ease-spring);
-}
-
-.score-dizaine {
-  animation: scoreDizaine 500ms var(--ease-spring);
-}
-
-.score-record {
-  animation: scoreRecord 800ms var(--ease-spring);
-}
-
-@keyframes scoreHit {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.3); }
-  100% { transform: scale(1); }
-}
-
-@keyframes scoreDizaine {
-  0% { transform: scale(1); text-shadow: var(--shadow-glow); }
-  50% { transform: scale(1.5); text-shadow: 0 0 60px rgba(225,29,72,0.8); }
-  100% { transform: scale(1); text-shadow: var(--shadow-glow); }
-}
-
-@keyframes scoreRecord {
-  0% { transform: scale(1); }
-  20% { transform: scale(1.2); }
-  40% { transform: scale(0.9); }
-  60% { transform: scale(1.1); }
-  80% { transform: scale(0.95); }
-  100% { transform: scale(1); }
-}
-```
+> **Note** : les classes `.score-hit` / `.score-dizaine` / `.score-record`
+> (et leurs keyframes) **n'existent pas** dans le code réel (grep styles/*.css
+> = 0 résultat) — le style du score est `font-variation-settings wdth 125` +
+> `text-shadow: var(--shadow-glow)`, les célébrations passent par les toasts
+> et le Mode Magique (voir ANIMATIONS-TECHNIQUES.md §4.3).
 
 ### 2.4 Timer
 
@@ -2921,13 +2293,12 @@ gsap.to(el, {
 | **3** | Modal plein écran | 100% | 300ms |
 
 ```js
-// GSAP Flip
-const state = Flip.getState(fab);
-fab.classList.add('expanded');
-Flip.from(state, {
-  duration: 0.6,
-  ease: "power3.inOut"
-});
+// Morphing réel : clip-path + variables d'origine (router.js, animations.css)
+// Le router écrit --morph-x/--morph-y (origine du clic) puis bascule la classe.
+fab.style.setProperty('--morph-x', `${origin.x}px`);
+fab.style.setProperty('--morph-y', `${origin.y}px`);
+fab.classList.add('screen-morph-enter');
+// → keyframe screenMorphIn : clip-path: circle(0px → 160vmax) + scale/opacity
 ```
 
 ### 3.2 Carte → Détail (Hero)
@@ -2952,21 +2323,10 @@ document.startViewTransition(() => {
 | **2** | Cercle | Success | 400ms |
 | **3** | Checkmark | White | 200ms |
 
-```js
-gsap.to(btn, {
-  scale: 0.8,
-  duration: 0.2,
-  ease: "power2.in",
-  onComplete: () => {
-    gsap.to(btn, {
-      scale: 1.2,
-      backgroundColor: "#22C55E",
-      duration: 0.3,
-      ease: "elastic.out(1, 0.3)"
-    });
-  }
-});
-```
+> **Non implémenté** : le morphing bouton → checkmark n'existe pas dans le
+> code réel (pas de `.btn-success` / `btnSuccess`). Le CTA « Lancer » utilise
+> `:active { transform: scale(0.97) }` + le focus `outline` — le success est
+> la transition d'écran vers countdown/run.
 
 ---
 
@@ -5476,12 +4836,24 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
 - IndexedDB : `onupgradeneeded`/`onerror` gérés ; quota → catch + message
   honnête dans la purge ; `trimVideos(5)` avant d'écrire de nouvelles vidéos.
 
-## CSP
-- **Absence de CSP** : `index.html` n'a pas de meta CSP. Ajout conditionnel
-  seulement après recensement complet (modules ESM + `blob:` pour replay +
-  MediaPipe CDN + WASM + `data:` pour canvas.toBlob). Une CSP trop stricte
-  casserait l'app. **Documenté — non bloquant pour la v1**, à poser en même
-  temps que la localisation MediaPipe.
+## CSP (§14 — **fermée** 2026-08-07)
+- **Meta CSP posée dans `index.html`** (recensement exhaustif) :
+  `default-src 'self'` ; `script-src 'self' 'wasm-unsafe-eval'` (modules ESM
+  locaux + WASM MediaPipe vendored — pas d'eval/Function) ; `style-src 'self'
+  https://fonts.googleapis.com` + `style-src-attr 'unsafe-inline'` (uniquement
+  les ATTRIBUTS style — statiques d'index.html et cssText de packs.js ; le
+  CSSOM `el.style.x = …` n'est pas soumis à la CSP) ; `font-src 'self' data:
+  https://fonts.gstatic.com` ;
+  `img-src 'self' data: blob:` ; `media-src 'self' blob:` (replays ObjectURL) ;
+  `connect-src 'self'` (WASM + .task locaux) ; `worker-src 'self'` (sw.js) ;
+  `manifest-src 'self'` ; `object-src 'none' base-uri 'self' form-action 'self'`.
+- **Validée** : `test-back-full.py` 26/26 (2 runs RÉELS MediaPipe : WASM + .task
+  chargés via connect-src 'self', replays blob: joués) + check-boot + version +
+  audit-a11y 9/9 — **CONSOLE_ERRORS 0 partout** (une directive trop stricte
+  produirait des violations en console et ferait échouer les E2E).
+- Seule dépendance réseau restante : Google Fonts (non bloquante, fallback
+  système). L'ancienne note « à poser en même temps que la localisation
+  MediaPipe » est caduque : MediaPipe est vendored et la CSP est posée.
 
 ## Autres
 - Aucun secret ni donnée personnelle dans les logs (les `console.warn` ne
@@ -5492,6 +4864,9 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
   messages compréhensibles ; guidage HTTPS quand `!isSecureContext`.
 - **Reste** : validation du *nombre* d'imports simultanés et de la *durée*
   audio (seule la taille est bornée) — P2.
+- **Reste (device)** : lecteurs d'écran réels (VoiceOver/TalkBack/NVDA) et
+  zoom natif tactile — la partie automatisable (axe-core + arbre AX) est
+  couverte par audit-a11y.py, le protocole device reste dans AUDIT-CLOSURE.
 
 ##############################################################################
 ### FICHIER : TEST-PLAN.md
@@ -5874,6 +5249,8 @@ La version affichée a **une seule source de vérité** : `VERSION` dans `module
 
 > Système de transitions, navigation et gestes.
 > Basé sur les principes Apple Design (fluidité, interruptibilité, velocity handoff).
+> Implémentation : classes CSS `screen-*` pilotées par `modules/router.js`
+> (aucun GSAP — voir CODE-DOCUMENTATION-DELTA.md).
 
 ---
 
@@ -6074,38 +5451,31 @@ function handleScrollOvershoot(overshoot) {
 | **Score pop** | 0.6 | 0.2 | Bounce joyeux |
 | **Confetti** | 0.7 | 0.5 | Chute naturelle |
 
-### 4.2 Code des springs (GSAP)
+### 4.2 Code réel des springs (CSS + transitions)
 
-```js
-import { gsap } from 'gsap';
+> Aucun GSAP : les springs sont des courbes `cubic-bezier` à overshoot des
+> tokens (`--ease-spring*`) appliquées en `transition` CSS ou en keyframe.
 
-// Critically damped (défaut)
-gsap.to(el, {
-  y: 0,
-  ease: 'power3.out',
-  duration: 0.4
-});
+```css
+/* Critically damped (défaut) — y: 0 */
+.el {
+  transition: transform var(--dur-normal) var(--ease-out); /* 0.4s sans overshoot */
+}
 
-// Momentum (flick)
-gsap.to(el, {
-  x: target,
-  ease: 'power2.out',
-  duration: 0.4
-});
+/* Momentum (flick) — x: target */
+.el {
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
 
-// Sheet
-gsap.to(sheet, {
-  y: 0,
-  ease: 'elastic.out(1, 0.5)',
-  duration: 0.5
-});
+/* Sheet — montée avec bounce naturel */
+.sheet {
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
+.sheet.open { transform: translateY(0); }
 
-// Score pop
-gsap.to(score, {
-  scale: 1,
-  ease: 'elastic.out(1, 0.3)',
-  duration: 0.5
-});
+/* Score pop — NON implémenté : pas de .score-pop dans styles/*.css.
+   Le score est mis à jour par la RAF du run ; les célébrations passent par
+   les toasts et les explosions du Mode Magique (ANIMATIONS-TECHNIQUES §4.3). */
 ```
 
 ---

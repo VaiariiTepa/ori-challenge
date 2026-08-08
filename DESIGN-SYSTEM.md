@@ -115,8 +115,8 @@
 | **Logo** | Animé (float + pulse glow) |
 | **Titre** | Archivo, 850, `--text` |
 | **Loader** | Barre horizontale animée (`--primary-grad`) |
-| **Version** | Discret en bas, `--text-muted` |
-| **Durée** | 2-3s max |
+| **Version** | Discret en bas, `--text-muted` (surchargé par `settings.js` VERSION) |
+| **Durée** | ~800 ms (P2.F, préchauffage idle — pas 2-3 s) |
 
 ### 3.2 Home (Accueil)
 
@@ -168,8 +168,8 @@
 | **Record** | Badge + confettis |
 | **Stats** | Cadence, régularité |
 | **Actions** | Partager, Rejouer, Home, Stats |
-| **Carte** | Preview PNG stylisé |
-| **Correction** | Boutons ± |
+| **Carte** | Preview PNG stylisé (`share-card`) |
+| **Partage vidéo** | Téléchargement / Web Share du replay (fallback 2,5 s) |
 
 ### 3.7 Stats
 
@@ -177,7 +177,7 @@
 |--------|---------------|
 | **Records** | Tableau par mode |
 | **Courbe** | Progression 7j/30j/90j |
-| **Succès** | Grille 16 succès avec animation |
+| **Succès** | Grille de **15 succès déblocables** (+1 spécial « météo » réservé, exclu du total) |
 | **Streak** | Compteur jours consécutifs |
 | **Export** | Bouton PDF/CSV |
 
@@ -185,10 +185,10 @@
 
 | Aspect | Spécification |
 |--------|---------------|
-| **Liste** | Chronologique, thumbnail vidéo |
+| **Liste** | Chronologique, pastille emoji par mode (pas de miniatures vidéo) |
 | **Filtres** | Par mode |
-| **Swipe** | Gauche = supprimer |
-| **Detail** | Tap = replay plein écran |
+| **Suppression** | Bouton dans le détail (`detail-delete`) |
+| **Detail** | Tap = replay vidéo plein écran |
 
 ### 3.9 Paramètres
 

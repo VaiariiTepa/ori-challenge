@@ -35,12 +35,24 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
 - IndexedDB : `onupgradeneeded`/`onerror` gérés ; quota → catch + message
   honnête dans la purge ; `trimVideos(5)` avant d'écrire de nouvelles vidéos.
 
-## CSP
-- **Absence de CSP** : `index.html` n'a pas de meta CSP. Ajout conditionnel
-  seulement après recensement complet (modules ESM + `blob:` pour replay +
-  MediaPipe CDN + WASM + `data:` pour canvas.toBlob). Une CSP trop stricte
-  casserait l'app. **Documenté — non bloquant pour la v1**, à poser en même
-  temps que la localisation MediaPipe.
+## CSP (§14 — **fermée** 2026-08-07)
+- **Meta CSP posée dans `index.html`** (recensement exhaustif) :
+  `default-src 'self'` ; `script-src 'self' 'wasm-unsafe-eval'` (modules ESM
+  locaux + WASM MediaPipe vendored — pas d'eval/Function) ; `style-src 'self'
+  https://fonts.googleapis.com` + `style-src-attr 'unsafe-inline'` (uniquement
+  les ATTRIBUTS style — statiques d'index.html et cssText de packs.js ; le
+  CSSOM `el.style.x = …` n'est pas soumis à la CSP) ; `font-src 'self' data:
+  https://fonts.gstatic.com` ;
+  `img-src 'self' data: blob:` ; `media-src 'self' blob:` (replays ObjectURL) ;
+  `connect-src 'self'` (WASM + .task locaux) ; `worker-src 'self'` (sw.js) ;
+  `manifest-src 'self'` ; `object-src 'none' base-uri 'self' form-action 'self'`.
+- **Validée** : `test-back-full.py` 26/26 (2 runs RÉELS MediaPipe : WASM + .task
+  chargés via connect-src 'self', replays blob: joués) + check-boot + version +
+  audit-a11y 9/9 — **CONSOLE_ERRORS 0 partout** (une directive trop stricte
+  produirait des violations en console et ferait échouer les E2E).
+- Seule dépendance réseau restante : Google Fonts (non bloquante, fallback
+  système). L'ancienne note « à poser en même temps que la localisation
+  MediaPipe » est caduque : MediaPipe est vendored et la CSP est posée.
 
 ## Autres
 - Aucun secret ni donnée personnelle dans les logs (les `console.warn` ne
@@ -51,3 +63,6 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
   messages compréhensibles ; guidage HTTPS quand `!isSecureContext`.
 - **Reste** : validation du *nombre* d'imports simultanés et de la *durée*
   audio (seule la taille est bornée) — P2.
+- **Reste (device)** : lecteurs d'écran réels (VoiceOver/TalkBack/NVDA) et
+  zoom natif tactile — la partie automatisable (axe-core + arbre AX) est
+  couverte par audit-a11y.py, le protocole device reste dans AUDIT-CLOSURE.

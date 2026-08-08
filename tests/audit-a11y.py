@@ -1,6 +1,6 @@
 """audit-a11y.py — audit accessibilité automatisé (critère §16.15).
 
-Deux volets :
+Trois volets :
   A. STATIQUE (aucun navigateur) — lit les CSS + index.html :
      - :focus-visible défini avec un repère visible (outline/box-shadow) ;
      - @media (prefers-reduced-motion: reduce) présent ;
@@ -12,10 +12,19 @@ Deux volets :
        sur les écrans clés (home, configs, settings, stats) ;
      - zoom 200 % (viewport étroit) : aucun débordement horizontal sur les
        écrans principaux (document.scrollWidth <= innerWidth).
+  C. RUNTIME axe-core + lecteur d'écran (proxy) :
+     - axe-core v4.10.2 vendored (tests/vendor/axe-core/axe.min.js, sha256
+       b511cd9d…) injecté par page.evaluate (CDP — non soumis à la CSP
+       script-src 'self') ; règles WCAG A/AA (wcag2a/aa, wcag21a/aa,
+       wcag22aa) → zéro violation sur les écrans clés ;
+     - arbre d'accessibilité (CDP Accessibility.getFullAXTree) : chaque
+       élément interactif visible a un nom accessible non vide — le même
+       arbre qu'un lecteur d'écran consomme (proxy headless du device).
 
-Limite assumée (documentée dans AUDIT-CLOSURE) : lecteurs d'écran et zoom
-réel natif restent à valider sur device ; ce script couvre la partie
-automatisable de la méthode WCAG.
+Limite assumée (documentée dans AUDIT-CLOSURE) : lecteurs d'écran réels
+(NVDA/VoiceOver/TalkBack) et zoom natif tactile restent à valider sur device ;
+ce script couvre la partie automatisable de la méthode WCAG (axe = règles
+WCAG exécutables, AX tree = exposition au lecteur d'écran).
 
 Usage : python tests/audit-a11y.py          (statique seul)
         python tests/audit-a11y.py --browser (statique + runtime)
@@ -160,6 +169,12 @@ SCREENS = [
     ('stats', 'stats'),
 ]
 
+# axe-core vendored (offline, version pinée — sha256 dans vendor/README)
+AXE_SRC = Path('tests/vendor/axe-core/axe.min.js').read_text(encoding='utf-8')
+
+# Règles WCAG A/AA exécutables par axe (sans les best-practices).
+AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
 
 def active_screen(page):
     return page.evaluate('''() => {
@@ -185,7 +200,8 @@ def click_robust(page, selector):
 
 with sync_playwright() as p:
     browser = p.chromium.launch()
-    page = browser.new_page(viewport={'width': 390, 'height': 844})
+    ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+    page = ctx.new_page()
     page.set_default_timeout(5000)
     page.add_init_script("localStorage.setItem('ori-onboarding', 'true')")
     errors = []
@@ -195,23 +211,38 @@ with sync_playwright() as p:
     page.goto(BASE, wait_until='domcontentloaded')
     page.wait_for_timeout(3200)
 
+    def goto_home():
+        """Retourne à home si on n'y est pas (back navigateur → home)."""
+        for _ in range(3):
+            if active_screen(page) == 'home':
+                return True
+            try:
+                page.go_back(wait_until='domcontentloaded')
+                page.wait_for_timeout(500)
+            except Exception:
+                return active_screen(page) == 'home'
+        return active_screen(page) == 'home'
+
+    def reach(target):
+        """Amène la page sur l'écran cible (retour home puis clic)."""
+        goto_home()
+        page.wait_for_timeout(500)
+        sel = {'config': '.mode-card[data-mode="challenge"]',
+               'fun-config': '.mode-card[data-mode="fun"]',
+               'rythme-config': '.mode-card[data-mode="rythme"]',
+               'settings': '[data-action="settings"]',
+               'stats': '[data-action="nav-stats"]'}.get(target)
+        if sel:
+            click_robust(page, sel)
+            page.wait_for_timeout(800)
+        return active_screen(page) == target
+
     # --- B1 : touch targets ≥ 44px effectifs (élément ∪ pseudo hitbox) ---
     print('  --- B1 : touch targets ≥ 44×44 px (zone effective) ---')
     small = []
     reached = 0
     for screen_id, target in SCREENS:
-        if screen_id == 'config':
-            click_robust(page, '.mode-card[data-mode="challenge"]')
-        elif screen_id == 'fun-config':
-            click_robust(page, '.mode-card[data-mode="fun"]')
-        elif screen_id == 'rythme-config':
-            click_robust(page, '.mode-card[data-mode="rythme"]')
-        elif screen_id == 'settings':
-            click_robust(page, '[data-action="settings"]')
-        elif screen_id == 'stats':
-            click_robust(page, '[data-action="nav-stats"]')
-        page.wait_for_timeout(800)  # fin de transition d'écran avant de mesurer
-        if active_screen(page) != target:
+        if not reach(target):
             continue  # écran inaccessible sans prérequis (ex. calib) — ignoré
         reached += 1
         viol = page.evaluate('''() => {
@@ -255,8 +286,10 @@ with sync_playwright() as p:
         }''')
         for v in viol:
             small.append(f'{screen_id}: {v}')
+    # L'atteinte des 6 écrans est OBLIGATOIRE : un écran inatteignable doit
+    # faire FAIL (faux vert évité — cf. C1/C2 et la revue passe 5).
     step('B1 : tous les éléments interactifs ≥ 44×44 px (zone effective)',
-         not small,
+         reached == len(SCREENS) and not small,
          f'{reached}/{len(SCREENS)} écrans mesurés; ' + ('; '.join(small[:6]) if small else ''))
 
     # --- B2 : zoom 200% — aucun débordement horizontal ---
@@ -279,9 +312,73 @@ with sync_playwright() as p:
 
     n_err = len(errors)
     print(f'CONSOLE_ERRORS: {n_err}')
+
+    # --- C1 : axe-core (WCAG A/AA) sur les écrans clés ---
+    # Retour au viewport nominal (B2 avait réduit à 195 px pour le zoom 200 %).
+    page.set_viewport_size({'width': 390, 'height': 844})
+    # Injection par evaluate (CDP) : non soumise à la CSP script-src 'self'.
+    print('  --- C1 : axe-core WCAG A/AA (zéro violation) ---')
+    page.evaluate(AXE_SRC)  # injection CDP (non soumise à la CSP)
+    axe_ok = True
+    axe_reached = 0
+    for screen_id, target in SCREENS:
+        if not reach(target):
+            continue
+        axe_reached += 1
+        try:
+            viol = page.evaluate('''(tags) => {
+              return window.axe.run(document, {
+                resultTypes: ['violations'],
+                runOnly: { type: 'tag', values: tags }
+              }).then(r => r.violations.map(v => ({
+                id: v.id, impact: v.impact, nodes: v.nodes.length,
+                sample: v.nodes.slice(0, 2).map(n => n.target.join(' '))
+              })));
+            }''', AXE_TAGS)
+        except Exception as e:
+            viol = [{'id': 'AXE_ERROR', 'impact': 'err', 'nodes': 0,
+                     'sample': [str(e)[:80]]}]
+        if viol:
+            axe_ok = False
+            for v in viol:
+                print(f'      [{v["impact"]:8}] {v["id"]} x{v["nodes"]} '
+                      + '; '.join(v['sample'][:2]))
+    step('C1 : axe-core — zéro violation WCAG A/AA',
+         axe_ok and axe_reached == len(SCREENS),
+         f'{axe_reached}/{len(SCREENS)} écrans scrutés')
+
+    # --- C2 : arbre d'accessibilité (proxy lecteur d'écran) ---
+    # CDP Accessibility.getFullAXTree : même arbre qu'un lecteur d'écran.
+    print("  --- C2 : noms accessibles (lecteur d'écran, arbre AX réel) ---")
+    cdp = ctx.new_cdp_session(page)
+    nameless = []
+    ax_reached = 0
+    for screen_id, target in SCREENS:
+        if not reach(target):
+            continue
+        ax_reached += 1
+        tree = cdp.send('Accessibility.getFullAXTree')
+        for n in tree.get('nodes', []):
+            role = n.get('role', {}).get('value')
+            if role not in ('button', 'link', 'switch', 'textbox',
+                            'combobox', 'slider', 'menuitem', 'checkbox',
+                            'radio', 'tab', 'searchbox'):
+                continue
+            if n.get('ignored'):
+                continue
+            name = (n.get('name') or {}).get('value', '')
+            if not name.strip():
+                nameless.append(f'{screen_id}: {role} sans nom '
+                                + f'(id={n.get("backendDOMNodeId")})')
+    c2_detail = f'{ax_reached}/{len(SCREENS)} écrans scrutés'
+    if nameless:
+        c2_detail += '; ' + '; '.join(nameless[:4])
+    step('C2 : tout élément interactif a un nom accessible (AX tree)',
+         ax_reached == len(SCREENS) and not nameless, c2_detail)
+
     browser.close()
 
-runtime_ok = all(ok for _, ok in results[len(results) - 4:])  # 2 runtime steps
+runtime_ok = all(ok for _, ok in results[-4:])  # B1, B2, C1, C2 (runtime uniquement)
 total_ok = stat_ok and runtime_ok and n_err == 0
 
 fails = [name for name, ok in results if not ok]

@@ -2,6 +2,8 @@
 
 > Système de transitions, navigation et gestes.
 > Basé sur les principes Apple Design (fluidité, interruptibilité, velocity handoff).
+> Implémentation : classes CSS `screen-*` pilotées par `modules/router.js`
+> (aucun GSAP — voir CODE-DOCUMENTATION-DELTA.md).
 
 ---
 
@@ -202,38 +204,31 @@ function handleScrollOvershoot(overshoot) {
 | **Score pop** | 0.6 | 0.2 | Bounce joyeux |
 | **Confetti** | 0.7 | 0.5 | Chute naturelle |
 
-### 4.2 Code des springs (GSAP)
+### 4.2 Code réel des springs (CSS + transitions)
 
-```js
-import { gsap } from 'gsap';
+> Aucun GSAP : les springs sont des courbes `cubic-bezier` à overshoot des
+> tokens (`--ease-spring*`) appliquées en `transition` CSS ou en keyframe.
 
-// Critically damped (défaut)
-gsap.to(el, {
-  y: 0,
-  ease: 'power3.out',
-  duration: 0.4
-});
+```css
+/* Critically damped (défaut) — y: 0 */
+.el {
+  transition: transform var(--dur-normal) var(--ease-out); /* 0.4s sans overshoot */
+}
 
-// Momentum (flick)
-gsap.to(el, {
-  x: target,
-  ease: 'power2.out',
-  duration: 0.4
-});
+/* Momentum (flick) — x: target */
+.el {
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
 
-// Sheet
-gsap.to(sheet, {
-  y: 0,
-  ease: 'elastic.out(1, 0.5)',
-  duration: 0.5
-});
+/* Sheet — montée avec bounce naturel */
+.sheet {
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
+.sheet.open { transform: translateY(0); }
 
-// Score pop
-gsap.to(score, {
-  scale: 1,
-  ease: 'elastic.out(1, 0.3)',
-  duration: 0.5
-});
+/* Score pop — NON implémenté : pas de .score-pop dans styles/*.css.
+   Le score est mis à jour par la RAF du run ; les célébrations passent par
+   les toasts et les explosions du Mode Magique (ANIMATIONS-TECHNIQUES §4.3). */
 ```
 
 ---

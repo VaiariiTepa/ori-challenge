@@ -1,688 +1,257 @@
 # ANIMATIONS TECHNIQUES — Ori-Challenge
 
-> Animations complexes avec GSAP (timelines, staggering, path morphing).
-> GSAP est la bibliothèque d'animation unique du projet (décision documentation 2026-08-05).
-> Pour les scores, calibration, transitions et Mode Magique.
+> Animations du projet : **CSS keyframes + requestAnimationFrame natifs**.
+> Aucune bibliothèque d'animation (GSAP n'est PAS utilisé — vérifié dans le
+> code réel ; voir CODE-DOCUMENTATION-DELTA.md). Cette doc décrit l'état réel.
 
 ---
 
-## 1. TIMELINES COMPLEXES
+## 1. PRINCIPE D'ARCHITECTURE
 
-### 1.1 Animation d'accueil (Home Entry)
+| Brique | Usage | Fichier |
+|--------|-------|---------|
+| **CSS @keyframes** | Entrées d'écran, micro-interactions, pulses, glass, particules DOM | `styles/animations.css` (18+), `styles/screens.css`, `styles/feature2.css` |
+| **Classes de transition** | Transitions entre écrans pilotées par le router | `modules/router.js` + classes `screen-*` |
+| **RAF natif** | Mode Magique (Canvas 2D), boucles de run, scheduler | `modules/magic.js`, `modules/challenge.js`, `modules/fun.js`, `modules/rythme.js` |
+| **Tokens** | Durées + easings centralisés | `:root` de `design-system.css` (`--dur-*`, `--ease-*`) |
 
-```js
-const homeEntry = gsap.timeline({
-  defaults: { ease: "elastic.out(1, 0.3)" }
-});
-
-homeEntry
-  .to(".home-header", {
-    y: -30,
-    autoAlpha: 0,
-    duration: 0.6
-  }, 0)
-  .to(".home-header", {
-    y: 0,
-    autoAlpha: 1,
-    duration: 0.6
-  })
-  .to(".mode-card", {
-    y: 50,
-    autoAlpha: 0,
-    duration: 0.6
-  }, 0.2)
-  .to(".mode-card", {
-    y: 0,
-    autoAlpha: 1,
-    duration: 0.6,
-    stagger: 0.1
-  })
-  .to(".daily-challenge", {
-    scale: 0.9,
-    autoAlpha: 0,
-    duration: 0.4
-  }, 0.4)
-  .to(".daily-challenge", {
-    scale: 1,
-    autoAlpha: 1,
-    duration: 0.4
-  });
-```
-
-### 1.2 Animation de résultat (Result Entry)
-
-```js
-const resultEntry = gsap.timeline({
-  defaults: { ease: "elastic.out(1, 0.3)" }
-});
-
-resultEntry
-  .fromTo(".score-display",
-    { scale: 0.3, autoAlpha: 0 },
-    { scale: 1.2, autoAlpha: 1, duration: 0.8 })
-  .to(".score-display", {
-    scale: 1,
-    duration: 0.4
-  })
-  .fromTo(".result-badge",
-    { scale: 0, rotation: -180, autoAlpha: 0 },
-    { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.6 },
-    "-=0.4")
-  .fromTo(".result-stats",
-    { y: 20, autoAlpha: 0 },
-    { y: 0, autoAlpha: 1, duration: 0.4, stagger: 0.05 },
-    "-=0.2");
-```
-
-### 1.3 Animation de calibration
-
-```js
-const calibrationEntry = gsap.timeline({
-  defaults: { ease: "elastic.out(1, 0.3)" }
-});
-
-calibrationEntry
-  .fromTo(".calibration-frame",
-    { scale: 0.8, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.5 })
-  .fromTo(".check-item",
-    { scale: 0, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.4, stagger: 0.08 },
-    "-=0.3");
-```
+Réduction de mouvement : `@media (prefers-reduced-motion: reduce)` dans les
+CSS coupe les animations (`.score-*`, `.emoji`, `.confetti` → `none !important`)
+et le réglage « Réduire les animations » des Paramètres force la même classe.
 
 ---
 
-## 2. STAGGERING
+## 2. ENTRÉES D'ÉCRAN (CSS keyframes)
 
-### 2.1 Liste de modes (Home)
+### 2.1 Home (animations.css)
 
-```js
-gsap.fromTo(".mode-card",
-  { y: 30, autoAlpha: 0 },
-  {
-    y: 0,
-    autoAlpha: 1,
-    delay: 0.2,
-    stagger: 0.1,
-    ease: "elastic.out(1, 0.3)",
-    duration: 0.6
-  });
+```css
+#screen-home.active .home-header {
+  animation: homeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+#screen-home.active .mode-card {
+  animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
+}
+#screen-home.active .mode-card:nth-child(1) { animation-delay: 0.15s; }
+#screen-home.active .mode-card:nth-child(2) { animation-delay: 0.25s; }
+#screen-home.active .mode-card:nth-child(3) { animation-delay: 0.35s; }
+#screen-home.active .daily-challenge  { animation: modeIn ...; animation-delay: 0.45s; }
+#screen-home.active .home-footer     { animation: modeIn ...; animation-delay: 0.55s; }
+
+@keyframes homeIn {
+  from { opacity: 0; transform: translateY(-14px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes modeIn {
+  from { opacity: 0; transform: translateY(24px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
 ```
 
-### 2.2 Liste historique
+Le **stagger** est exprimé par des `animation-delay` en cascade (150→550 ms),
+pas par une timeline JS.
 
-```js
-gsap.fromTo(".history-item",
-  { x: -50, autoAlpha: 0 },
-  {
-    x: 0,
-    autoAlpha: 1,
-    stagger: 0.06,
-    ease: "elastic.out(1, 0.3)",
-    duration: 0.5
-  });
-```
+### 2.2 Résultat, calibration, packs
 
-### 2.3 Succès débloqués (Stats)
-
-```js
-gsap.fromTo(".success-badge",
-  { scale: 0, rotation: -180, autoAlpha: 0 },
-  {
-    scale: 1,
-    rotation: 0,
-    autoAlpha: 1,
-    delay: 0.5,
-    stagger: 0.08,
-    ease: "elastic.out(1, 0.5)",
-    duration: 0.6
-  });
-```
-
-### 2.4 Packs d'effets (Mode Magique)
-
-```js
-gsap.fromTo(".pack-item",
-  { y: 20, autoAlpha: 0 },
-  {
-    y: 0,
-    autoAlpha: 1,
-    stagger: 0.05,
-    ease: "elastic.out(1, 0.3)",
-    duration: 0.4
-  });
-```
+- Résultat / calibration : mêmes motifs `screen.active → keyframes` (entrée
+  décalée par éléments).
+- Packs (sheet) : `.pack-item` animé à l'ouverture du sheet.
 
 ---
 
-## 3. SCORE ANIMATIONS
+## 3. TRANSITIONS ENTRE ÉCRANS (router.js + CSS)
 
-### 3.1 Count Up (début de session)
+Le router (modules/router.js) bascule des classes sur les `.screen` ; les
+keyframes correspondantes vivent dans `screens.css` et `animations.css`.
 
-```js
-function scoreCountUp(target) {
-  const obj = { value: 0 };
-  gsap.to(obj, {
-    value: target,
-    duration: 2,
-    ease: "expo.out",
-    onUpdate: () => {
-      document.querySelector(".score-display").textContent =
-        Math.round(obj.value);
-    }
-  });
+| Transition | Classe posée | Keyframe | Durée |
+|------------|--------------|----------|-------|
+| **Forward** | `screen-enter-forward` | `slideInFromRight` | 300ms `--ease-out` |
+| **Back** | `screen-enter-back` | `slideInFromLeft` | 300ms |
+| **Fade** | `screen-fade` | `crossFade` | 200ms |
+| **Morph réglages** | `screen-morph-enter` / `screen-morph-exit` | `screenMorphIn/Out` (clip-path cercle) | 420ms / 380ms |
+
+```css
+/* screens.css */
+@keyframes slideInFromRight {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+@keyframes slideInFromLeft {
+  from { transform: translateX(-100%); opacity: 0; }
+  to   { transform: translateX(0);     opacity: 1; }
+}
+@keyframes crossFade { from { opacity: 0; } to { opacity: 1; } }
+```
+
+**Morphing « grammaire iOS »** (Réglages ←→ Home) : le router écrit
+`--morph-x` / `--morph-y` (origine du clic) puis applique un `clip-path:
+circle(...)` animé — réveil GPU minimal, pas de layout shift :
+
+```css
+/* animations.css */
+.screen-morph-enter { animation: screenMorphIn 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+@keyframes screenMorphIn {
+  0%   { clip-path: circle(0px at var(--morph-x, 90%) var(--morph-y, 40px));
+         transform: scale(0.92) rotate(-8deg); opacity: 0.3; filter: blur(8px); }
+  100% { clip-path: circle(160vmax at var(--morph-x, 90%) var(--morph-y, 40px));
+         transform: scale(1) rotate(0deg); opacity: 1; filter: blur(0px); }
 }
 ```
 
-### 3.2 Score Hit (chaque roulement)
-
-```js
-function scoreHit() {
-  gsap.fromTo(".score-display",
-    { scale: 1 },
-    {
-      scale: 1.3,
-      yoyo: true,
-      repeat: 1,
-      duration: 0.15,
-      ease: "elastic.out(1, 0.3)"
-    });
-}
-```
-
-### 3.3 Dizaine (10, 20, 30...)
-
-```js
-function scoreDizaine() {
-  gsap.timeline()
-    .to(".score-display", {
-      scale: 1.5,
-      textShadow: "0 0 60px rgba(225,29,72,0.8)",
-      duration: 0.25,
-      ease: "power2.out"
-    })
-    .to(".score-display", {
-      scale: 1,
-      textShadow: "0 0 30px rgba(225,29,72,0.4)",
-      duration: 0.25,
-      ease: "elastic.out(1, 0.3)"
-    });
-}
-```
-
-### 3.4 Record battu
-
-```js
-function scoreRecord() {
-  const tl = gsap.timeline({
-    defaults: { ease: "elastic.out(1, 0.3)" }
-  });
-
-  tl.to(".score-display", {
-    scale: 1.3,
-    duration: 0.2
-  })
-  .to(".score-display", {
-    scale: 0.9,
-    duration: 0.15
-  })
-  .to(".score-display", {
-    scale: 1.1,
-    duration: 0.15
-  })
-  .to(".score-display", {
-    scale: 1,
-    duration: 0.15
-  })
-  .fromTo(".record-badge",
-    { scale: 0, rotation: -180, autoAlpha: 0 },
-    { scale: 1, rotation: 0, autoAlpha: 1, duration: 0.6 },
-    "-=0.4");
-}
-```
+Le router nettoie les classes précédentes à chaque `show()` et garde un
+`setTimeout` pour retirer les classes d'exit (400–420 ms) — aucune timeline
+JS à synchroniser.
 
 ---
 
-## 4. TIMER ANIMATIONS
+## 4. SCORE / TIMER / COUNTDOWN
 
 ### 4.1 Countdown (3, 2, 1, GO!)
 
-```js
-const countdown = gsap.timeline({
-  defaults: { ease: "power2.out" }
-});
-
-countdown
-  .fromTo(".countdown-number",
-    { scale: 2, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.5 })
-  .to(".countdown-number", {
-    scale: 2,
-    autoAlpha: 0,
-    duration: 0.5
-  })
-  .fromTo(".countdown-go",
-    { scale: 0.5, autoAlpha: 0 },
-    {
-      scale: 1.5,
-      autoAlpha: 1,
-      duration: 0.4
-    })
-  .to(".countdown-go", {
-    autoAlpha: 0,
-    duration: 0.4
-  });
-```
-
-### 4.2 Timer warning (< 5s)
+Le countdown est piloté en JS (challenge/fun/rythme) avec **reflow forcé**
+pour relancer l'animation à chaque chiffre :
 
 ```js
-function timerWarning() {
-  gsap.to(".timer", {
-    scale: 1.05,
-    repeat: -1,
-    yoyo: true,
-    duration: 0.25,
-    ease: "sine.inOut"
-  });
-}
+el.classList.remove('count-pop');
+void el.offsetWidth;                 // reflow → relance l'animation CSS
+el.classList.add('count-pop');       // 3, 2, 1
+// puis :
+el.classList.add('count-go');        // GO !
 ```
-
-### 4.3 Timer danger (< 3s)
-
-```js
-function timerDanger() {
-  gsap.to(".timer", {
-    scale: 1.1,
-    color: "#E11D48",
-    repeat: -1,
-    yoyo: true,
-    duration: 0.15,
-    ease: "sine.inOut"
-  });
-}
-```
-
----
-
-## 5. CALIBRATION ANIMATIONS
-
-### 5.1 Progression (0/3 → 3/3)
-
-```js
-function calibrationProgress(current, total) {
-  gsap.to(".calibration-bar", {
-    width: `${(current / total) * 100}%`,
-    duration: 0.5,
-    ease: "power2.out"
-  });
-
-  gsap.fromTo(`.check-item:nth-child(${current})`,
-    { scale: 0, backgroundColor: "#1A1A1A" },
-    {
-      scale: 1.2,
-      backgroundColor: "#22C55E",
-      duration: 0.2,
-      ease: "elastic.out(1, 0.3)"
-    })
-    .to(`.check-item:nth-child(${current})`, {
-      scale: 1,
-      duration: 0.2
-    });
-}
-```
-
-### 5.2 Succès calibration
-
-```js
-function calibrationSuccess() {
-  const tl = gsap.timeline();
-
-  tl.to(".calibration-frame", {
-    borderColor: "#22C55E",
-    duration: 0.3
-  })
-  .to(".check-item", {
-    scale: 1.3,
-    stagger: 0.05,
-    duration: 0.15,
-    yoyo: true,
-    repeat: 1
-  }, "-=0.2");
-}
-```
-
-### 5.3 Échec calibration
-
-```js
-function calibrationFail() {
-  gsap.to(".calibration-frame", {
-    x: 0,
-    keyframes: [
-      { x: -10, duration: 0.05 },
-      { x: 10, duration: 0.1 },
-      { x: -10, duration: 0.1 },
-      { x: 10, duration: 0.1 },
-      { x: 0, duration: 0.05 }
-    ],
-    borderColor: "#E11D48",
-    duration: 0.4,
-    ease: "sine.inOut"
-  });
-}
-```
-
----
-
-## 6. MODE MAGIQUE — ANIMATIONS
-
-### 6.1 Apparition emoji (depuis point squelette)
-
-```js
-function spawnEmoji(x, y, emoji) {
-  const el = document.createElement('div');
-  el.className = 'emoji';
-  el.textContent = emoji;
-  el.style.left = `${x}px`;
-  el.style.top = `${y}px`;
-  document.querySelector('.stage').appendChild(el);
-
-  gsap.fromTo(el,
-    {
-      scale: 0,
-      rotation: gsap.utils.random(-30, 30),
-      y: 0,
-      autoAlpha: 0
-    },
-    {
-      scale: 1.2,
-      y: -50,
-      autoAlpha: 1,
-      duration: 0.4,
-      ease: "elastic.out(1, 0.5)"
-    })
-    .to(el, {
-      autoAlpha: 0,
-      duration: 0.4,
-      onComplete: () => el.remove()
-    });
-}
-```
-
-### 6.2 Explosion d'emojis (dizaine, record)
-
-```js
-function emojiExplosion(x, y, pack) {
-  const emojis = pack || ['✨', '🌟', '⭐', '💫'];
-
-  emojis.forEach((emoji, i) => {
-    const el = document.createElement('div');
-    el.className = 'emoji';
-    el.textContent = emoji;
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-    document.querySelector('.stage').appendChild(el);
-
-    gsap.fromTo(el,
-      {
-        x: 0,
-        y: 0,
-        scale: 0,
-        rotation: 0,
-        autoAlpha: 0
-      },
-      {
-        x: gsap.utils.random(-100, 100),
-        y: gsap.utils.random(-100, -50),
-        scale: 1.5,
-        rotation: gsap.utils.random(-180, 180),
-        autoAlpha: 1,
-        duration: 0.5,
-        delay: i * 0.05,
-        ease: "power2.out"
-      })
-      .to(el, {
-        autoAlpha: 0,
-        duration: 0.5,
-        onComplete: () => el.remove()
-      });
-  });
-}
-```
-
-### 6.3 Pack transition
-
-```js
-function switchPack(packName) {
-  gsap.timeline()
-    .to(".emoji-container", {
-      scale: 0,
-      autoAlpha: 0,
-      duration: 0.2,
-      ease: "power2.in",
-      onComplete: () => {
-        // Changer le pack
-      }
-    })
-    .fromTo(".emoji-container",
-      { scale: 0, autoAlpha: 0 },
-      {
-        scale: 1,
-        autoAlpha: 1,
-        duration: 0.3,
-        ease: "elastic.out(1, 0.3)"
-      });
-}
-```
-
----
-
-## 7. TRANSITIONS ENTRE ÉCRANS
-
-### 7.1 Slide Forward
-
-```js
-function transitionForward(outEl, inEl) {
-  const tl = gsap.timeline();
-
-  tl.to(outEl, {
-    x: "-100%",
-    autoAlpha: 0,
-    duration: 0.3,
-    ease: "power2.in"
-  })
-  .fromTo(inEl,
-    { x: "100%", autoAlpha: 0 },
-    { x: 0, autoAlpha: 1, duration: 0.3, ease: "power2.out" },
-    "-=0.3");
-}
-```
-
-### 7.2 Slide Back
-
-```js
-function transitionBack(outEl, inEl) {
-  const tl = gsap.timeline();
-
-  tl.to(outEl, {
-    x: "100%",
-    autoAlpha: 0,
-    duration: 0.3,
-    ease: "power2.in"
-  })
-  .fromTo(inEl,
-    { x: "-100%", autoAlpha: 0 },
-    { x: 0, autoAlpha: 1, duration: 0.3, ease: "power2.out" },
-    "-=0.3");
-}
-```
-
-### 7.3 Fade + Scale (Modal)
-
-```js
-function openModal(modal) {
-  gsap.fromTo(modal,
-    { scale: 0.9, autoAlpha: 0 },
-    { scale: 1, autoAlpha: 1, duration: 0.3, ease: "elastic.out(1, 0.3)" });
-}
-
-function closeModal(modal) {
-  gsap.to(modal, {
-    scale: 0.9,
-    autoAlpha: 0,
-    duration: 0.2,
-    ease: "power2.in"
-  });
-}
-```
-
----
-
-## 8. PATH MORPHING SVG
-
-### 8.1 Logo animé (Splash)
-
-```js
-gsap.to(".logo-path", {
-  attr: {
-    d: "M10 80 C 40 10, 65 10, 95 80 S 150 150, 180 80"
-  },
-  duration: 2,
-  repeat: -1,
-  yoyo: true,
-  ease: "sine.inOut"
-});
-```
-
-### 8.2 Icône check (succès)
-
-```js
-gsap.timeline()
-  .fromTo(".check-circle",
-    { strokeDashoffset: 126 },
-    { strokeDashoffset: 0, duration: 0.4, ease: "power2.out" })
-  .fromTo(".check-path",
-    { strokeDashoffset: 30 },
-    { strokeDashoffset: 0, duration: 0.2, ease: "power2.out" },
-    "-=0.2");
-```
-
----
-
-## 9. EASING PERSONNALISÉ
-
-### 9.1 Courbes disponibles (GSAP)
-
-| Nom | Usage | Valeur |
-|-----|-------|--------|
-| **Elastic** | Interactions physiques (bounce) | `elastic.out(1, 0.3)` |
-| **Back** | Overshoot léger | `back.out(1.7)` |
-| **Power 2 Out** | Entrée douce | `power2.out` |
-| **Power 2 In** | Sortie douce | `power2.in` |
-| **Sine InOut** | Pulse | `sine.inOut` |
-| **Expo Out** | Count-up / progression | `expo.out` |
-
-### 9.2 Code
-
-```js
-// Elastic (bounce prononcé)
-gsap.to(el, { x: 100, ease: "elastic.out(1, 0.3)" });
-
-// Back (overshoot léger)
-gsap.to(el, { scale: 1, ease: "back.out(1.7)" });
-
-// Stagger avec elastic
-gsap.fromTo(".item",
-  { y: 30, autoAlpha: 0 },
-  { y: 0, autoAlpha: 1, delay: 0.1, stagger: 0.1, ease: "elastic.out(1, 0.3)" });
-```
-
----
-
-## 10. PERFORMANCE
-
-### 10.1 Règles
-
-| Règle | Application |
-|-------|-------------|
-| **will-change** | Sur éléments animés |
-| **transform/opacity** | Uniquement ces propriétés (autoAlpha GSAP gère opacity+visibility) |
-| **requestAnimationFrame** | GSAP utilise RAF nativement |
-| **GPU acceleration** | `translate3d` au lieu de `translate` |
-
-### 10.2 Code
 
 ```css
-.animated {
-  will-change: transform, opacity;
-}
-
-.score-display {
-  transform: translate3d(0, 0, 0);
+/* feature2.css */
+.countdown-num.count-pop { animation: countPop 800ms var(--ease-spring-expressive); }
+.countdown-num.count-go  { color: var(--accent-text); animation: countGo 500ms var(--ease-spring-expressive); }
+@keyframes countPop {
+  0% { transform: scale(0.4); opacity: 0; }
+  /* ... pop + fade */
 }
 ```
 
----
+Annulation : un token (`countdownToken`) invalide le tick si Back pendant
+3/2/1/GO (P0 5.2) — testé par `test-countdown.js`.
 
-## 11. REDUCED MOTION
+### 4.2 Timer warning / danger
 
-### 11.1 Media query
+```js
+timer.classList.toggle('warning', remain < 5000 && remain >= 3000);
+timer.classList.toggle('danger',  remain < 3000);
+```
 
 ```css
-@media (prefers-reduced-motion: reduce) {
-  .score-hit,
-  .score-dizaine,
-  .score-record,
-  .emoji,
-  .confetti {
-    animation: none !important;
+.timer.warning { color: var(--warning); animation: timerPulse 1s infinite; }
+.timer.danger  { color: var(--primary); animation: timerPulse 0.5s infinite; }
+@keyframes timerPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+```
+
+### 4.3 Score
+
+Le score est mis à jour par la boucle RAF du run (pas de count-up JS séparé).
+Les effets « hit / dizaine / record » sont portés par :
+- les **toasts** (`🎉 +10 dizaine !`) ;
+- les **explosions magiques** du Mode Magique (`magic.explosion(...)` au
+  record / dizaine, densité proportionnelle à l'effort) ;
+- le badge `🏆 Nouveau record !` sur l'écran résultat.
+
+---
+
+## 5. MODE MAGIQUE — CANVAS 2D + RAF (modules/magic.js)
+
+Le système de particules est **Canvas 2D natif** piloté par une boucle RAF
+unique (pas de GSAP, pas de DOM par particule) :
+
+```js
+class MagicParticle {          // emoji miniature (cœur du système)
+  constructor(x, y, emoji, { scale = 1, intensity = 1 } = {}) { ... }
+  update(now) { /* physique : gravité 0.02, friction 0.98, scale 0→target, fade > 70% */ }
+  draw(ctx)   { ctx.translate/rotate/scale; ctx.fillText(emoji, 0, 0); }
+}
+class FluidDustParticle {      // poussière magique colorée (fusion prototype)
+  update(now) { /* ondulation sin, friction 0.96, fade */ }
+  draw(ctx)   { ctx.arc(radius 2.5–6.5) + fillStyle palette }
+}
+class MagicCallout {           // textes de geste « CLAQUEMENT ! 👏 »…
+  update(now) { /* pop-in, flottement, fade */ }
+}
+```
+
+```js
+loop() {
+  if (!this.enabled) return;
+  if (document.hidden) { this.raf = requestAnimationFrame(() => this.loop()); return; }
+  const now = performance.now();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.update(now);
+    if (p.isDead(now)) particles.splice(i, 1); else p.draw(ctx);
   }
+  /* callouts par-dessus */
+  this.raf = requestAnimationFrame(() => this.loop());
 }
 ```
 
-### 11.2 JS
-
-```js
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-if (reducedMotion) {
-  gsap.globalTimeline.clear();
-}
-```
-
----
-
-## 12. CHECKLIST PRÉ-LIVRAISON
-
-### Timelines
-- [ ] Home entry : header → cards → défi
-- [ ] Result entry : score → badge → stats
-- [ ] Calibration : frame → checks → progression
-
-### Staggering
-- [ ] Cards modes (100ms)
-- [ ] Historique (60ms)
-- [ ] Succès (80ms)
-- [ ] Packs effets (50ms)
-
-### Score
-- [ ] Count up (2000ms)
-- [ ] Hit (300ms)
-- [ ] Dizaine (500ms)
-- [ ] Record (800ms)
-
-### Mode Magique
-- [ ] Spawn emoji (800ms)
-- [ ] Explosion (1000ms)
-- [ ] Pack transition (500ms)
-
-### Performance
-- [ ] will-change sur éléments animés
-- [ ] transform/opacity uniquement
-- [ ] 60fps sur animations
-- [ ] Pas de jank
+- **Cap** : `MAX_PARTICLES = 200`, `MAX_CALLOUTS = 6`, callout debounce 1200 ms.
+- **Signature par geste** : clap (burst doré + 👏), tête (👑 + halo orbital),
+  genoux (⚡/✨ bilatéraux), bras écartés (ligne néon + 👐), bras resserrés
+  (implosion violette + 🤲), tronc (aura pulsante + « TRONC & POSTURE ! 🔥 »),
+  poussière bras/jambes (`trail`/`dust`, palettes `DUST_PALETTES`).
+- **Intensité** : vitesse normalisée par le dt réel → densité proportionnelle
+  au geste (fort = dense), lissée par EMA adaptative (`smooth()`) — voir
+  EFFETS-VISUELS.md §1.4.
 
 ---
 
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+## 6. LIQUID GLASS (refonte iOS 26, animations.css)
+
+| Effet | Keyframe | Usage |
+|-------|----------|-------|
+| **Respiration** | `glassBreath` 4.2s (box-shadow) | `.glass-breath` |
+| **Bordure spectrale** | `spectralRotate` 8s (conic gradient) | `.glass-spectral-anim::before` |
+| **Reflet traversant** | `glassShimmer` 5s (skewX) | `.glass-shimmer` |
+
+Cap mobile : `@media (hover: none) and (max-width: 900px)` coupe la rotation
+spectrale + le reflet (GPU), le verre reste intact.
+
+---
+
+## 7. EASINGS & TOKENS (design-system.css)
+
+| Token | Valeur | Usage |
+|-------|--------|-------|
+| `--ease-out` | `cubic-bezier(0.16, 1, 0.3, 1)` | Entrées |
+| `--ease-in` | `cubic-bezier(0.7, 0, 0.84, 0)` | Sorties |
+| `--ease-spring` / `--ease-spring-standard` / `--ease-spring-expressive` | courbes overshoot | Micro-interactions |
+| `--dur-fast` 150ms · `--dur-normal` 300ms · `--dur-slow` 500ms | — | Durées |
+
+Pas de `elastic.out(…)` / `power2` : les équivalents physiques sont les
+courbes `cubic-bezier` à overshoot des tokens.
+
+---
+
+## 8. PERFORMANCE
+
+| Règle | Application réelle |
+|-------|--------------------|
+| **transform/opacity uniquement** | Tous les keyframes (sauf box-shadow de respiration) |
+| **Reveal GPU** | `translate3d` / `transform` ; `will-change` sur `.pack-burst-particle` |
+| **RAF unique** | magic.loop() = 1 RAF pour toutes les particules (pas de RAF par particule) |
+| **Tabs cachés** | magic.loop() ne dessine pas quand `document.hidden` |
+| **Budget rendu** | `test-perf-render.py` : p95 ≤ 42 ms, rendu qui ticke |
+
+---
+
+## 9. CHECKLIST PRÉ-LIVRAISON
+
+- [ ] Entrées d'écran : header → cards → défi (delays 150–550 ms)
+- [ ] Transitions forward/back/fade/morph cohérentes (300–420 ms)
+- [ ] Countdown pop/go relancé par reflow (`void offsetWidth`)
+- [ ] Timer warning < 5 s, danger < 3 s (pulse)
+- [ ] Mode Magique : boucle RAF unique, cap 200, signature par geste
+- [ ] prefers-reduced-motion respecté (CSS + réglage)
+- [ ] 60 fps : transform/opacity, will-change ciblé
+
+---
+
+*Réécrit le 2026-08-07 (état réel, sans GSAP) — Ori-Challenge • Paea, Tahiti*

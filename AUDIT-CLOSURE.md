@@ -3,9 +3,10 @@
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-07 (passe 4 : records typés, fuite 10 cycles,
-> audit a11y automatisé, perf rendu instrumentée ; + protocole device des
-> 4 critères restants §16.5/6/7/14).
+> Dernière mise à jour : 2026-08-07 (passe 5 : §14 CSP posée et validée E2E,
+> axe-core vendored + arbre AX dans audit-a11y 9/9, refonte « grammaire iOS »
+> et docs GSAP réécrites sur l'état réel — CSS keyframes + Canvas 2D/RAF,
+> aucun GSAP).
 
 ## Consolidation des commits (domaines séparés)
 
@@ -133,7 +134,7 @@
 - Records typés composites (metricType, clés composites) : **Fermé** (passe 4) — `metricKeyOf(session)` construit les clés composites (`challenge:tempo:duration:speed:metric`, `fun:duration:points`, `rythme:duration:count` — le track rythmé est documenté comme contexte musical, pas une métrique), `saveSession` les stocke, `getRecord(mode, key)` ne compare QUE dans la clé, `defaultMetricKey` pour l'affichage Home/stats. La comparaison interdite §9.1 « 15 s vs 60 s » est éliminée : un 60 s endurance ne bat plus le 15 s sprint (prouvé par `test-records-metric.js` 29/29 : sprint 40 vs endurance 120 → records séparés, count vs peak séparés, legacy sans tempo → clé `legacy` sans attribution inventée, migration avec métadonnées dérivée dans la bonne clé). UI branchée : carte Home + configs 3 modes + isRecord + explosion finale ∝ score/record de la clé du run.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
 - PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
-- Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
+- Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, tokens rationalisés, morphing clip-path) : **Fermé** (passe 5) — DESIGN-SYSTEM.md + ANIMATIONS-TECHNIQUES.md décrivent l'état réel ; reste zoom natif/lecteurs d'écran device (§12.6, protocole).
 
 ## Navigation & onboarding
 - « Revoir le tutoriel » : **Fermé** (passe 3) — `showOnboarding()` appelé immédiatement, plus d'attente d'un rechargement.
@@ -152,7 +153,8 @@
 | P0 5.3/5.5/5.6/5.7, Fun multi-FPS | Partiel (code présent, device requis) — Fun multi-FPS : **Fermé** (passe FPS, 0,00 %) |
 | §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install ; mode avion device à confirmer) |
 | §9.1 records typés `metricType`, §16.12 test fuite 10 cycles, §16.15 WCAG automatisé, §16.16 perf rendu instrumentée | **Fermé** (passe 4 — voir matrice §16) |
-| §14 CSP, §12.4/§12.6 accessibilité avancée (axe, lecteurs d'écran, zoom natif device) | **Ouvert / device** |
+| §14 CSP | **Fermé** (passe 5) — meta CSP posée dans index.html (recensement exhaustif : ESM 'self', 'wasm-unsafe-eval' MediaPipe local, style-src-attr 'unsafe-inline' limité aux attributs style + Google Fonts, blob: media/img, connect-src 'self', worker/manifest 'self', object-src 'none') ; validée par `test-back-full.py` 26/26 avec 2 runs RÉELS MediaPipe + replays blob: — CONSOLE_ERRORS 0 (voir SECURITY-STATUS.md) |
+| §12.4/§12.6 accessibilité avancée | **Partiel** — axe-core v4.10.2 vendored (`tests/vendor/axe-core/`, sha256 b511cd9d…) intégré à `audit-a11y.py` volet C (zéro violation WCAG A/AA sur 6 écrans, a révélé et corrigé user-scalable=no → WCAG 1.4.4 + 5 toggles sans nom) + arbre d'accessibilité CDP (proxy lecteur d'écran, tout interactif a un nom) — audit 9/9 ; lecteurs d'écran réels et zoom natif → device |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
@@ -161,9 +163,9 @@ Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - ~~test score Fun identique 15/30/60 fps (tolérance définie)~~ — **fait** (passe FPS : écart 0,00 %) ;
 - ~~schéma records typés `metricType` formel + test~~ — **fait** (passe 4 : `metricKeyOf` + `getRecord(mode,key)` + `test-records-metric.js` 29/29, 15 s/60 s et count/peak séparés) ;
 - ~~test fuite (10 navigations, zéro piste/RAF/timer/ObjectURL orphelin)~~ — **fait** (passe 4 : `test-leak-cycles.py` 12/12 — a DÉCOUVERT une vraie fuite ObjectURL replay au clic `result-home`/`result-retry` (la révocation n'existait que sur le back matériel), corrigée par `releaseReplay`/`releaseFunReplay`/`releaseRythmeReplay` sur les 3 modes) ;
-- ~~audit WCAG automatisé (critère §16.15)~~ — **fait** (passe 4 : `audit-a11y.py` 7/7 — a révélé et corrigé : token `--accent-text` dédié (--primary texte = 4,2:1 < AA), gradient CTA assombri (blanc sur #FB7185 = 2,7:1), hitbox toggle et `.onb-skip` ≥ 44 px) ; reste : axe-core, lecteurs d'écran et zoom natif sur device ;
-- refonte « grammaire iOS » + accessibilité avancée ;
-- réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
+- ~~audit WCAG automatisé (critère §16.15)~~ — **fait** (passe 4 : `audit-a11y.py` 7/7 — a révélé et corrigé : token `--accent-text` dédié (--primary texte = 4,2:1 < AA), gradient CTA assombri (blanc sur #FB7185 = 2,7:1), hitbox toggle et `.onb-skip` ≥ 44 px) ; passe 5 : **axe-core v4.10.2 vendored** (tests/vendor/axe-core/, sha256 b511cd9d…) intégré au volet C runtime (zéro violation WCAG A/AA sur home/config/fun-config/rythme-config/settings/stats — a révélé et corrigé `user-scalable=no` → WCAG 1.4.4 zoom 200 % et 5 toggles de réglages sans nom accessible) + **arbre d'accessibilité CDP** (proxy lecteur d'écran : tout élément interactif a un nom) — audit 9/9 ; reste lecteurs d'écran réels et zoom natif sur device ;
+- ~~refonte « grammaire iOS » + accessibilité avancée~~ — **fait** (passe 5) : docs design/motion alignées sur l'état réel (tokens, morphing clip-path, SVG/OKLCH) ; partie device (zoom natif, lecteurs) → protocole §12.6 ;
+- ~~réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md)~~ — **fait** (passe 5) : ANIMATIONS-TECHNIQUES / MOTION-DESIGN / TRANSITIONS / EFFETS-VISUELS réécrits sans GSAP (CSS keyframes + Canvas 2D/RAF, 18+ keyframes réels documentés), DESIGN-SYSTEM corrigé (splash ~800 ms, pas de boutons ±, 15 succès +1 spécial) ; CODE-DOCUMENTATION-DELTA.md mis à jour.
 
 ## Matrice des critères d'acceptation (§16 — recalculée 2026-08-06)
 
@@ -300,7 +302,7 @@ erreur réseau bloquante.
 | 14 — offline mode avion (A + B) | | | |
 
 ## Go/No-Go
-**No-Go provisoire resserré** (matrice §16 : **12/16 Fermés**, 4 Partiels code-ok/device) : les critères automatisables (1-4, 8, 9, 10, 11, 12, 13, 15) et l'offline en code (14) + la perf instrumentée (16) sont fermés et testés (passe 4 : `test-records-metric.js` 29/29, `test-leak-cycles.py` 12/12, `audit-a11y.py` 7/7, `test-perf-render.py` PASS — qui ont révélé et corrigé 3 vrais défauts : fuite ObjectURL replay, contraste AA du texte accent et du gradient CTA, hitboxes < 44 px). Restent à prouver sur device (5, 6, 7, 14) : alignement < 8 px, flip rapide, audio réellement audible dans le blob replay, mode avion. Relance de cette ligne après le passage device (protocole ci-dessus, tableau de résultat à remplir) — le logiciel n'a plus de critère §16 « Ouvert » sans test.
+**No-Go provisoire resserré** (matrice §16 : **12/16 Fermés**, 4 Partiels device) : les critères automatisables (1-4, 8, 9, 10, 11, 12, 13, 15) et l'offline en code (14) + la perf instrumentée (16) sont fermés et testés (passe 4 : `test-records-metric.js` 29/29, `test-leak-cycles.py` 12/12, `audit-a11y.py` 7/7, `test-perf-render.py` PASS — qui ont révélé et corrigé 3 vrais défauts : fuite ObjectURL replay, contraste AA du texte accent et du gradient CTA, hitboxes < 44 px). Passe 5 (2026-08-07) : **plus aucun « Ouvert » hors matrice** — §14 CSP posée et validée E2E (CONSOLE_ERRORS 0), axe-core + arbre AX intégrés (audit 9/9), refonte « grammaire iOS » et docs GSAP réécrites sur l'état réel (aucun GSAP). Restent à prouver sur device (5, 6, 7, 14) : alignement < 8 px, flip rapide, audio réellement audible dans le blob replay, mode avion. Relance de cette ligne après le passage device (protocole ci-dessus, tableau de résultat à remplir) — le logiciel n'a plus de critère §16 « Ouvert » sans test.
 
 ### Audit global (re-pass complet — 2026-08-07, après commit `5215ecb`)
 

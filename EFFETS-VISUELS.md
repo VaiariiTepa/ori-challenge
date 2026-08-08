@@ -1,164 +1,72 @@
 # EFFETS VISUELS & PARTICULES — Ori-Challenge
 
-> Effets visuels pour le Mode Magique, transitions SVG, filtres.
-> Basé sur GSAP + Canvas 2D natif (GSAP est la bibliothèque d'animation unique du projet).
+> Effets visuels pour le Mode Magique, transitions, filtres.
+> Implémentation réelle : **Canvas 2D natif + requestAnimationFrame**
+> (modules/magic.js) et CSS keyframes (styles/animations.css). Aucun GSAP —
+> voir CODE-DOCUMENTATION-DELTA.md. Le système de particules décrit ici est
+> l'état réel (classes `MagicParticle`, `FluidDustParticle`, `MagicCallout`).
 
 ---
 
 ## 1. MODE MAGIQUE — EFFETS VISUELS
 
-### 1.1 Système de particules (Canvas 2D + GSAP)
+### 1.1 Système de particules (Canvas 2D + RAF, modules/magic.js)
 
 ```js
-// Configuration
-const PARTICLE_CONFIG = {
-  count: 50,
-  maxCount: 200,
-  spawnRate: 5, // par frame
-  lifetime: 800, // ms
-  gravity: 0.02,
-  friction: 0.98
-};
+// Config réelle (constantes de magic.js)
+const MAX_PARTICLES = 200;   // cap partagé particules (pas de spawnRate global :
+                             // le spawn est PILOTÉ PAR ÉVÉNEMENT / geste)
 
-class MagicParticle {
-  constructor(x, y, emoji) {
-    this.x = x;
-    this.y = y;
-    this.emoji = emoji;
+class MagicParticle {        // emoji miniature (cœur du système)
+  constructor(x, y, emoji, { scale = 1, intensity = 1 } = {}) {
+    this.x = x; this.y = y; this.emoji = emoji;
     this.vx = (Math.random() - 0.5) * 8;
     this.vy = -Math.random() * 6 - 2;
     this.scale = 0;
-    this.targetScale = 1;
+    this.targetScale = scale * (0.8 + Math.random() * 0.4);
     this.alpha = 1;
     this.rotation = Math.random() * Math.PI * 2;
     this.rotationSpeed = (Math.random() - 0.5) * 0.2;
-    this.lifetime = PARTICLE_CONFIG.lifetime;
+    this.lifetime = 700 + Math.random() * 300;   // ms
     this.born = performance.now();
+    this.intensity = intensity;
   }
-
-  update(now) {
-    this.x += this.vx;
-    this.y += this.vy;
-    this.vy += PARTICLE_CONFIG.gravity;
-    this.vx *= PARTICLE_CONFIG.friction;
-    this.rotation += this.rotationSpeed;
-
-    const age = now - this.born;
-    const progress = age / this.lifetime;
-
-    // Scale animation
-    if (progress < 0.2) {
-      this.scale = progress * 5; // 0 → 1 in first 20%
-    } else {
-      this.scale = 1;
-    }
-
-    // Fade out
-    if (progress > 0.7) {
-      this.alpha = 1 - (progress - 0.7) / 0.3;
-    }
-  }
-
-  draw(ctx) {
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.rotate(this.rotation);
-    ctx.scale(this.scale, this.scale);
-    ctx.globalAlpha = this.alpha;
-    ctx.font = '24px "Noto Color Emoji", "Apple Color Emoji"';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(this.emoji, 0, 0);
-    ctx.restore();
-  }
-
-  isDead(now) {
-    return now - this.born > this.lifetime;
-  }
+  update(now) { /* gravité 0.02, friction 0.98, scale 0→target (20 %), fade > 70 % */ }
+  draw(ctx)   { /* translate/rotate/scale + fillText(emoji) — police emoji */ }
+  isDead(now) { return now - this.born > this.lifetime; }
 }
 
-// Particle system (lecture frame via requestAnimationFrame)
-class ParticleSystem {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.particles = [];
-    this.packs = {
-      stars: ['✨', '🌟', '⭐', '💫'],
-      fire: ['🔥', '💥', '⚡', '☄️'],
-      ocean: ['🌊', '🐚', '🐬', '💧'],
-      flower: ['🌸', '🌺', '🦋', '🍃'],
-      rainbow: ['🌈', '💎', '🔮', '✨'],
-      fun: ['🎉', '🥳', '🤩', '😎'],
-      halloween: ['👻', '🎃', '🦇', '💀'],
-      christmas: ['🎄', '❄️', '🎁', '⭐'],
-      premium: ['💎', '👑', '🏆', '💰']
-    };
-    this.currentPack = 'stars';
-  }
-
-  spawn(x, y, count = 1) {
-    const emojis = this.packs[this.currentPack];
-    for (let i = 0; i < count; i++) {
-      const emoji = emojis[Math.floor(Math.random() * emojis.length)];
-      this.particles.push(new MagicParticle(x, y, emoji));
-    }
-  }
-
-  spawnExplosion(x, y, pack) {
-    const emojis = this.packs[pack] || this.packs.stars;
-    for (let i = 0; i < 12; i++) {
-      const emoji = emojis[Math.floor(Math.random() * emojis.length)];
-      const angle = (i / 12) * Math.PI * 2;
-      const p = new MagicParticle(x, y, emoji);
-      p.vx = Math.cos(angle) * 6;
-      p.vy = Math.sin(angle) * 6;
-      this.particles.push(p);
-    }
-  }
-
-  update(now) {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      this.particles[i].update(now);
-      if (this.particles[i].isDead(now)) {
-        this.particles.splice(i, 1);
-      }
-    }
-  }
-
-  draw(now) {
-    const ctx = this.ctx;
-    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
-    for (const p of this.particles) {
-      p.draw(ctx);
-    }
-  }
-
-  setPack(pack) {
-    this.currentPack = pack;
-  }
-
-  clear() {
-    this.particles = [];
-  }
+class FluidDustParticle {    // poussière magique colorée (fusion prototype AI Studio)
+  constructor(x, y, color = '#00FF41', vx, vy) { /* rayon 2.5-6.5, alpha, onde sin */ }
+  update(now) { /* x += vx + sin(age*freq)*amp ; friction 0.96 ; fade 15-100 % */ }
+  draw(ctx)   { /* ctx.arc + fillStyle = couleur de palette */ }
+  isDead(now) { return now - this.born > this.lifetime; }
 }
 
-// Boucle de rendu (Canvas 2D natif)
-const system = new ParticleSystem(document.getElementById('magic-layer'));
-function magicLoop(now) {
-  system.update(now);
-  system.draw(now);
-  requestAnimationFrame(magicLoop);
+class MagicCallout {         // texte de geste « CLAQUEMENT ! 👏 » (pop-in, float, fade)
+  constructor(x, y, text, color) { /* CALLOUT_MS = 1000 */ }
+  update(now) { /* scale 0.5→1 (pop-in 20 %), fade après 60 % */ }
+  draw(ctx)   { /* fillText 900 16px Archivo + shadowBlur */ }
+  isDead(now) { return now - this.born > this.lifetime; }
 }
-requestAnimationFrame(magicLoop);
 
-// Aperçu de secousse/explosion avec GSAP (élément DOM flottant, si besoin hors canvas)
-gsap.to('.emoji', {
-  scale: 0,
-  opacity: 0,
-  duration: 0.4
-});
+// Boucle unique : clearRect → update/draw chaque particule → re-RAF
+loop() {
+  if (!this.enabled) return;
+  if (document.hidden) { this.raf = requestAnimationFrame(() => this.loop()); return; }
+  const now = performance.now();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i]; p.update(now);
+    if (p.isDead(now)) particles.splice(i, 1); else p.draw(ctx);
+  }
+  /* callouts par-dessus */
+  this.raf = requestAnimationFrame(() => this.loop());
+}
 ```
+
+Packs réels : 9 (`PACKS` de magic.js) — `etoiles, feu, ocean, fleur, arc, fun,
+halloween, noel, premium` (id court), sélectionnés par `setPack()`.
 
 ### 1.2 Effets par événement
 
@@ -299,66 +207,25 @@ Le cap 200 reste partagé et borné (réserves pour les emojis fixes 👏/👑/�
 
 ---
 
-## 2. TRANSITIONS SVG
+## 2. TRANSITIONS (état réel — CSS, pas de SMIL SVG)
 
-### 2.1 Morphing bouton → modal (FAM)
+### 2.1 Morphing écran Réglages ↔ Home
 
-```html
-<!-- SVG avec path morphable -->
-<svg id="fab-svg" viewBox="0 0 48 48" class="fab-svg">
-  <path id="fab-path" d="M24 4 L40 24 L24 44 L8 24 Z" fill="#E11D48">
-    <animate id="morph-in" attributeName="d" 
-      from="M24 4 L40 24 L24 44 L8 24 Z"
-      to="M4 4 L44 4 L44 44 L4 44 Z"
-      dur="0.4s" fill="freeze" begin="indefinite" />
-    <animate id="morph-out" attributeName="d"
-      from="M4 4 L44 4 L44 44 L4 44 Z"
-      to="M24 4 L40 24 L24 44 L8 24 Z"
-      dur="0.3s" fill="freeze" begin="indefinite" />
-  </path>
-</svg>
-```
+> Le morphing « bouton → écran » réel est un **clip-path animé** (grammaire
+> iOS), pas un morphing SVG : le router écrit `--morph-x/--morph-y` (origine
+> du clic) et bascule `screen-morph-enter` / `screen-morph-exit`
+> (`animations.css` : `screenMorphIn/Out`, cercle 0 → 160vmax, 420/380 ms).
+> Détails : ANIMATIONS-TECHNIQUES.md §3.
 
-```js
-function morphFabToModal() {
-  document.getElementById('morph-in').beginElement();
-}
+### 2.2 Carte → détail
 
-function morphModalToFab() {
-  document.getElementById('morph-out').beginElement();
-}
-```
+> Aucun morphing SVG : le détail d'historique est un écran plein (router),
+> la vidéo replay est affichée en `<video>` avec l'ObjectURL du blob.
 
-### 2.2 Morphing carte → détail (Hero Transition)
+### 2.3 Checkmark / succès
 
-```html
-<!-- SVG avec path morphable -->
-<svg id="card-svg" viewBox="0 0 320 180" class="card-svg">
-  <path id="card-path" 
-    d="M10 10 L310 10 Q320 10 320 20 L320 160 Q320 170 310 170 L10 170 Q0 170 0 160 L0 20 Q0 10 10 10"
-    fill="#1A1A1A">
-    <animate id="expand" attributeName="d"
-      from="M10 10 L310 10 Q320 10 320 20 L320 160 Q320 170 310 170 L10 170 Q0 170 0 160 L0 20 Q0 10 10 10"
-      to="M0 0 L384 0 Q384 0 384 0 L384 1080 Q384 1080 384 1080 L0 1080 Q0 1080 0 1080 L0 0 Q0 0 0 0"
-      dur="0.5s" fill="freeze" begin="indefinite" />
-  </path>
-</svg>
-```
-
-### 2.3 Checkmark animé (succès)
-
-```svg
-<svg id="check-svg" viewBox="0 0 48 48" width="48" height="48">
-  <circle cx="24" cy="24" r="20" fill="none" stroke="#22C55E" stroke-width="3" 
-    stroke-dasharray="126" stroke-dashoffset="126">
-    <animate attributeName="stroke-dashoffset" from="126" to="0" dur="0.4s" fill="freeze" />
-  </circle>
-  <path d="M14 24 L21 31 L34 17" fill="none" stroke="#22C55E" stroke-width="3"
-    stroke-dasharray="30" stroke-dashoffset="30">
-    <animate attributeName="stroke-dashoffset" from="30" to="0" dur="0.2s" begin="0.4s" fill="freeze" />
-  </path>
-</svg>
-```
+> Pas de check SVG animé : les succès sont des cartes de la grille Stats
+> (`.stats-achievements`) rendues par views.js — sans animation SVG dédiée.
 
 ---
 
@@ -417,109 +284,44 @@ function morphModalToFab() {
 
 ## 4. ANIMATIONS LOGO & SPLASH
 
-### 4.1 Logo animé (onde/vague)
+### 4.1 Logo animé (onde/vague) — CSS `d: path()`
 
-```svg
-<svg id="logo" viewBox="0 0 120 120" width="120" height="120">
-  <defs>
-    <linearGradient id="wave-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" stop-color="#E11D48" />
-      <stop offset="100%" stop-color="#FB7185" />
-    </linearGradient>
-  </defs>
-  <path id="wave-path" d="M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60" 
-    fill="none" stroke="url(#wave-grad)" stroke-width="8" stroke-linecap="round">
-    <animate attributeName="d" 
-      values="M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60;
-              M10 60 C 30 90, 50 90, 70 60 S 110 30, 110 60;
-              M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"
-      dur="3s" repeatCount="indefinite" />
-  </path>
-</svg>
+> État réel (animations.css) : l'onde est animée par **CSS `d: path()`**
+> (Chrome/Edge/Firefox) avec un **fallback Safari** en float (SVG `<path>`
+> statique + `logoFloat` translateY).
+
+```css
+.logo-path {
+  animation: logoWave 3s ease-in-out infinite;
+}
+@keyframes logoWave {
+  0%, 100% { d: path("M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"); }
+  50%      { d: path("M10 60 C 30 90, 50 90, 70 60 S 110 30, 110 60"); }
+}
+/* Fallback Safari : .splash-logo svg { animation: logoFloat 3s ... infinite; } */
 ```
 
-### 4.2 Splash loader
+### 4.2 Splash loader — barre CSS
 
-```svg
-<svg id="splash-loader" viewBox="0 0 200 40" width="200" height="40">
-  <rect x="0" y="15" width="4" height="10" rx="2" fill="#E11D48">
-    <animate attributeName="height" values="10;20;10" dur="1s" repeatCount="indefinite" />
-    <animate attributeName="y" values="15;10;15" dur="1s" repeatCount="indefinite" />
-  </rect>
-  <rect x="10" y="15" width="4" height="10" rx="2" fill="#E11D48">
-    <animate attributeName="height" values="10;20;10" dur="1s" begin="0.2s" repeatCount="indefinite" />
-    <animate attributeName="y" values="15;10;15" dur="1s" begin="0.2s" repeatCount="indefinite" />
-  </rect>
-  <rect x="20" y="15" width="4" height="10" rx="2" fill="#E11D48">
-    <animate attributeName="height" values="10;20;10" dur="1s" begin="0.4s" repeatCount="indefinite" />
-    <animate attributeName="y" values="15;10;15" dur="1s" begin="0.4s" repeatCount="indefinite" />
-  </rect>
-</svg>
+> État réel : barre horizontale animée par keyframe `splashLoad`
+> (screens.css, translateX -100 % → 350 %), durée du splash ~800 ms (P2.F
+> préchauffage idle — pas 2-3 s).
+
+```css
+@keyframes splashLoad {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
+}
 ```
 
 ---
 
-## 5. TRAINÉES & RIPPLES
+## 5. TRAINÉES (état réel — FluidDustParticle)
 
-### 5.1 Trainée (trail effect)
-
-```js
-class Trail {
-  constructor() {
-    this.points = [];
-    this.maxLength = 20;
-  }
-  
-  add(x, y) {
-    this.points.push({ x, y, alpha: 1 });
-    if (this.points.length > this.maxLength) {
-      this.points.shift();
-    }
-  }
-  
-  draw(ctx) {
-    for (let i = 0; i < this.points.length; i++) {
-      const p = this.points[i];
-      const progress = i / this.points.length;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, progress * 10, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(225, 29, 72, ${progress * 0.5})`;
-      ctx.fill();
-    }
-  }
-}
-```
-
-### 5.2 Ripple (ondulation)
-
-```js
-class Ripple {
-  constructor(x, y) {
-    this.x = x;
-    this.y = y;
-    this.radius = 0;
-    this.maxRadius = 100;
-    this.alpha = 1;
-  }
-  
-  update() {
-    this.radius += 3;
-    this.alpha = 1 - this.radius / this.maxRadius;
-  }
-  
-  draw(ctx) {
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(225, 29, 72, ${this.alpha})`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
-  
-  isDead() {
-    return this.alpha <= 0;
-  }
-}
-```
+> Il n'existe **pas** de classes `Trail` / `Ripple` dans le code : les
+> traînées de poussière des bras/jambes et les bursts sont portés par
+> `FluidDustParticle` (cercles colorés) et `MagicParticle` (emojis) — voir
+> §1.4 (signatures par geste, palettes `DUST_PALETTES`) et §1.1 ci-dessus.
 
 ---
 

@@ -3,6 +3,49 @@
 > Corrections appliquées lors de la mission « corriger le mode Fun et les défauts partagés ».
 > Chaque entrée : cause racine → correction → fichier(s) → test.
 
+## Passe 5 — CSP §14, axe-core, grammaire iOS, docs GSAP (2026-08-07)
+
+### §14 CSP posée et validée
+- **Cause** : aucune CSP (documenté SECURITY-STATUS, non bloquant en v1).
+- **Correction** : meta CSP exhaustive dans `index.html` — `default-src 'self'`,
+  `script-src 'self' 'wasm-unsafe-eval'` (ESM + WASM MediaPipe vendored),
+  `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
+  `font-src 'self' data: https://fonts.gstatic.com`, `img-src 'self' data: blob:`,
+  `media-src 'self' blob:` (replays), `connect-src 'self'` (WASM/.task locaux),
+  `worker-src 'self'`, `manifest-src 'self'`, `object-src 'none'`,
+  `base-uri 'self'`, `form-action 'self'`.
+- **Test** : `test-back-full.py` 26/26 (2 runs RÉELS MediaPipe + replays blob:)
+  + check-boot + version + a11y 9/9 — CONSOLE_ERRORS 0 (une directive trop
+  stricte ferait échouer les E2E).
+
+### axe-core + arbre d'accessibilité (proxy lecteur d'écran)
+- **Cause** : audit-a11y couvrait la statique + touch targets, sans moteur
+  de règles WCAG ni exposition lecteur d'écran.
+- **Correction** : axe-core **v4.10.2 vendored** (`tests/vendor/axe-core/`,
+  sha256 `b511cd9d…`, injecté par `page.evaluate` → non soumis à la CSP) +
+  volet C dans `audit-a11y.py` : axe WCAG A/AA sur 6 écrans + arbre AX CDP
+  (nom accessible de chaque interactif). **Audit 9/9**.
+- **Découvert par axe** (corrigé) :
+  - `user-scalable=no` du viewport → violation **WCAG 1.4.4** (zoom 200 %)
+    → retiré ;
+  - 5 toggles de Réglages sans nom accessible → `aria-label` ajoutés.
+
+### Refonte « grammaire iOS » + docs GSAP
+- **Cause** : DESIGN-SYSTEM/MOTION/TRANSITIONS/ANIMATIONS/EFFETS-VISUELS
+  décrivaient GSAP (bibliothèque jamais importée) + claims obsolètes
+  (splash 2-3 s, boutons ±, miniatures, 16 succès).
+- **Correction** : les 5 docs réécrites sur l'état réel (CSS keyframes 18+ +
+  Canvas 2D/RAF, tokens `--ease-*`, morphing clip-path `--morph-x/y`,
+  splash ~800 ms, 15 succès +1 spécial, historique sans miniatures).
+  CODE-DOCUMENTATION-DELTA.md : lignes GSAP/claims → **Résolu**.
+
+### Fichiers touchés
+`index.html`, `tests/vendor/axe-core/` (README + axe.min.js),
+`tests/audit-a11y.py`, `ANIMATIONS-TECHNIQUES.md`, `MOTION-DESIGN.md`,
+`TRANSITIONS.md`, `EFFETS-VISUELS.md`, `DESIGN-SYSTEM.md`, `SECURITY-STATUS.md`,
+`CODE-DOCUMENTATION-DELTA.md`, `AUDIT-CLOSURE.md`, `CHANGELOG-FIXES.md`.
+
+
 ## P0.A — Squelette / effets visuels alignés avec le corps (cause principale)
 
 **Cause racine** : les landmarks MediaPipe sont normalisés dans le repère de l'image

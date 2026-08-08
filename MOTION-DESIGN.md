@@ -1,7 +1,8 @@
 # MOTION DESIGN — Ori-Challenge
 
-> Micro-interactions, spring physics et morphing.
-> Basé sur Material Design 3 Expressive (adapté vanilla JS).
+> Micro-interactions et morphing en **CSS + RAF natif** (aucun GSAP — voir
+> CODE-DOCUMENTATION-DELTA.md). Basé sur Material Design 3 Expressive et la
+> « grammaire iOS » (springs physiques exprimés en cubic-bezier à overshoot).
 
 ---
 
@@ -9,56 +10,49 @@
 
 ### 1.1 Principe
 
-| Type | Usage | Easing |
-|------|-------|--------|
-| **Spatial** | Déplacement, scale, rotation (avec overshoot) | `elastic.out(amplitude, period)` |
-| **Effects** | Couleur, opacité (sans overshoot) | `power3.out` |
-| **Spatial Medium** | Overshoot plus doux (sheets, drawers) | `elastic.out(0.5, 0.3)` |
+| Type | Usage | Token CSS |
+|------|-------|-----------|
+| **Spatial** | Déplacement, scale, rotation (avec overshoot) | `--ease-spring` (overshoot prononcé) |
+| **Effects** | Couleur, opacité (sans overshoot) | `--ease-out` |
+| **Spatial Medium** | Overshoot plus doux (sheets, drawers) | `--ease-spring-standard` / `--ease-spring-expressive` |
 
-### 1.2 Tokens
+### 1.2 Tokens (design-system.css)
 
 ```css
 :root {
   /* Spatial (avec overshoot) */
-  --spring-spatial-stiffness: 300;
-  --spring-spatial-damping: 18;
-  --spring-spatial-mass: 1;
-
-  /* Spatial Medium (overshoot doux) */
-  --spring-spatial-medium-stiffness: 200;
-  --spring-spatial-medium-damping: 22;
-  --spring-spatial-medium-mass: 1;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-standard: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+  --ease-spring-expressive: cubic-bezier(0.22, 1.4, 0.36, 1);
 
   /* Effects (sans overshoot) */
-  --spring-effects-stiffness: 350;
-  --spring-effects-damping: 35;
-  --spring-effects-mass: 1;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+
+  /* Durées */
+  --dur-fast: 150ms;
+  --dur-normal: 300ms;
+  --dur-slow: 500ms;
 }
 ```
 
-### 1.3 Code GSAP
+### 1.3 Code réel (CSS)
 
-```js
-// Spatial (avec overshoot)
-gsap.to(el, {
-  x: 100,
-  ease: "elastic.out(1, 0.3)",
-  duration: 0.8
-});
+```css
+/* Spatial (avec overshoot) */
+.el {
+  transition: transform var(--dur-normal) var(--ease-spring);
+}
 
-// Effects (sans overshoot)
-gsap.to(el, {
-  opacity: 0,
-  ease: "power3.out",
-  duration: 0.3
-});
+/* Effects (sans overshoot) */
+.el {
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
 
-// Spatial Medium (overshoot doux)
-gsap.to(el, {
-  y: 0,
-  ease: "elastic.out(0.5, 0.3)",
-  duration: 0.5
-});
+/* Spatial Medium (overshoot doux) — sheets, drawers */
+.sheet {
+  transition: transform var(--dur-normal) var(--ease-spring-standard);
+}
 ```
 
 ---
@@ -148,56 +142,17 @@ gsap.to(el, {
 
 ### 2.3 Score Display
 
-| Événement | Animation |
-|-----------|-----------|
-| **Roulement** | Scale 1.3 → 1 (pop) |
-| **Dizaine** | Glow pulse + scale 1.5 |
-| **Record** | Confettis + glow intense |
+| Événement | Animation réelle |
+|-----------|------------------|
+| **Roulement** | Score mis à jour par la boucle RAF du run (pas de keyframe dédiée) |
+| **Dizaine** | Toast `🎉 +10 dizaine !` + explosion magique (Mode Magique) |
+| **Record** | Badge `🏆 Nouveau record !` + explosion magique au résultat |
 
-```css
-.score {
-  font-family: 'Archivo', sans-serif;
-  font-size: clamp(6rem, 28vw, 12rem);
-  font-weight: 850;
-  font-variation-settings: "wdth" 125;
-  color: var(--text);
-  text-shadow: var(--shadow-glow);
-  line-height: 0.8;
-}
-
-.score-hit {
-  animation: scoreHit var(--dur-normal) var(--ease-spring);
-}
-
-.score-dizaine {
-  animation: scoreDizaine 500ms var(--ease-spring);
-}
-
-.score-record {
-  animation: scoreRecord 800ms var(--ease-spring);
-}
-
-@keyframes scoreHit {
-  0% { transform: scale(1); }
-  40% { transform: scale(1.3); }
-  100% { transform: scale(1); }
-}
-
-@keyframes scoreDizaine {
-  0% { transform: scale(1); text-shadow: var(--shadow-glow); }
-  50% { transform: scale(1.5); text-shadow: 0 0 60px rgba(225,29,72,0.8); }
-  100% { transform: scale(1); text-shadow: var(--shadow-glow); }
-}
-
-@keyframes scoreRecord {
-  0% { transform: scale(1); }
-  20% { transform: scale(1.2); }
-  40% { transform: scale(0.9); }
-  60% { transform: scale(1.1); }
-  80% { transform: scale(0.95); }
-  100% { transform: scale(1); }
-}
-```
+> **Note** : les classes `.score-hit` / `.score-dizaine` / `.score-record`
+> (et leurs keyframes) **n'existent pas** dans le code réel (grep styles/*.css
+> = 0 résultat) — le style du score est `font-variation-settings wdth 125` +
+> `text-shadow: var(--shadow-glow)`, les célébrations passent par les toasts
+> et le Mode Magique (voir ANIMATIONS-TECHNIQUES.md §4.3).
 
 ### 2.4 Timer
 
@@ -327,13 +282,12 @@ gsap.to(el, {
 | **3** | Modal plein écran | 100% | 300ms |
 
 ```js
-// GSAP Flip
-const state = Flip.getState(fab);
-fab.classList.add('expanded');
-Flip.from(state, {
-  duration: 0.6,
-  ease: "power3.inOut"
-});
+// Morphing réel : clip-path + variables d'origine (router.js, animations.css)
+// Le router écrit --morph-x/--morph-y (origine du clic) puis bascule la classe.
+fab.style.setProperty('--morph-x', `${origin.x}px`);
+fab.style.setProperty('--morph-y', `${origin.y}px`);
+fab.classList.add('screen-morph-enter');
+// → keyframe screenMorphIn : clip-path: circle(0px → 160vmax) + scale/opacity
 ```
 
 ### 3.2 Carte → Détail (Hero)
@@ -358,21 +312,10 @@ document.startViewTransition(() => {
 | **2** | Cercle | Success | 400ms |
 | **3** | Checkmark | White | 200ms |
 
-```js
-gsap.to(btn, {
-  scale: 0.8,
-  duration: 0.2,
-  ease: "power2.in",
-  onComplete: () => {
-    gsap.to(btn, {
-      scale: 1.2,
-      backgroundColor: "#22C55E",
-      duration: 0.3,
-      ease: "elastic.out(1, 0.3)"
-    });
-  }
-});
-```
+> **Non implémenté** : le morphing bouton → checkmark n'existe pas dans le
+> code réel (pas de `.btn-success` / `btnSuccess`). Le CTA « Lancer » utilise
+> `:active { transform: scale(0.97) }` + le focus `outline` — le success est
+> la transition d'écran vers countdown/run.
 
 ---
 
