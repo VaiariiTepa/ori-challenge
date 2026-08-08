@@ -78,7 +78,6 @@ const fun = {
   challengeCount: 0,
   lastMovementT: 0,
   lastMoveSlot: -1,  // P1.C bis : créneau 150 ms du gate d'événements (FPS-indépendant)
-  effortSmooth: 0,    // lissage EMA de l'effort du spawn de score (anti-clignotement densité)
   prevT: null,        // P1.C : timestamp précédent (ms) pour vélocités/s (sentinelle null)
   typeActiveUntil: {}, // P1-1 : fenêtre 500 ms des types encore actifs
   result: null,
@@ -424,7 +423,7 @@ function startFunRun() {
   fun.prevT = null;      // P1.C : repart de zéro (pas de dt abusif au 1er tick)
   fun.lastMovementT = 0; // P1.C bis : reset du gate entre deux runs
   fun.lastMoveSlot = -1; // P1.C bis : reset du créneau (état module partagé)
-  fun.effortSmooth = 0;  // lissage effort remis à zéro (pas de densité héritée d'un run précédent)
+  magic.resetSmooth();   // lissage effort remis à zéro (pas de densité héritée d'un run précédent)
   fun.typeActiveUntil = {}; // P1-1 : fenêtre de types actifs remise à neuf
   funSmooth = null;       // P2-4 : filtres OneEuro neufs par run
   funRunning = true;      // P1.D : cycle de vie de la boucle
@@ -612,11 +611,10 @@ function tickFun(t) {
       for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
       const anchor = lm[anchorIdx] || lm[23];
       const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
-      // Lissage temporel (EMA 0.4) : un geste irrégulier fait osciller `best`
-      // d'une frame à l'autre — l'effort lissé évite que la densité du spawn
-      // de score clignote (même règle que les signatures magiques).
-      fun.effortSmooth += 0.4 * (effortRaw - fun.effortSmooth);
-      const effort = fun.effortSmooth;
+      // Lissage temporel ADAPTATIF (magic.smooth, même règle que les signatures
+      // magiques) : un geste irrégulier fait osciller `best` d'une frame à
+      // l'autre — l'effort lissé évite que la densité du spawn de score clignote.
+      const effort = magic.smooth('effort', effortRaw);
       // countForIntensity : entrée 1..5 → 3..5 emojis (6..8 en Fun boosté) —
       // un geste léger reste visible, un geste violent double presque.
       magic.trigger(anchor, 1 + Math.round(effort * 4));

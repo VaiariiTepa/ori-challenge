@@ -54,16 +54,18 @@ function lockPortrait() {
  * scaleX(-1) on the <video> and the overlay canvas"). Le score/timer restent
  * en <div> (non inversés) ; seuls la vidéo et les canvas squelette/particules
  * sont reflétés pour correspondre à l'effet miroir attendu en caméra frontale.
+ *
+ * P0-4 : le miroir des canvas est appliqué par CLASSE sur les conteneurs
+ * (#cal-video-host / #run-stage) et non en style inline par canvas : un canvas
+ * créé APRÈS l'ouverture de la caméra (ex. #magic-canvas au start du run)
+ * hérite automatiquement du miroir. Rappeler applyMirror() après chaque
+ * réattachement (attachVideoToStage, création du canvas magique).
  */
 function applyMirror() {
   try {
     video.style.transform = mirror ? 'scaleX(-1)' : '';
     const hosts = [...document.querySelectorAll('#cal-video-host, #run-stage')];
-    hosts.forEach((h) => {
-      h.querySelectorAll('canvas').forEach((c) => {
-        c.style.transform = mirror ? 'scaleX(-1)' : '';
-      });
-    });
+    hosts.forEach((h) => h.classList.toggle('mirrored', mirror));
   } catch { /* ignore */ }
 }
 
@@ -96,7 +98,7 @@ async function openCamera(opts = {}) {
         facingMode: { ideal: useFacing },
         width: { ideal: 720 },
         height: { ideal: 1280 },
-        frameRate: { ideal: 60 }
+        frameRate: { ideal: 30 } // P2-8 : inférence plafonnée à 24 Hz, enregistrement 30 fps → 60 fps inutile (batterie)
       }
     };
     if (deviceId) {
@@ -231,7 +233,12 @@ function pickMime() {
 }
 
 function startRec(audioStream) {
-  if (!recording.on || !window.MediaRecorder || !video.videoWidth) return;
+  // Pas de garde sur video.videoWidth : sous charge, les métadonnées peuvent
+  // ne pas être prêtes au moment du start alors que la caméra est ouverte —
+  // un skip silencieux priverait le run de replay et de partage. Le canvas
+  // d'enregistrement a des dimensions fixes (540×960) : paintRec gère
+  // videoWidth 0 (drawImage en try/catch), l'enregistrement démarre quand même.
+  if (!recording.on || !window.MediaRecorder) return;
   try {
     if (!recording.canvas) {
       recording.canvas = document.createElement('canvas');
@@ -261,9 +268,11 @@ function startRec(audioStream) {
 
 /* paintRec : appelé à chaque frame du run — dessine vidéo + squelette + score + timer.
    La vidéo, le squelette et les ancres partagent le MÊME transform de surface
-   (cover 540×960, source = dimensions vidéo réelle). */
+   (cover 540×960, source = dimensions vidéo réelle).
+   P0-6 : `label` est paramétrable (le libellé « FA'ARAPU » était en dur pour
+   TOUS les modes → replay Fun/Rythmé mal étiquetés). */
 let lastLandmarks = null;
-function paintRec({ landmarks, count, startAt, duration, fps }) {
+function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU" }) {
   if (!recording.on || !recording.canvas) return; // garde : pas de surface d'enregistrement
   const ctx = recording.ctx;
   const W = recording.canvas.width;
@@ -302,7 +311,7 @@ function paintRec({ landmarks, count, startAt, duration, fps }) {
   ctx.fillText(String(count), W / 2, 80);
   ctx.fillStyle = '#FF5A05';
   ctx.font = 'bold 16px Archivo, system-ui, sans-serif';
-  ctx.fillText("FA'ARAPU", W / 2, 108);
+  ctx.fillText(label, W / 2, 108);
 
   // Timer overlay
   const remain = Math.max(0, duration - (Date.now() - startAt));
@@ -470,5 +479,5 @@ export {
   overlay, recording,
   openCamera, closeCamera, nextCamera,
   cameraError, startRec, paintRec, stopRec,
-  setLastLandmarks, drawSkeleton, getCameraState
+  setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 };

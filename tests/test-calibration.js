@@ -13,7 +13,7 @@ globalThis.localStorage = {
   removeItem: (k) => { store.delete(k); }
 };
 
-const { CAL_SCHEMA_VERSION, cameraKey, normalizeCalibration, isCalibrationValidForCamera } = await import('../modules/calibration.js');
+const { CAL_SCHEMA_VERSION, cameraKey, normalizeCalibration, isCalibrationValidForCamera, needsRecalibration, calibrationFromCounter, calTimeoutElapsed } = await import('../modules/calibration.js');
 
 let passed = 0, failed = 0;
 function assert(name, cond, detail = '') {
@@ -65,6 +65,50 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
   // ancienne calib sans cameraKey : on admet (migration)
   const legacy = normalizeCalibration({ calAmp: 0.08 });
   assert('ancienne sans cam → acceptée', isCalibrationValidForCamera(legacy, otherCam) === true);
+}
+
+/* --- 6. P0-1 : calTimeoutElapsed — même horloge (performance) que le tick --- */
+{
+  assert('timeout : pas écoulé avant 12 s', calTimeoutElapsed(1000, 0) === false);
+  assert('timeout : écoulé après 12 s', calTimeoutElapsed(13000, 0) === true);
+  assert('timeout : limite personnalisée', calTimeoutElapsed(5000, 0, 4000) === true);
+  // Le bug historique (Date.now vs performance.now) donnait un diff négatif :
+  // la fonction doit être appelée avec la MÊME horloge — un diff négatif ne
+  // doit PAS être considéré comme écoulé (garde anti-régression du mixing).
+  assert('timeout : diff négatif jamais écoulé', calTimeoutElapsed(-5000, 0) === false);
+}
+
+/* --- 7. P0-3 : needsRecalibration branché sur les points d'entrée --- */
+{
+  const calEnv = normalizeCalibration({ schemaVersion: 2, calAmp: 0.08, cameraKey: 'environment:720x1280', facingMode: 'environment' });
+  const calUser = normalizeCalibration({ schemaVersion: 2, calAmp: 0.08, cameraKey: 'user:720x1280', facingMode: 'user' });
+  // getCameraState() expose `facing` (le helper l'adapte en facingMode)
+  const camEnv = { facing: 'environment', videoWidth: 720, videoHeight: 1280 };
+  const camUser = { facing: 'user', videoWidth: 720, videoHeight: 1280 };
+  assert('pas de calib → recalibration requise', needsRecalibration(null, camEnv) === true);
+  assert('calib valide → départ direct OK', needsRecalibration(calEnv, camEnv) === false);
+  assert('flip (user) → recalibration requise', needsRecalibration(calEnv, camUser) === true);
+  // Caméra jamais ouverte (videoWidth 0) : on compare au moins le facing
+  assert('facing différent + dims 0 → recalibration', needsRecalibration(calEnv, { facing: 'user', videoWidth: 0 }) === true);
+  assert('facing identique + dims 0 → OK', needsRecalibration(calEnv, { facing: 'environment', videoWidth: 0 }) === false);
+  // Ancienne calib sans facingMode : admise (migration, pas de blocage à froid)
+  const legacy = normalizeCalibration({ calAmp: 0.08 });
+  assert('calib legacy → admise', needsRecalibration(legacy, camUser) === false);
+  // Caméra inconnue (pas de facing) → on ne bloque pas
+  assert('caméra inconnue → admise', needsRecalibration(calEnv, { videoWidth: 720 }) === false);
+}
+
+/* --- 8. P2-2 : calibrationFromCounter — schema v2 complet --- */
+{
+  const counterStub = { calAmp: 0.08, cycles: [{ conf: 0.9 }, { conf: 0.8 }, { conf: 0.7 }] };
+  const cam = { facing: 'environment', videoWidth: 720, videoHeight: 1280 };
+  const cal = calibrationFromCounter(counterStub, cam);
+  assert('schemaVersion = 2', cal.schemaVersion === CAL_SCHEMA_VERSION);
+  assert('calAmp préservé', cal.calAmp === 0.08);
+  assert('quality = moyenne des conf', Math.abs(cal.quality - 0.8) < 1e-9, `q=${cal.quality}`);
+  assert('cameraKey construit', cal.cameraKey === 'environment:720x1280', cal.cameraKey);
+  assert('facingMode/videoWidth/videoHeight posés', cal.facingMode === 'environment' && cal.videoWidth === 720 && cal.videoHeight === 1280);
+  assert('modelVersion posé', cal.modelVersion === 'pose_landmarker_lite');
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

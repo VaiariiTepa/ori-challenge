@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — ASSEMBLAGE UNIQUE DE TOUS LES FICHIERS (état final)
-Généré le 2026-08-07 17:17
+Généré le 2026-08-07 17:51
 Racine : C:\xampp\htdocs\ori-challenge
 Assemblage unique de TOUS les fichiers texte (code + docs + tests), préfixés de
 leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task, images, audio).
@@ -1315,7 +1315,8 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 
 | Cause | Correction | Test |
 |---|---|---|
-| **Densité clignotante sur geste irrégulier** : la vitesse brute oscille d'une frame à l'autre (ex. dust bras 1..2 cercles alternés, épaules 1..3) — la densité des signatures et du spawn de score semblait pulsait au lieu de suivre l'effort | `magic.js` : `_smooth(key, raw)` — moyenne glissante exponentielle (EMA α=0,4) par geste (`_intSmooth`, reset dans `clear()`) ; **seed `?? raw` : le 1er geste d'un run passe à pleine force (pas de ramp-in atténué sur le clap d'ouverture)** ; appliquée à TOUTES les intensités de `processLandmarks` (clap, tête, genoux, bras, jambes, épaules, roulis + demi-tour hanches, tronc) avec décroissance vers 0 quand le geste est inactif (raw=0 — y compris `hipDir` sur frames sans demi-tour et `clap` pendant une perte de mains) ; `fun.js` : `fun.effortSmooth` (EMA) sur l'effort du spawn de score, reset au startRun | `test-magic-triggers.js` 59/59 : seed pleine force, geste constant stable, échantillon faible atténué, décroissance inactif, clés indépendantes, reset clear |
+| **Densité clignotante sur geste irrégulier** : la vitesse brute oscille d'une frame à l'autre (ex. dust bras 1..2 cercles alternés, épaules 1..3) — la densité des signatures et du spawn de score semblait pulsait au lieu de suivre l'effort | `magic.js` : `smooth(key, raw)` — moyenne glissante exponentielle (EMA) par geste (`_intSmooth`, reset dans `clear()` + `resetSmooth()` public au début de run) ; **seed `?? raw` : le 1er geste d'un run passe à pleine force (pas de ramp-in atténué sur le clap d'ouverture)** ; appliquée à TOUTES les intensités de `processLandmarks` (clap, tête, genoux, bras, jambes, épaules, roulis + demi-tour hanches, tronc) avec décroissance vers 0 quand le geste est inactif (raw=0 — y compris `hipDir` sur frames sans demi-tour et `clap` pendant une perte de mains) ; `fun.js` : effort du spawn de score via `magic.smooth('effort')`, `magic.resetSmooth()` au startRun | `test-magic-triggers.js` 59/59 : seed pleine force, geste constant stable, échantillon faible atténué, décroissance inactif, clés indépendantes, reset clear |
+| **Alpha FIXE (0,4)** : un compromis moyen — trop réactif sur un geste hésitant (densité instable), trop lisse sur un geste décisif (l'effort traîne derrière le mouvement) | **alpha ADAPTATIF** : `trend` (EMA du delta, direction persistante) vs `jitter` (EMA de |delta|, activité totale) → `conf = min(1, |trend|/(jitter+1e-6))` (SNR) → `alpha = 0.15 + 0.6*conf` — geste DÉCISIF (accélère dans le même sens) → conf ≈ 1 → alpha haut (0,75, réactivité, lag minimal ~0.03) ; geste HÉSITANT (oscille) → trend ≈ 0 → alpha bas (0,15, lissage fort) ; convergence asymptotique vers le brut constant. **Piège évité (review)** : `|trend|/(|trend|+jitter)` est TOUJOURS ≤ 0,5 par inégalité triangulaire → alpha 0,45 max, l'adaptivité n'aurait quasi rien changé (l'ancien fixe était 0,4) — le SNR est la bonne formule | `test-magic-triggers.js` 62/62 : hésitant → reste ~0,5 (atténuation), décisif → suit le brut (> 0,9), brut constant → convergence 1e-3 |
 | Risque de régression score : le lissage pourrait toucher le score si l'intensité y était utilisée | lissage purement VISUEL (les signatures et le spawn prennent l'intensité lissée, le score reste calculé sur les compteurs/multipliers bruts) | `test-fun-fps-e2e.py` écart 0,00 % (8700/8700/8700) |
 
 ## Passe callouts de gestes (2026-08-07) — import prototype AI Studio
@@ -2143,15 +2144,25 @@ de rapprochement élevée) produit plus de cercles dorés qu'un clap léger :
 | Dizaine Fun | effort = vitesse max du joint (0,5→3 u/s) | explosion 50-100 % du count (100-200 % Fun) |
 | Explosion finale (record) | ratio score/record (0→1 ; record battu ou 1er run → 1) | explosion 50-100 % du count |
 
-> **Lissage temporel (EMA 0,4)** : chaque intensité de geste est lissée par une
-> moyenne glissante exponentielle (`_smooth(key, raw)`, `_intSmooth`) — un geste
-> irrégulier fait osciller la vitesse d'une frame à l'autre, ce qui ferait
-> CLIGNOTER la densité (ex. dust 1..2 cercles alternés). L'EMA atténue les sauts,
-> converge si le geste persiste et retombe progressivement vers 0 quand le geste
-> s'arrête (raw=0). Appliqué à : clap, tête, genoux, bras, jambes, épaules,
-> roulis + demi-tour hanches, tronc, et l'effort du spawn de score Fun
-> (`fun.effortSmooth`). Purement VISUEL — le score n'en dépend pas
-> (test-fun-fps-e2e : écart 0,00 %).
+> **Lissage temporel ADAPTATIF** : chaque intensité de geste est lissée par une
+> moyenne glissante exponentielle à **alpha dynamique** (`smooth(key, raw)`,
+> état `_intSmooth`) — un geste irrégulier fait osciller la vitesse d'une frame
+> à l'autre, ce qui ferait CLIGNOTER la densité (ex. dust 1..2 cercles alternés).
+> L'alpha s'adapte à la cohérence du geste via un rapport signal/bruit : on suit
+> `trend` (EMA du delta, direction persistante) et `jitter` (EMA de |delta|,
+> activité totale) → `conf = min(1, |trend|/(jitter+1e-6))` →
+> `alpha = 0.15 + 0.6*conf`. (Ne PAS utiliser |trend|/(|trend|+jitter) : par
+> l'inégalité triangulaire |EMA(d)| ≤ EMA(|d|), ce rapport plafonne à 0,5 →
+> alpha 0,45, le « décisif → alpha haut » ne serait pas délivré.)
+> **Geste décisif** (le brut accélère dans le même sens) → conf ≈ 1 → alpha HAUT (0,75) :
+> l'effort est suivi immédiatement. **Geste hésitant** (le brut oscille) → alpha
+> BAS (0,15) : les oscillations sont absorbées, la densité reste stable. La
+> valeur retombe progressivement vers 0 quand le geste s'arrête (raw=0) et le
+> 1er geste d'un run passe à pleine force (seed `?? raw`, pas de ramp-in).
+> Appliqué à : clap, tête, genoux, bras, jambes, épaules, roulis + demi-tour
+> hanches, tronc, et l'effort du spawn de score Fun (`magic.smooth('effort')`,
+> reset via `resetSmooth()` au startRun). Purement VISUEL — le score n'en
+> dépend pas (test-fun-fps-e2e : écart 0,00 %).
 
 > Plages LARGES volontairement : `dt` est clampé à max 1/8 s et un clap traverse
 > ≥ 0,4 unités → la vitesse réelle dépasse presque toujours 3 u/s ; un max trop
@@ -7933,7 +7944,6 @@ const fun = {
   challengeCount: 0,
   lastMovementT: 0,
   lastMoveSlot: -1,  // P1.C bis : créneau 150 ms du gate d'événements (FPS-indépendant)
-  effortSmooth: 0,    // lissage EMA de l'effort du spawn de score (anti-clignotement densité)
   prevT: null,        // P1.C : timestamp précédent (ms) pour vélocités/s (sentinelle null)
   typeActiveUntil: {}, // P1-1 : fenêtre 500 ms des types encore actifs
   result: null,
@@ -8279,7 +8289,7 @@ function startFunRun() {
   fun.prevT = null;      // P1.C : repart de zéro (pas de dt abusif au 1er tick)
   fun.lastMovementT = 0; // P1.C bis : reset du gate entre deux runs
   fun.lastMoveSlot = -1; // P1.C bis : reset du créneau (état module partagé)
-  fun.effortSmooth = 0;  // lissage effort remis à zéro (pas de densité héritée d'un run précédent)
+  magic.resetSmooth();   // lissage effort remis à zéro (pas de densité héritée d'un run précédent)
   fun.typeActiveUntil = {}; // P1-1 : fenêtre de types actifs remise à neuf
   funSmooth = null;       // P2-4 : filtres OneEuro neufs par run
   funRunning = true;      // P1.D : cycle de vie de la boucle
@@ -8467,11 +8477,10 @@ function tickFun(t) {
       for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
       const anchor = lm[anchorIdx] || lm[23];
       const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
-      // Lissage temporel (EMA 0.4) : un geste irrégulier fait osciller `best`
-      // d'une frame à l'autre — l'effort lissé évite que la densité du spawn
-      // de score clignote (même règle que les signatures magiques).
-      fun.effortSmooth += 0.4 * (effortRaw - fun.effortSmooth);
-      const effort = fun.effortSmooth;
+      // Lissage temporel ADAPTATIF (magic.smooth, même règle que les signatures
+      // magiques) : un geste irrégulier fait osciller `best` d'une frame à
+      // l'autre — l'effort lissé évite que la densité du spawn de score clignote.
+      const effort = magic.smooth('effort', effortRaw);
       // countForIntensity : entrée 1..5 → 3..5 emojis (6..8 en Fun boosté) —
       // un geste léger reste visible, un geste violent double presque.
       magic.trigger(anchor, 1 + Math.round(effort * 4));
@@ -9338,21 +9347,47 @@ class MagicSystem {
     return Math.round(min + t * (max - min));
   }
 
-  /** Lissage temporel de l'intensité (moyenne glissante exponentielle) :
-   *  un geste irrégulier fait osciller la vitesse d'une frame à l'autre, ce
-   *  qui ferait CLIGNOTER la densité des signatures (ex. dust 1..2 cercles par
-   *  point alternés). `key` identifie le geste, `raw` est l'intensité brute
-   *  0..1 de la frame. Passer raw=0 quand le geste est INACTIF → la valeur
-   *  retombe progressivement (pas de saut au prochain geste). Note : lissage
-   *  purement VISUEL — le score n'en dépend pas (prouvé par test-fun-fps-e2e,
-   *  écart 0,00 %). */
-  _smooth(key, raw) {
-    // Seed = premier échantillon à pleine force (pas de ramp-in : le 1er geste
-    // d'un run ne doit PAS être atténué — `?? raw` au lieu de `?? 0`).
-    const prev = this._intSmooth[key] ?? raw;
-    const v = prev + 0.4 * (raw - prev);
-    this._intSmooth[key] = v;
-    return v;
+  /** Lissage temporel ADAPTATIF de l'intensité (moyenne glissante exponentielle) :
+   *  un geste irrégulier fait osciller la vitesse d'une frame à l'autre, ce qui
+   *  ferait CLIGNOTER la densité des signatures (ex. dust 1..2 cercles par point
+   *  alternés). L'alpha n'est PAS fixe — il s'adapte à la cohérence du geste :
+   *    - geste DÉCISIF (le brut accélère toujours dans le même sens) → alpha HAUT
+   *      (0.75) : l'effort est suivi immédiatement (réactivité) ;
+   *    - geste HÉSITANT (le brut oscille) → alpha BAS (0.15) : la densité reste
+   *      stable (lissage fort), les oscillations sont absorbées ;
+   *  Mécanique : on suit `trend` (EMA du delta, direction persistante) et
+   *  `jitter` (EMA de |delta|, activité totale). Le rapport signal/bruit est un
+   *  SNR : `conf = min(1, |trend| / (jitter + 1e-6))` → alpha = 0.15 + 0.6*conf.
+   *  ATTENTION : ne PAS utiliser |trend|/(|trend|+jitter) — par l'inégalité
+   *  triangulaire |EMA(d)| ≤ EMA(|d|), ce rapport est TOUJOURS ≤ 0,5 → alpha
+   *  plafonnerait à 0,45 (à peine au-dessus de l'ancien fixe 0,4, le « geste
+   *  décisif → alpha haut » ne serait pas délivré). Avec le SNR, un geste à
+   *  direction constante → conf = 1 → alpha 0,75 ; un geste oscillant →
+   *  trend → 0 → conf ≈ 0 → alpha 0,15. `key` identifie le geste, `raw` est
+   *  l'intensité brute 0..1 de la frame. Passer raw=0 quand le geste est
+   *  INACTIF → la valeur retombe progressivement (pas de saut au prochain
+   *  geste). Note : lissage purement VISUEL — le score n'en dépend pas
+   *  (test-fun-fps-e2e, écart 0,00 %). */
+  smooth(key, raw) {
+    let st = this._intSmooth[key];
+    if (!st) {
+      // Seed = premier échantillon à pleine force (pas de ramp-in : le 1er
+      // geste d'un run ne doit PAS être atténué).
+      st = this._intSmooth[key] = { v: raw, trend: 0, jitter: 0 };
+      return raw;
+    }
+    const d = raw - st.v;
+    st.trend += 0.3 * (d - st.trend);
+    st.jitter += 0.3 * (Math.abs(d) - st.jitter);
+    const conf = Math.min(1, Math.abs(st.trend) / (st.jitter + 1e-6));
+    const alpha = 0.15 + 0.6 * conf;
+    st.v += alpha * d;
+    return st.v;
+  }
+
+  /** Remet à zéro l'état de lissage des intensités (début de run). */
+  resetSmooth() {
+    this._intSmooth = {};
   }
 
   /**
@@ -9656,7 +9691,7 @@ class MagicSystem {
             // Frames sans demi-tour → raw 0 → la valeur décroît (pas de
             // contamination d'un fa'arapu fort sur un faible bien plus tard).
             const turnRaw = turn ? this._normalizeSpeed(Math.abs(vx) / dt, 0.5, 4) : 0;
-            const turnInt = this._smooth('hipDir', turnRaw);
+            const turnInt = this.smooth('hipDir', turnRaw);
             if (turn) {
               this.hipJet({ x: midHipX, y: midHipY }, turnInt);
               this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
@@ -9671,7 +9706,7 @@ class MagicSystem {
     //    le roulis s'accélère.
     const hipSpeed = (speedOf(23) + speedOf(24)) / 2;
     const hipRaw = hipSpeed > 0.9 && hl && hr ? this._normalizeSpeed(hipSpeed, 0.9, 4) : 0;
-    const hipInt = this._smooth('hipRoll', hipRaw);
+    const hipInt = this.smooth('hipRoll', hipRaw);
     if (hipRaw > 0 && (now - this._lastHipJetT) > 350) {
       this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 }, hipInt);
       this._lastHipJetT = now;
@@ -9682,7 +9717,7 @@ class MagicSystem {
     const nose = P(0);
     const headSpeed = nose ? speedOf(0) : 0;
     const headRaw = nose && headSpeed > 0.55 ? this._normalizeSpeed(headSpeed, 0.55, 4) : 0;
-    const headInt = this._smooth('head', headRaw);
+    const headInt = this.smooth('head', headRaw);
     if (headRaw > 0) {
       this.crownHalo({ x: nose.x, y: nose.y }, headInt);
       this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
@@ -9696,7 +9731,7 @@ class MagicSystem {
       const p = P(i);
       const s = p ? speedOf(i) : 0;
       const shRaw = p && s > 0.8 ? this._normalizeSpeed(s, 0.8, 2) : 0;
-      const shInt = this._smooth('shoulder' + i, shRaw);
+      const shInt = this.smooth('shoulder' + i, shRaw);
       if (shRaw > 0) this.trail(p, 1 + Math.round(shInt * 2), 'arm');
     }
     // 3 bis. TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se
@@ -9717,7 +9752,7 @@ class MagicSystem {
         const torsoSpeed = Math.abs(cx - this._prevTorsoCx) / dt;
         if (torsoSpeed > 0.85) torsoRaw = this._normalizeSpeed(torsoSpeed, 0.85, 4);
       }
-      const torsoInt = this._smooth('torso', torsoRaw);
+      const torsoInt = this.smooth('torso', torsoRaw);
       if (torsoRaw > 0 && (now - this._lastTorsoT) > 800) {
         this._lastTorsoT = now;
         this.torsoAura({ x: cx, y: (sL.y + sR.y) / 2 }, torsoInt);
@@ -9726,7 +9761,7 @@ class MagicSystem {
       this._prevTorsoCx = cx;
     } else {
       this._prevTorsoCx = undefined;
-      this._smooth('torso', 0);
+      this.smooth('torso', 0);
     }
 
     // 4. Poussière magique COLORÉE par zone : BRAS (coudes 13/14 + poignets
@@ -9745,7 +9780,7 @@ class MagicSystem {
       }
     }
     const armRaw = armPts.length ? this._normalizeSpeed(armMaxSpeed, 0.45, 3) : 0;
-    const armInt = this._smooth('arm', armRaw);
+    const armInt = this.smooth('arm', armRaw);
     if (armPts.length) this.dust(armPts, 'arm', armInt);
     const legPts = [];
     let legMaxSpeed = 0;
@@ -9758,7 +9793,7 @@ class MagicSystem {
       }
     }
     const legRaw = legPts.length ? this._normalizeSpeed(legMaxSpeed, 0.45, 3) : 0;
-    const legInt = this._smooth('leg', legRaw);
+    const legInt = this.smooth('leg', legRaw);
     if (legPts.length) this.dust(legPts, 'leg', legInt);
     // Genoux rapides → étincelles bilatérales + callout (débouncé).
     // Intensité = somme des vitesses (1.5..4.5 u/s → 0..1) → densité des bursts.
@@ -9768,7 +9803,7 @@ class MagicSystem {
     const ra = P(28);
     const kneeSpeedSum = lk && rk ? speedOf(25) + speedOf(26) : 0;
     const kneeRaw = lk && rk && kneeSpeedSum > 1.5 ? this._normalizeSpeed(kneeSpeedSum, 1.5, 8) : 0;
-    const kneeInt = this._smooth('knee', kneeRaw);
+    const kneeInt = this.smooth('knee', kneeRaw);
     if (kneeRaw > 0) {
       this.kneeSparks(lk, rk, kneeInt);
       this.callout({ x: (lk.x + rk.x) / 2, y: (lk.y + rk.y) / 2 }, 'GENOUX ! ⚡', '#00FF41', 'knee');
@@ -9802,7 +9837,7 @@ class MagicSystem {
         const closingSpeed = closing / Math.max(dt, 0.016); // unités/s
         const clapRaw = (distN < 0.45 && prevDistN > 0.45 && closingSpeed > 0.35)
           ? this._normalizeSpeed(closingSpeed, 0.35, 12) : 0;
-        const clapInt = this._smooth('clap', clapRaw);
+        const clapInt = this.smooth('clap', clapRaw);
         if (clapRaw > 0 && (now - this._lastClapT) > 300) {
           // Intensité = vitesse de rapprochement (0.35..12 u/s → 0..1),
           // LISSÉE (EMA) : 2 claps rapprochés ont des densités proches.
@@ -9845,7 +9880,7 @@ class MagicSystem {
       // à la réapparition (les mains réapparaissent souvent déjà proches).
       // L'intensité clap décroît aussi pendant la perte (cohérence avec le tronc).
       this._prevClapDistN = undefined;
-      this._smooth('clap', 0);
+      this.smooth('clap', 0);
     }
 
     // Mémorise tous les joints suivis pour la frame suivante
@@ -19087,34 +19122,61 @@ console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, tra
   assert('aucun callout quand désactivé', magic.callouts.length === 0);
 }
 
-/* --- 9. Lissage temporel EMA de l'intensité (anti-clignotement densité) --- */
+/* --- 9. Lissage temporel ADAPTATIF de l'intensité (anti-clignotement densité) --- */
 {
   resetSystem();
   magic.attach(canvas);
   // Seed : le 1er échantillon passe à PLEINE force (pas de ramp-in sur le 1er
   // geste d'un run — le premier clap d'une session ne doit pas être atténué).
-  const s1 = magic._smooth('k', 1.0);
-  assert('_smooth : 1er échantillon à pleine force (seed raw)', Math.abs(s1 - 1.0) < 1e-9, `s1=${s1}`);
+  const s1 = magic.smooth('k', 1.0);
+  assert('smooth : 1er échantillon à pleine force (seed raw)', Math.abs(s1 - 1.0) < 1e-9, `s1=${s1}`);
   // Geste constant : reste constant (pas de clignotement)
-  const s2 = magic._smooth('k', 1.0);
-  assert('_smooth : geste constant → valeur stable', Math.abs(s2 - 1.0) < 1e-9, `s2=${s2}`);
+  const s2 = magic.smooth('k', 1.0);
+  assert('smooth : geste constant → valeur stable', Math.abs(s2 - 1.0) < 1e-9, `s2=${s2}`);
   // Geste irrégulier : un échantillon faible est ATTUÉNU (0.2 brut → lissé > 0.2)
-  const s3 = magic._smooth('k', 0.2);
-  assert('_smooth : échantillon faible atténué (pas de chute brutale)',
+  const s3 = magic.smooth('k', 0.2);
+  assert('smooth : échantillon faible atténué (pas de chute brutale)',
     s3 > 0.2 && s3 < s2, `s3=${s3}`);
   // Inactif (0) → décroissance progressive vers 0
-  const s4 = magic._smooth('k', 0);
-  const s5 = magic._smooth('k', 0);
-  assert('_smooth : décroît quand inactif', s5 < s4 && s4 < s3, `s4=${s4} s5=${s5}`);
+  const s4 = magic.smooth('k', 0);
+  const s5 = magic.smooth('k', 0);
+  assert('smooth : décroît quand inactif', s5 < s4 && s4 < s3, `s4=${s4} s5=${s5}`);
   // Clés indépendantes (un geste ne pollue pas l'autre)
-  magic._smooth('k', 1.0);
-  const other = magic._smooth('other', 1.0);
-  assert('_smooth : clés indépendantes', Math.abs(other - 1.0) < 1e-9, `other=${other}`);
+  magic.smooth('k', 1.0);
+  const other = magic.smooth('other', 1.0);
+  assert('smooth : clés indépendantes', Math.abs(other - 1.0) < 1e-9, `other=${other}`);
   // Reset par clear() (disable) — pas d'intensité héritée d'un run précédent
   magic.clear();
-  const afterClear = magic._smooth('k', 1.0);
-  assert('_smooth : repart à pleine force après clear (pas de mémoire inter-run)',
+  const afterClear = magic.smooth('k', 1.0);
+  assert('smooth : repart à pleine force après clear (pas de mémoire inter-run)',
     Math.abs(afterClear - 1.0) < 1e-9, `afterClear=${afterClear}`);
+
+  // --- ALPHA ADAPTATIF : geste HÉSITANT vs DÉCISIF ---
+  // Hésitant : le brut oscille (0 → 1 → 0 → 1…) → trend ≈ 0, jitter élevé →
+  // conf ≈ 0 → alpha BAS (0.15) : la valeur lissée reste proche de la moyenne
+  // et n'amplifie pas les oscillations.
+  resetSystem();
+  magic.attach(canvas);
+  let hes = 0.5;
+  for (let i = 0; i < 12; i++) hes = magic.smooth('hes', i % 2 ? 1 : 0);
+  assert('alpha adaptatif : geste hésitant → forte atténuation (reste ~0.5)',
+    hes > 0.4 && hes < 0.6, `hes=${hes}`);
+
+  // Décisif : le brut MONTE de façon monotone (0.1 → 1.0) → trend ≈ jitter →
+  // conf = min(1, |trend|/jitter) ≈ 1 → alpha HAUT (0.75) : la valeur suit le
+  // brut avec un retard minimal (lag ≈ pas×(1-α)/α ≈ 0.033 à α=0.75).
+  resetSystem();
+  magic.attach(canvas);
+  let dec = 0;
+  for (let i = 1; i <= 10; i++) dec = magic.smooth('dec', i / 10);
+  assert('alpha adaptatif : geste décisif → suit le brut (≈1.0)',
+    dec > 0.9, `dec=${dec}`);
+  // ...et une fois le geste stabilisé (brut constant), la valeur s'y cale.
+  // L'alpha retombe vers 0,15-0,45 à l'approche (delta → 0) : la convergence
+  // est asymptotique — 25 échantillons suffisent pour une tolérance 1e-3.
+  for (let i = 0; i < 25; i++) dec = magic.smooth('dec', 1.0);
+  assert('alpha adaptatif : brut constant → convergence vers 1.0',
+    Math.abs(dec - 1.0) < 1e-3, `dec=${dec}`);
 }
 
 /* --- 7. Traînée déclenchée par un mouvement rapide de cheville (jambes) --- */

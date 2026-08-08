@@ -358,21 +358,47 @@ class MagicSystem {
     return Math.round(min + t * (max - min));
   }
 
-  /** Lissage temporel de l'intensité (moyenne glissante exponentielle) :
-   *  un geste irrégulier fait osciller la vitesse d'une frame à l'autre, ce
-   *  qui ferait CLIGNOTER la densité des signatures (ex. dust 1..2 cercles par
-   *  point alternés). `key` identifie le geste, `raw` est l'intensité brute
-   *  0..1 de la frame. Passer raw=0 quand le geste est INACTIF → la valeur
-   *  retombe progressivement (pas de saut au prochain geste). Note : lissage
-   *  purement VISUEL — le score n'en dépend pas (prouvé par test-fun-fps-e2e,
-   *  écart 0,00 %). */
-  _smooth(key, raw) {
-    // Seed = premier échantillon à pleine force (pas de ramp-in : le 1er geste
-    // d'un run ne doit PAS être atténué — `?? raw` au lieu de `?? 0`).
-    const prev = this._intSmooth[key] ?? raw;
-    const v = prev + 0.4 * (raw - prev);
-    this._intSmooth[key] = v;
-    return v;
+  /** Lissage temporel ADAPTATIF de l'intensité (moyenne glissante exponentielle) :
+   *  un geste irrégulier fait osciller la vitesse d'une frame à l'autre, ce qui
+   *  ferait CLIGNOTER la densité des signatures (ex. dust 1..2 cercles par point
+   *  alternés). L'alpha n'est PAS fixe — il s'adapte à la cohérence du geste :
+   *    - geste DÉCISIF (le brut accélère toujours dans le même sens) → alpha HAUT
+   *      (0.75) : l'effort est suivi immédiatement (réactivité) ;
+   *    - geste HÉSITANT (le brut oscille) → alpha BAS (0.15) : la densité reste
+   *      stable (lissage fort), les oscillations sont absorbées ;
+   *  Mécanique : on suit `trend` (EMA du delta, direction persistante) et
+   *  `jitter` (EMA de |delta|, activité totale). Le rapport signal/bruit est un
+   *  SNR : `conf = min(1, |trend| / (jitter + 1e-6))` → alpha = 0.15 + 0.6*conf.
+   *  ATTENTION : ne PAS utiliser |trend|/(|trend|+jitter) — par l'inégalité
+   *  triangulaire |EMA(d)| ≤ EMA(|d|), ce rapport est TOUJOURS ≤ 0,5 → alpha
+   *  plafonnerait à 0,45 (à peine au-dessus de l'ancien fixe 0,4, le « geste
+   *  décisif → alpha haut » ne serait pas délivré). Avec le SNR, un geste à
+   *  direction constante → conf = 1 → alpha 0,75 ; un geste oscillant →
+   *  trend → 0 → conf ≈ 0 → alpha 0,15. `key` identifie le geste, `raw` est
+   *  l'intensité brute 0..1 de la frame. Passer raw=0 quand le geste est
+   *  INACTIF → la valeur retombe progressivement (pas de saut au prochain
+   *  geste). Note : lissage purement VISUEL — le score n'en dépend pas
+   *  (test-fun-fps-e2e, écart 0,00 %). */
+  smooth(key, raw) {
+    let st = this._intSmooth[key];
+    if (!st) {
+      // Seed = premier échantillon à pleine force (pas de ramp-in : le 1er
+      // geste d'un run ne doit PAS être atténué).
+      st = this._intSmooth[key] = { v: raw, trend: 0, jitter: 0 };
+      return raw;
+    }
+    const d = raw - st.v;
+    st.trend += 0.3 * (d - st.trend);
+    st.jitter += 0.3 * (Math.abs(d) - st.jitter);
+    const conf = Math.min(1, Math.abs(st.trend) / (st.jitter + 1e-6));
+    const alpha = 0.15 + 0.6 * conf;
+    st.v += alpha * d;
+    return st.v;
+  }
+
+  /** Remet à zéro l'état de lissage des intensités (début de run). */
+  resetSmooth() {
+    this._intSmooth = {};
   }
 
   /**
@@ -676,7 +702,7 @@ class MagicSystem {
             // Frames sans demi-tour → raw 0 → la valeur décroît (pas de
             // contamination d'un fa'arapu fort sur un faible bien plus tard).
             const turnRaw = turn ? this._normalizeSpeed(Math.abs(vx) / dt, 0.5, 4) : 0;
-            const turnInt = this._smooth('hipDir', turnRaw);
+            const turnInt = this.smooth('hipDir', turnRaw);
             if (turn) {
               this.hipJet({ x: midHipX, y: midHipY }, turnInt);
               this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
@@ -691,7 +717,7 @@ class MagicSystem {
     //    le roulis s'accélère.
     const hipSpeed = (speedOf(23) + speedOf(24)) / 2;
     const hipRaw = hipSpeed > 0.9 && hl && hr ? this._normalizeSpeed(hipSpeed, 0.9, 4) : 0;
-    const hipInt = this._smooth('hipRoll', hipRaw);
+    const hipInt = this.smooth('hipRoll', hipRaw);
     if (hipRaw > 0 && (now - this._lastHipJetT) > 350) {
       this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 }, hipInt);
       this._lastHipJetT = now;
@@ -702,7 +728,7 @@ class MagicSystem {
     const nose = P(0);
     const headSpeed = nose ? speedOf(0) : 0;
     const headRaw = nose && headSpeed > 0.55 ? this._normalizeSpeed(headSpeed, 0.55, 4) : 0;
-    const headInt = this._smooth('head', headRaw);
+    const headInt = this.smooth('head', headRaw);
     if (headRaw > 0) {
       this.crownHalo({ x: nose.x, y: nose.y }, headInt);
       this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
@@ -716,7 +742,7 @@ class MagicSystem {
       const p = P(i);
       const s = p ? speedOf(i) : 0;
       const shRaw = p && s > 0.8 ? this._normalizeSpeed(s, 0.8, 2) : 0;
-      const shInt = this._smooth('shoulder' + i, shRaw);
+      const shInt = this.smooth('shoulder' + i, shRaw);
       if (shRaw > 0) this.trail(p, 1 + Math.round(shInt * 2), 'arm');
     }
     // 3 bis. TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se
@@ -737,7 +763,7 @@ class MagicSystem {
         const torsoSpeed = Math.abs(cx - this._prevTorsoCx) / dt;
         if (torsoSpeed > 0.85) torsoRaw = this._normalizeSpeed(torsoSpeed, 0.85, 4);
       }
-      const torsoInt = this._smooth('torso', torsoRaw);
+      const torsoInt = this.smooth('torso', torsoRaw);
       if (torsoRaw > 0 && (now - this._lastTorsoT) > 800) {
         this._lastTorsoT = now;
         this.torsoAura({ x: cx, y: (sL.y + sR.y) / 2 }, torsoInt);
@@ -746,7 +772,7 @@ class MagicSystem {
       this._prevTorsoCx = cx;
     } else {
       this._prevTorsoCx = undefined;
-      this._smooth('torso', 0);
+      this.smooth('torso', 0);
     }
 
     // 4. Poussière magique COLORÉE par zone : BRAS (coudes 13/14 + poignets
@@ -765,7 +791,7 @@ class MagicSystem {
       }
     }
     const armRaw = armPts.length ? this._normalizeSpeed(armMaxSpeed, 0.45, 3) : 0;
-    const armInt = this._smooth('arm', armRaw);
+    const armInt = this.smooth('arm', armRaw);
     if (armPts.length) this.dust(armPts, 'arm', armInt);
     const legPts = [];
     let legMaxSpeed = 0;
@@ -778,7 +804,7 @@ class MagicSystem {
       }
     }
     const legRaw = legPts.length ? this._normalizeSpeed(legMaxSpeed, 0.45, 3) : 0;
-    const legInt = this._smooth('leg', legRaw);
+    const legInt = this.smooth('leg', legRaw);
     if (legPts.length) this.dust(legPts, 'leg', legInt);
     // Genoux rapides → étincelles bilatérales + callout (débouncé).
     // Intensité = somme des vitesses (1.5..4.5 u/s → 0..1) → densité des bursts.
@@ -788,7 +814,7 @@ class MagicSystem {
     const ra = P(28);
     const kneeSpeedSum = lk && rk ? speedOf(25) + speedOf(26) : 0;
     const kneeRaw = lk && rk && kneeSpeedSum > 1.5 ? this._normalizeSpeed(kneeSpeedSum, 1.5, 8) : 0;
-    const kneeInt = this._smooth('knee', kneeRaw);
+    const kneeInt = this.smooth('knee', kneeRaw);
     if (kneeRaw > 0) {
       this.kneeSparks(lk, rk, kneeInt);
       this.callout({ x: (lk.x + rk.x) / 2, y: (lk.y + rk.y) / 2 }, 'GENOUX ! ⚡', '#00FF41', 'knee');
@@ -822,7 +848,7 @@ class MagicSystem {
         const closingSpeed = closing / Math.max(dt, 0.016); // unités/s
         const clapRaw = (distN < 0.45 && prevDistN > 0.45 && closingSpeed > 0.35)
           ? this._normalizeSpeed(closingSpeed, 0.35, 12) : 0;
-        const clapInt = this._smooth('clap', clapRaw);
+        const clapInt = this.smooth('clap', clapRaw);
         if (clapRaw > 0 && (now - this._lastClapT) > 300) {
           // Intensité = vitesse de rapprochement (0.35..12 u/s → 0..1),
           // LISSÉE (EMA) : 2 claps rapprochés ont des densités proches.
@@ -865,7 +891,7 @@ class MagicSystem {
       // à la réapparition (les mains réapparaissent souvent déjà proches).
       // L'intensité clap décroît aussi pendant la perte (cohérence avec le tronc).
       this._prevClapDistN = undefined;
-      this._smooth('clap', 0);
+      this.smooth('clap', 0);
     }
 
     // Mémorise tous les joints suivis pour la frame suivante

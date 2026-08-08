@@ -110,11 +110,13 @@ function initSettings() {
   // Calibration : re-calibrer (retour au flux Challenge) + reset
   $('#set-recal')?.addEventListener('click', () => {
     clearCalibration();
+    state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
     state.selectMode('challenge'); // l'écran config affiché est celui du Challenge
     router.show('config', { transition: 'forward' });
   });
   $('#set-cal-reset')?.addEventListener('click', () => {
     clearCalibration();
+    state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
     renderSettings();
   });
 
@@ -137,6 +139,7 @@ function initSettings() {
   $('#set-purge-all')?.addEventListener('click', async () => {
     if (!confirm('Vider TOUTES mes données (historique, vidéos, calibration, préférences, nom) ?\nCette action est irréversible.')) return;
     const res = await purgeAllData();
+    state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
     renderSettings();
     // Préférences purgées → thème par défaut (sombre)
     document.documentElement.dataset.theme = 'dark';

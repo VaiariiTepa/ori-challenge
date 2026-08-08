@@ -301,6 +301,14 @@
   pointer-events: none;
 }
 
+/* P0-4 : miroir caméra frontale par CLASSE sur les conteneurs — tout canvas
+   présent OU ajouté après (ex. #magic-canvas créé au start du run) hérite du
+   miroir, aligné avec la vidéo (scaleX(-1) inline sur <video>). */
+#cal-video-host.mirrored canvas,
+#run-stage.mirrored canvas {
+  transform: scaleX(-1);
+}
+
 .run-score {
   position: absolute;
   top: calc(var(--safe-top) + var(--space-lg));

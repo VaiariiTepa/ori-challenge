@@ -97,12 +97,14 @@ def click_robust(page, selector, retries=2):
 def check_share(page, selector):
     """Partage (fallback download en headless) : capture le download ET le flag shared.
 
-    Anti-flake : 3 tentatives — re-partager est idempotent
-    (même fichier, flag shared déjà posé par updateSession).
+    Anti-flake : 4 tentatives — re-partager est idempotent
+    (même fichier, flag shared déjà posé par updateSession). Depuis le fix
+    anti-pendaison de share.js (timeout 2,5 s → fallback download), le
+    download doit partir ~2,5 s après le clic même si navigator.share pend.
     """
     shared0 = shared_count(page)
     got_dl, fname = False, ''
-    for attempt in range(3):
+    for attempt in range(4):
         try:
             with page.expect_download(timeout=8000) as dl:
                 page.click(selector, force=(attempt >= 2))
@@ -115,7 +117,13 @@ def check_share(page, selector):
     page.wait_for_timeout(800)  # updateSession est asynchrone (après shareFiles)
     shared1 = shared_count(page)
     ok = shared1 > shared0 or got_dl
-    return ok, f'dl={got_dl} {fname[:34]} shared={shared0}->{shared1}'
+    diag = f'dl={got_dl} {fname[:34]} shared={shared0}->{shared1}'
+    if not ok:
+        # Diagnostic : replay caché = pas de blob enregistré (recorder non démarré)
+        replay_hidden = page.evaluate(
+            "document.getElementById('result-replay').classList.contains('hidden')")
+        diag += f' replayHidden={replay_hidden}'
+    return ok, diag
 
 
 def run():

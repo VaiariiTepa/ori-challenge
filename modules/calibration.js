@@ -66,4 +66,57 @@ export function isCalibrationValidForCamera(cal, cam) {
   return cal.cameraKey === want;
 }
 
-export default { CAL_SCHEMA_VERSION, cameraKey, normalizeCalibration, readCalibration, writeCalibration, calibrationValidForCamera: isCalibrationValidForCamera };
+/**
+ * Vrai si la calibration manque OU n'est plus valide pour la caméra courante
+ * (flip / dimensions différentes) — point d'entrée unique branché sur les
+ * boutons Lancer / Départ direct / Skip des 3 modes (P0-3).
+ * Quand la caméra n'a jamais été ouverte dans cette session (videoWidth 0),
+ * on compare au minimum le facingMode connu (pas de fausse revalidation à
+ * froid), et une calibration sans facingMode (ancienne) est admise.
+ */
+export function needsRecalibration(cal, cam) {
+  if (!cal) return true; // jamais calibré → calibration obligatoire
+  if (!cam || !cam.facing) return false; // caméra inconnue → on ne bloque pas
+  if (cam.videoWidth > 0) {
+    // getCameraState() expose `facing` ; cameraKey() attend `facingMode`.
+    return !isCalibrationValidForCamera(cal, {
+      facingMode: cam.facing,
+      videoWidth: cam.videoWidth,
+      videoHeight: cam.videoHeight
+    });
+  }
+  if (cal.facingMode && cal.facingMode !== cam.facing) return true;
+  return false;
+}
+
+/** Construit une calibration schemaVersion 2 à partir du counter + état caméra. */
+export function calibrationFromCounter(counter, cam) {
+  const quality = counter.cycles.reduce((s, c) => s + (c.conf ?? 0), 0) / Math.max(1, counter.cycles.length);
+  return {
+    schemaVersion: CAL_SCHEMA_VERSION,
+    calAmp: counter.calAmp,
+    quality,
+    cameraKey: cameraKey({ facingMode: cam.facing, videoWidth: cam.videoWidth, videoHeight: cam.videoHeight }),
+    facingMode: cam.facing,
+    videoWidth: cam.videoWidth,
+    videoHeight: cam.videoHeight,
+    modelVersion: 'pose_landmarker_lite'
+  };
+}
+
+/** Timeout de calibration : même horloge (performance) que le tick caméra (P0-1). */
+export function calTimeoutElapsed(t, calStart, limitMs = 12000) {
+  return t - calStart > limitMs;
+}
+
+export default {
+  CAL_SCHEMA_VERSION,
+  cameraKey,
+  normalizeCalibration,
+  readCalibration,
+  writeCalibration,
+  calibrationValidForCamera: isCalibrationValidForCamera,
+  needsRecalibration,
+  calibrationFromCounter,
+  calTimeoutElapsed
+};

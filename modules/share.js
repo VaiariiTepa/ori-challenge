@@ -98,29 +98,55 @@ function videoExt(type) {
   return type && type.includes('mp4') ? 'mp4' : 'webm';
 }
 
-/** Partage la vidéo replay via Web Share */
-async function shareVideo() {
-  const blob = recording.lastBlob;
-  if (!blob) return { ok: false, reason: 'no-video' };
-  const type = blob.type || 'video/webm';
-  const file = new File([blob], `ori-challenge-${Date.now()}.${videoExt(type)}`, { type });
+/** Partage la vidéo replay via Web Share.
+ *  `blob` = vidéo du résultat (source de vérité : celle affichée dans le replay
+ *  et persistée). Repli sur recording.lastBlob pour compatibilité (champ
+ *  transitoire du recorder, qui peut être null si l'enregistrement a échoué
+ *  à l'arrêt alors que le replay lui a réussi). */
+async function shareVideo(blob) {
+  const b = blob || recording.lastBlob;
+  if (!b) return { ok: false, reason: 'no-video' };
+  const type = b.type || 'video/webm';
+  const file = new File([b], `ori-challenge-${Date.now()}.${videoExt(type)}`, { type });
   return shareFiles([{ file, name: file.name }]);
 }
+
+/** Délai max d'attente du sheet système avant fallback download.
+ *  Certains environnements (headless, WebViews, share sheet bloquée) ne
+ *  résolvent NI ne rejettent jamais navigator.share() → sans garde, le bouton
+ *  partage semble mort et le fallback download ne part jamais (§10). */
+const SHARE_TIMEOUT_MS = 2500;
 
 async function shareFiles(files) {
   const shareData = {
     title: 'Ori Challenge',
     files: files.map((f) => f.file)
   };
-  if (navigator.share && navigator.canShare && navigator.canShare({ files: shareData.files })) {
+  let canWebShare = false;
+  try {
+    canWebShare = !!(navigator.share && navigator.canShare
+      && navigator.canShare({ files: shareData.files }));
+  } catch { /* canShare peut lever sur certains types MIME */ }
+
+  if (canWebShare) {
+    let outcome = 'error';
+    let timer = 0;
     try {
-      await navigator.share(shareData);
-      return { ok: true, method: 'webshare' };
+      outcome = await Promise.race([
+        navigator.share(shareData).then(() => 'ok'),
+        new Promise((resolve) => { timer = setTimeout(() => resolve('timeout'), SHARE_TIMEOUT_MS); })
+      ]);
     } catch (e) {
+      // L'utilisateur a explicitement annulé le sheet → PAS de download surprise.
       if (e.name === 'AbortError') return { ok: false, reason: 'cancelled' };
-      return { ok: false, reason: e.name || 'web-share-failed' };
+    } finally {
+      clearTimeout(timer);
     }
+    if (outcome === 'ok') return { ok: true, method: 'webshare' };
+    // Timeout (sheet absente/pendante) ou échec non-annulé → fallback download :
+    // l'utilisateur n'a pas annulé, le contenu doit quand même être partageable.
   }
+
   // Fallback : téléchargement
   for (const f of files) {
     const url = URL.createObjectURL(f.file);
@@ -129,12 +155,12 @@ async function shareFiles(files) {
     a.download = f.name;
     document.body.appendChild(a);
     a.click();
-    // Retrait différé : retirer l'ancre immédiatement après click() peut annuler
-    // le download dans certains navigateurs (race) — on laisse la navigation partir.
-    setTimeout(() => {
-      a.remove();
-      URL.revokeObjectURL(url);
-    }, 1500);
+    // Retrait de l'ancre immédiat : retirer l'ancre est sûr (le download est
+    // déjà lancé). La RÉVOCATION de l'Object URL est différée 15 s : révoquer
+    // trop tôt (ex. 1,5 s) peut annuler un download lent/sous charge — race
+    // observée en headless où le partage semblait « mort » (dl jamais émis).
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 15000);
   }
   return { ok: true, method: 'download' };
 }

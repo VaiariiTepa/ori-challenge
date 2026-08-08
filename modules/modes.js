@@ -37,7 +37,7 @@ export const tempos = {
 
 /* ---------- OneEuro filter (recopié du moteur validé) ---------- */
 
-class OneEuro {
+export class OneEuro {
   constructor(mc = 1, b = 0.007, dc = 1) {
     this.mc = mc; this.b = b; this.dc = dc;
     this.x = null; this.dx = 0; this.t = null;

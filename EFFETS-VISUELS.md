@@ -245,15 +245,25 @@ de rapprochement élevée) produit plus de cercles dorés qu'un clap léger :
 | Dizaine Fun | effort = vitesse max du joint (0,5→3 u/s) | explosion 50-100 % du count (100-200 % Fun) |
 | Explosion finale (record) | ratio score/record (0→1 ; record battu ou 1er run → 1) | explosion 50-100 % du count |
 
-> **Lissage temporel (EMA 0,4)** : chaque intensité de geste est lissée par une
-> moyenne glissante exponentielle (`_smooth(key, raw)`, `_intSmooth`) — un geste
-> irrégulier fait osciller la vitesse d'une frame à l'autre, ce qui ferait
-> CLIGNOTER la densité (ex. dust 1..2 cercles alternés). L'EMA atténue les sauts,
-> converge si le geste persiste et retombe progressivement vers 0 quand le geste
-> s'arrête (raw=0). Appliqué à : clap, tête, genoux, bras, jambes, épaules,
-> roulis + demi-tour hanches, tronc, et l'effort du spawn de score Fun
-> (`fun.effortSmooth`). Purement VISUEL — le score n'en dépend pas
-> (test-fun-fps-e2e : écart 0,00 %).
+> **Lissage temporel ADAPTATIF** : chaque intensité de geste est lissée par une
+> moyenne glissante exponentielle à **alpha dynamique** (`smooth(key, raw)`,
+> état `_intSmooth`) — un geste irrégulier fait osciller la vitesse d'une frame
+> à l'autre, ce qui ferait CLIGNOTER la densité (ex. dust 1..2 cercles alternés).
+> L'alpha s'adapte à la cohérence du geste via un rapport signal/bruit : on suit
+> `trend` (EMA du delta, direction persistante) et `jitter` (EMA de |delta|,
+> activité totale) → `conf = min(1, |trend|/(jitter+1e-6))` →
+> `alpha = 0.15 + 0.6*conf`. (Ne PAS utiliser |trend|/(|trend|+jitter) : par
+> l'inégalité triangulaire |EMA(d)| ≤ EMA(|d|), ce rapport plafonne à 0,5 →
+> alpha 0,45, le « décisif → alpha haut » ne serait pas délivré.)
+> **Geste décisif** (le brut accélère dans le même sens) → conf ≈ 1 → alpha HAUT (0,75) :
+> l'effort est suivi immédiatement. **Geste hésitant** (le brut oscille) → alpha
+> BAS (0,15) : les oscillations sont absorbées, la densité reste stable. La
+> valeur retombe progressivement vers 0 quand le geste s'arrête (raw=0) et le
+> 1er geste d'un run passe à pleine force (seed `?? raw`, pas de ramp-in).
+> Appliqué à : clap, tête, genoux, bras, jambes, épaules, roulis + demi-tour
+> hanches, tronc, et l'effort du spawn de score Fun (`magic.smooth('effort')`,
+> reset via `resetSmooth()` au startRun). Purement VISUEL — le score n'en
+> dépend pas (test-fun-fps-e2e : écart 0,00 %).
 
 > Plages LARGES volontairement : `dt` est clampé à max 1/8 s et un clap traverse
 > ≥ 0,4 unités → la vitesse réelle dépasse presque toujours 3 u/s ; un max trop

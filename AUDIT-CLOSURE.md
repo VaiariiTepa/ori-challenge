@@ -16,9 +16,11 @@
 | `482d3af` | P0 5.4 | fermeture caméra + révocation URLs replay avant résultat (Challenge, Rythmé) |
 | `96717ba` | Perf | pose-scheduler (une inférence 24Hz, métriques) + rendu découplé |
 | `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
-| *(passe 3, non commité)* | Audio/P0 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat |
-| *(passe audit, non commité)* | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
-| *(passe offline réel, non commité)* | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux, sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
+| `6843ea6`+`82ebee6`+`7ca887e` | Audio/P0/P3 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat — E2E 26/26 anti-flake |
+| `ff44e41`+`57e9434`+`9c709d2` | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
+| `8052827`+`f87a3f8` | E2E Fun/Rythmé | parcours headless des 2 modes (landmarks synthétiques, console stricte) 6/6 — a découvert A-12 (magic.explosion) ; anti-flake partage vidéo x3 |
+| `88027aa` | Fun FPS | score Fun indépendant du FPS (gate créneaux + horloge canonique), preuve A/B (réverté 19,14 % → corrigé 0,00 %), `test-fun-fps-e2e.py` 4/4 |
+| `72d9b1d`+`cb07e4f` | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux (import.meta.url), sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
 
 ## Preuves de tests exécutés (baseline finale passe 3)
 
@@ -126,7 +128,7 @@
 - Test latence cadence→rate : **Partiel**.
 
 ## Données / Stats / Succès / PWA / UI
-- Records typés composites (metricType, clés composites) : **Partiel** — mode+métrique distingués en pratique ; schéma `metricType` formel à écrire.
+- Records typés composites (metricType, clés composites) : **Ouvert** — `getRecord(mode)`/`records()` (storage.js/stats.js) comparent le `score` brut **par mode uniquement** : pas de `metricType` ni de clés composites (`challenge:tempo:duration:speed:metric`, `fun:duration:points`, `rythme:duration:track:count`), et la comparaison interdite par le §9.1 « 15 s vs 60 s sans normalisation » existe toujours (le 60 s endurance bat toujours le 15 s sprint). Schéma formel à écrire + test associé.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
 - PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
 - Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
@@ -145,18 +147,45 @@
 | P0 5.8, 5.9, 5.10, §9.2 Tahiti, §13 onboarding | **Fermé** (passe 3, testé) |
 | Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
 | E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
-| P0 5.3/5.5/5.6/5.7, Fun multi-FPS, records typés | Partiel (code présent, device ou test supplémentaire requis) |
-| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install) |
-| §14 CSP, §12.4/§12.6 accessibilité avancée | **Ouvert** |
+| P0 5.3/5.5/5.6/5.7, Fun multi-FPS | Partiel (code présent, device requis) — Fun multi-FPS : **Fermé** (passe FPS, 0,00 %) |
+| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install ; mode avion device à confirmer) |
+| §9.1 records typés `metricType`, §14 CSP, §12.4/§12.6 accessibilité avancée, test fuite 10 cycles | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
 - ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, install tolérante) ;
 - ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
-- test score Fun identique 15/30/60 fps (tolérance définie) ;
-- schéma records typés `metricType` formel ;
+- ~~test score Fun identique 15/30/60 fps (tolérance définie)~~ — **fait** (passe FPS : écart 0,00 %) ;
+- schéma records typés `metricType` formel + test (actuellement `getRecord` mode-only, comparaison 15 s/60 s non normalisée) ;
+- test fuite (10 navigations, zéro piste/RAF/timer/ObjectURL orphelin) — à écrire ;
+- axe WCAG automatisé (critère §16.15) ;
 - refonte « grammaire iOS » + accessibilité avancée ;
 - réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
 
+## Matrice des critères d'acceptation (§16 — recalculée 2026-08-06)
+
+> Chaque critère mesurable du cahier, avec statut honnête et preuve. Aucun faux ✓ :
+> « Fermé » = test exécutable vert ; « Partiel » = code vérifié mais preuve device/tactile
+> manquante ; « Ouvert » = pas implémenté ou pas testé.
+
+| # | Critère (§16) | Statut | Preuve / limite |
+|---|---|---|---|
+| 1 | Zéro run démarré après Back pendant le countdown | **Fermé** | `test-countdown.js` 6/6 (Back à 3/2/1/GO ne lance pas Run, 3 modes) |
+| 2 | Zéro track caméra actif hors Calibration/Run | **Fermé (code)** | `closeCamera()` sur tous les chemins de sortie (29 appels : back, finish, résultat, erreur — challenge/fun/rythme) ; E2E 26/26 sans piste résiduelle ; flip rapide ×5 une seule caméra → **device** |
+| 3 | Zéro promesse stopRec pendante après 2 s | **Fermé** | `test-stoprec.js` 6/6 (double Stop, timer+Stop, Back+Stop, recorder inactif, onerror, timeout 1,5 s) |
+| 4 | Une seule session et une seule vidéo par run | **Fermé** | `test-finish-once.js` 8/8 (fin auto unique, Stop double, course timer/Stop → 1 sauvegarde) |
+| 5 | Alignement squelette/emojis < 8 px sur mires | **Partiel** | `test-transform.js` 18/18 (contain/cover/offsets/DPR/miroir) ; rendu visuel sur mire → **device requis** |
+| 6 | Miroir correct front/back | **Partiel** | transform unifié + `mirrored` documenté (test-transform bilatéral) ; double-miroir réel → **device requis** |
+| 7 | Replay Fun contient effets ; replay Rythmé contient musique | **Partiel** | E2E : replay visible + session enregistrée (A-02), particules au spawn en code (A-12 fermé) ; audio **audible** dans le blob → **device requis** |
+| 8 | Passage audio boucle exactement dans la plage | **Fermé** | `test-audio-loop.js` 39/39 (loopStart/loopEnd, clamps, repli, validation 0≤start<end≤durée) |
+| 9 | Score Fun stable à tolérance définie entre 15/30/60 fps | **Fermé** | `test-fun-fps-e2e.py` 4/4 — écart **0,00 %** ≤ 1 % (6791/6791/6791), trajectoire bande-limitée, preuve A/B |
+| 10 | Aucune comparaison de métriques incompatibles | **Ouvert** | `getRecord`/`records` par mode uniquement, sans `metricType` ni normalisation durée (voir §9.1 — schéma à écrire + test) |
+| 11 | Tous les toggles modifient réellement le comportement | **Fermé** | P0 5.9 : sound/haptics/loop/reducedMotion/darkMode persistés + vérifiés (E2E 2×2) ; `durationRecord` fantôme retiré |
+| 12 | Zéro Object URL / RAF / VFC / timer / source audio / stream orphelin après 10 cycles | **Partiel** | code : `revokeObjectURL` sur tous les chemins (replay 3 modes, share, CSV), RAF suivis (scheduleOverlayDraw, magic loop), stopPlayback après fade, stopRec idempotent ; **pas de test fuite 10 cycles** — à écrire (headless : boucle de navigation + inventaire) |
+| 13 | Aucune erreur console dans les parcours E2E | **Fermé** | CONSOLE_ERRORS 0 sur les 3 E2E (back-full 26/26, fun-rythmé 6/6, fun-fps 4/4) + boot/version |
+| 14 | Offline complet après première installation | **Fermé (code)** | passe offline réel : MediaPipe vendored + SW SHELL v16 cache-first dès l'install (24,8 Mo), MIME vérifiés, `npm test` vert ; mode avion device → **device requis** (protocole OFFLINE-STATUS.md) |
+| 15 | WCAG AA, touch targets 44 px, zoom 200 % | **Ouvert** | axe non intégré ; `audit-css.py` (structure) mais pas d'audit WCAG automatisé ; zoom/lecteurs d'écran → device |
+| 16 | UI caméra maintient un FPS de rendu acceptable (blur réduit) | **Ouvert** | non mesuré sur device ; budget verre ≤ 2 surfaces documenté mais non instrumenté |
+
 ## Go/No-Go
-**No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée, stats et l'offline réel (MediaPipe local, prouvé en code + E2E) sont fermés et testés, mais restent à prouver : les critères device (alignement < 8 px, flip rapide, perf batterie), le replay audio réellement audible dans le blob, la refonte « grammaire iOS » (SVG icons/OKLCH) et la CSP. Relance de cette ligne après A/B device.
+**No-Go provisoire** (matrice §16 : 8/16 Fermés, 3 Partiels code-ok, 5 Ouverts) : les critères automatisables (1-4, 8, 9, 11, 13) et l'offline en code (14) sont fermés ; restent à prouver sur device (5, 6, 7, 14) et à implémenter (10 records typés, 12 test fuite, 15 accessibilité WCAG, 16 perf rendu). Relance de cette ligne après device + fermeture des 4 Ouverts.

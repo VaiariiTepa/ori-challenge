@@ -448,34 +448,63 @@ console.log('Test déclencheurs magiques — clap robuste, dust bras/jambes, tra
   assert('aucun callout quand désactivé', magic.callouts.length === 0);
 }
 
-/* --- 9. Lissage temporel EMA de l'intensité (anti-clignotement densité) --- */
+/* --- 9. Lissage temporel ADAPTATIF de l'intensité (anti-clignotement densité) --- */
 {
   resetSystem();
   magic.attach(canvas);
   // Seed : le 1er échantillon passe à PLEINE force (pas de ramp-in sur le 1er
   // geste d'un run — le premier clap d'une session ne doit pas être atténué).
-  const s1 = magic._smooth('k', 1.0);
-  assert('_smooth : 1er échantillon à pleine force (seed raw)', Math.abs(s1 - 1.0) < 1e-9, `s1=${s1}`);
+  const s1 = magic.smooth('k', 1.0);
+  assert('smooth : 1er échantillon à pleine force (seed raw)', Math.abs(s1 - 1.0) < 1e-9, `s1=${s1}`);
   // Geste constant : reste constant (pas de clignotement)
-  const s2 = magic._smooth('k', 1.0);
-  assert('_smooth : geste constant → valeur stable', Math.abs(s2 - 1.0) < 1e-9, `s2=${s2}`);
+  const s2 = magic.smooth('k', 1.0);
+  assert('smooth : geste constant → valeur stable', Math.abs(s2 - 1.0) < 1e-9, `s2=${s2}`);
   // Geste irrégulier : un échantillon faible est ATTUÉNU (0.2 brut → lissé > 0.2)
-  const s3 = magic._smooth('k', 0.2);
-  assert('_smooth : échantillon faible atténué (pas de chute brutale)',
+  const s3 = magic.smooth('k', 0.2);
+  assert('smooth : échantillon faible atténué (pas de chute brutale)',
     s3 > 0.2 && s3 < s2, `s3=${s3}`);
   // Inactif (0) → décroissance progressive vers 0
-  const s4 = magic._smooth('k', 0);
-  const s5 = magic._smooth('k', 0);
-  assert('_smooth : décroît quand inactif', s5 < s4 && s4 < s3, `s4=${s4} s5=${s5}`);
+  const s4 = magic.smooth('k', 0);
+  const s5 = magic.smooth('k', 0);
+  assert('smooth : décroît quand inactif', s5 < s4 && s4 < s3, `s4=${s4} s5=${s5}`);
   // Clés indépendantes (un geste ne pollue pas l'autre)
-  magic._smooth('k', 1.0);
-  const other = magic._smooth('other', 1.0);
-  assert('_smooth : clés indépendantes', Math.abs(other - 1.0) < 1e-9, `other=${other}`);
+  magic.smooth('k', 1.0);
+  const other = magic.smooth('other', 1.0);
+  assert('smooth : clés indépendantes', Math.abs(other - 1.0) < 1e-9, `other=${other}`);
   // Reset par clear() (disable) — pas d'intensité héritée d'un run précédent
   magic.clear();
-  const afterClear = magic._smooth('k', 1.0);
-  assert('_smooth : repart à pleine force après clear (pas de mémoire inter-run)',
+  const afterClear = magic.smooth('k', 1.0);
+  assert('smooth : repart à pleine force après clear (pas de mémoire inter-run)',
     Math.abs(afterClear - 1.0) < 1e-9, `afterClear=${afterClear}`);
+
+  // --- ALPHA ADAPTATIF : geste HÉSITANT vs DÉCISIF ---
+  // Hésitant : le brut oscille (0 → 1 → 0 → 1…) → trend ≈ 0, jitter élevé →
+  // conf ≈ 0 → alpha BAS (0.15) : la valeur lissée reste proche de la moyenne
+  // et n'amplifie pas les oscillations.
+  resetSystem();
+  magic.attach(canvas);
+  let hes = 0.5;
+  for (let i = 0; i < 12; i++) hes = magic.smooth('hes', i % 2 ? 1 : 0);
+  assert('alpha adaptatif : geste hésitant → forte atténuation (reste ~0.5)',
+    hes > 0.4 && hes < 0.6, `hes=${hes}`);
+
+  // Décisif : le brut MONTE de façon monotone (0.1 → 1.0) → trend ≈ jitter →
+  // conf = min(1, |trend|/jitter) ≈ 1 → alpha HAUT (0.75) : la valeur suit le
+  // brut avec un retard minimal (lag ≈ pas×(1-α)/α ≈ 0.033 à α=0.75).
+  resetSystem();
+  magic.attach(canvas);
+  let dec = 0;
+  for (let i = 1; i <= 10; i++) dec = magic.smooth('dec', i / 10);
+  assert('alpha adaptatif : geste décisif → suit le brut (≈1.0)',
+    dec > 0.9, `dec=${dec}`);
+  // ...et une fois le geste stabilisé (brut constant), la valeur s'y cale.
+  // L'alpha retombe vers 0,15 à l'approche (delta → 0) : la convergence est
+  // asymptotique (queue lente) — 25 échantillons avec tolérance 5e-3 (marge
+  // anti-flake : un alpha bas en fin de course laisse une erreur résiduelle
+  // qui ne doit pas faire échouer le test si la rampe se termine un peu bas).
+  for (let i = 0; i < 25; i++) dec = magic.smooth('dec', 1.0);
+  assert('alpha adaptatif : brut constant → convergence vers 1.0',
+    Math.abs(dec - 1.0) < 5e-3, `dec=${dec}`);
 }
 
 /* --- 7. Traînée déclenchée par un mouvement rapide de cheville (jambes) --- */
