@@ -141,6 +141,7 @@ Ajouter le fun (défis, points Fun) et les effets visuels (particules, emojis).
 | 4.3 | `magic.js` | Packs | 9 packs d'effets (Étoiles, Feu, Océan, Fleur, Arc-en-ciel, Fun, Halloween, Noël, Premium) |
 | 4.4 | `magic.js` | Déclencheurs | Roulement (spawn), dizaine (explosion), record (explosion massive), accélération (trainée) |
 | 4.5 | `magic.js` | Personnalisation | Sélection pack, activation/désactivation (selon mode) |
+| 4.6 | `magic.js` | Callouts de gestes | Textes animés ancrés sur le squelette (« CLAQUEMENT ! », « TÊTE ! », « FA'ARAPU ! », « GENOUX ! », « JAMBES ! ») — import prototype AI Studio, debounce 1,2 s par geste, cap 6, voir EFFETS-VISUELS.md §1.3 |
 
 ### Frontend
 

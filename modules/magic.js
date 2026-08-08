@@ -26,6 +26,24 @@ const PACKS = {
 
 const MAX_PARTICLES = 200;
 
+/* Palettes de poussière colorée (import prototype AI Studio — FluidDustParticle).
+   Chaque geste a sa signature chromatique : bras néon, jambes cyan, clap doré. */
+const DUST_PALETTES = {
+  arm:    ['#00FF41', '#38BDF8', '#FB7185', '#A855F7'], // ligne néon bras écartés / dust bras
+  leg:    ['#38BDF8', '#00FF41'],                        // ruban cyan jambes
+  gold:   ['#F59E0B', '#FBBF24', '#FFFFFF', '#00FF41'],  // clap doré + halo couronne
+  implode: ['#A855F7', '#00FF41', '#FB7185'],            // bras resserrés (violet)
+  torso:  ['#00FF41', '#E11D48', '#38BDF8'],             // aura pulsante du buste (prototype)
+  default: ['#FB7185', '#00FF41', '#F59E0B', '#38BDF8', '#E11D48']
+};
+
+/* Callouts de gestes (import prototype AI Studio — GestureTextParticle) :
+   petits textes animés « CLAQUEMENT ! », « TÊTE ! »… ancrés sur le squelette.
+   Séparés des particules (ne consomment pas le cap emoji). */
+const MAX_CALLOUTS = 6;   // callouts simultanés max (les plus anciens sont remplacés)
+const CALLOUT_MS = 1000;  // durée d'affichage
+const CALLOUT_CD_MS = 1200; // cooldown entre deux callouts du MÊME geste
+
 class MagicParticle {
   constructor(x, y, emoji, { scale = 1, intensity = 1 } = {}) {
     this.x = x;
@@ -80,11 +98,104 @@ class MagicParticle {
   }
 }
 
+/** Callout de geste : texte animé (pop-in, flottement, fade) ancré sur le squelette. */
+/** Poussière magique fluide : cercle coloré lumineux, ondulant (sin), très
+ *  léger à rendre — import prototype AI Studio (FluidDustParticle). Se lit
+ *  comme de la poussière magique, contrairement aux emojis miniatures. */
+class FluidDustParticle {
+  constructor(x, y, color = '#00FF41', vx, vy) {
+    this.x = x;
+    this.y = y;
+    this.vx = vx ?? (Math.random() - 0.5) * 4;
+    this.vy = vy ?? (Math.random() - 0.5) * 4 - 1;
+    this.radius = 2.5 + Math.random() * 4;
+    this.color = color;
+    this.alpha = 1;
+    this.lifetime = 600 + Math.random() * 400;
+    this.born = performance.now();
+    this.waveAmp = 0.5 + Math.random() * 1.5;
+    this.waveFreq = 0.008 + Math.random() * 0.004;
+  }
+
+  update(now) {
+    // Note : le cycle de vie est géré par isDead() dans loop() (comme
+    // MagicParticle) — update ne renvoie rien.
+    const age = now - this.born;
+    this.x += this.vx + Math.sin(age * this.waveFreq) * this.waveAmp;
+    this.y += this.vy;
+    this.vx *= 0.96;
+    this.vy *= 0.96;
+    const progress = age / this.lifetime;
+    this.alpha = progress < 0.15 ? progress / 0.15 : 1 - (progress - 0.15) / 0.85;
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.alpha);
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  isDead(now) {
+    return now - this.born > this.lifetime;
+  }
+}
+
+class MagicCallout {
+  constructor(x, y, text, color) {
+    this.x = x;
+    this.y = y;
+    this.text = text;
+    this.color = color;
+    this.alpha = 1;
+    this.scale = 0.5;
+    this.lifetime = CALLOUT_MS;
+    this.born = performance.now();
+  }
+
+  update(now) {
+    this.y -= 0.8; // flottement vers le haut
+    const progress = (now - this.born) / this.lifetime;
+    if (progress < 0.2) {
+      this.scale = 0.5 + progress * 2.5; // pop-in
+    } else {
+      this.scale = 1.0;
+    }
+    if (progress > 0.6) {
+      this.alpha = 1 - (progress - 0.6) / 0.4; // fade out
+    }
+  }
+
+  draw(ctx) {
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(this.scale, this.scale);
+    ctx.globalAlpha = Math.max(0, this.alpha);
+    ctx.font = '900 16px Archivo, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = this.color;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+    ctx.shadowBlur = 8;
+    ctx.fillText(this.text, 0, 0);
+    ctx.restore();
+  }
+
+  isDead(now) {
+    return now - this.born > this.lifetime;
+  }
+}
+
 class MagicSystem {
   constructor() {
     this.canvas = null;
     this.ctx = null;
     this.particles = [];
+    this.callouts = [];   // textes de geste (import prototype AI Studio)
+    this._lastCalloutT = {}; // geste → dernier timestamp (debounce CALLOUT_CD_MS)
     this.currentPack = 'etoiles';
     this.enabled = false;
     this.funBoost = false; // mode Fun : effets 2× (CDC §13.6)
@@ -93,6 +204,23 @@ class MagicSystem {
     this._lastPy = 0;
     this._dpr = 1;
     this._transform = null; // transform de surface (source unique de vérité)
+    // P1 : suivi inter-frame des joints (processLandmarks) — vitesses
+    // normalisées par dt réel → indépendantes du FPS.
+    this._prev = {};        // joint index → { x, y } (frame précédente)
+    this._procT = 0;        // dernier timestamp de processLandmarks
+    this._prevHipX = undefined;
+    this._prevHipVx = undefined;
+    this._prevClapDistN = undefined;
+    this._lastClapT = -1e9;  // -inf : le 1er clap n'est jamais bloqué par le debounce
+    this._lastHipJetT = -1e9;
+    // Bras écartés / resserrés (import prototype AI Studio) — hystérésis + debounce
+    this._wasArmSpread = false;
+    this._lastArmSpreadT = -1e9;
+    this._lastArmContractT = -1e9;
+    // Tronc — inclinaison du buste : centre des épaules suivi + debounce 800 ms
+    this._prevTorsoCx = undefined;
+    this._lastTorsoT = -1e9;
+    this._ro = null;        // ResizeObserver (P1-5 : orientation / barre d'adresse)
   }
 
   /**
@@ -131,11 +259,30 @@ class MagicSystem {
     this._mirror = mirrored;
   }
 
+  /** Vrai quand une surface valide est connue (P0-5 : retry au tick sinon). */
+  get hasTransform() {
+    return !!this._transform;
+  }
+
   attach(canvas) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.resize();
+    this._observeHost();
     if (this.enabled && !this.raf) this.loop();
+  }
+
+  /** P1-5 : recalcule la taille du canvas quand le conteneur change (rotation, barre d'adresse). */
+  _observeHost() {
+    const host = this.canvas?.parentElement;
+    if (!host) return;
+    if (!this._ro && typeof window !== 'undefined' && window.ResizeObserver) {
+      this._ro = new window.ResizeObserver(() => this.resize());
+    }
+    if (this._ro) {
+      try { this._ro.disconnect(); } catch { /* ignore */ }
+      this._ro.observe(host);
+    }
   }
 
   resize() {
@@ -190,6 +337,26 @@ class MagicSystem {
     return n;
   }
 
+  /** Vitesse (u/s) → intensité 0..1, linéaire entre lo et hi (borné).
+   *  La densité des signatures est proportionnelle à la force du geste :
+   *  clap fort → plus de cercles dorés, clap léger → moins.
+   *  Note plage : dt est clampé à max 1/8 et un clap traverse ≥ 0,4 unités →
+   *  closingSpeed réel ≥ ~3 u/s ; une plage trop étroite (max 3) saturerait
+   *  TOUJOURS à 1.0 (clap binaire). Les max sont donc larges (clap 12,
+   *  tête 4, genoux 8, tronc 4, dust 3) pour laisser la gamme visible. */
+  _normalizeSpeed(speed, lo, hi) {
+    if (!Number.isFinite(speed) || hi <= lo) return 0;
+    if (speed <= lo) return 0;
+    if (speed >= hi) return 1;
+    return (speed - lo) / (hi - lo);
+  }
+
+  /** Intensité 0..1 → nombre de cercles dans [min, max] (arrondi, borné). */
+  _sigCount(intensity, min, max) {
+    const t = Math.max(0, Math.min(1, intensity));
+    return Math.round(min + t * (max - min));
+  }
+
   /**
    * P0 audit : `trigger()` était appelée par challenge.js / fun.js / rythme.js
    * mais n'existait pas → TypeError au premier déclenchement pendant un run
@@ -242,35 +409,157 @@ class MagicSystem {
     }
   }
 
-  /** Explosion de claquement de mains */
-  clapExplosion(lmPoint) {
+  /** Explosion de claquement de mains — signature dorée (fusion prototype) :
+   *  burst radial de poussière dorée + 1 emoji 👏 fixe. `intensity` 0..1
+   *  (proportionnelle à la vitesse de rapprochement) → 6..16 cercles. */
+  clapExplosion(lmPoint, intensity = 1) {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
-    const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    const n = this.funBoost ? 20 : 12;
+    const palette = DUST_PALETTES.gold;
+    const n = this.funBoost
+      ? this._sigCount(intensity, 8, 20)  // Fun : 2× (CDC §13.6)
+      : this._sigCount(intensity, 6, 16);
+    for (let i = 0; i < n; i++) {
+      if (this.particles.length >= MAX_PARTICLES - 1) break; // réserve pour 👏
+      const color = palette[i % palette.length];
+      const p = new FluidDustParticle(x, y, color);
+      const angle = (i / n) * Math.PI * 2;
+      const speed = 4 + Math.random() * 3;
+      p.vx = Math.cos(angle) * speed;
+      p.vy = Math.sin(angle) * speed;
+      p.lifetime = 600 + Math.random() * 300;
+      this.particles.push(p);
+    }
+    if (this.particles.length < MAX_PARTICLES) {
+      this.particles.push(new MagicParticle(x, y, '👏', { scale: 1.25 }));
+    }
+  }
+
+  /** Halo de couronne autour de la tête (geste tête) — fusion prototype :
+   *  1 👑 + 4..10 cercles dorés orbitaux selon l'intensité. */
+  crownHalo(lmPoint, intensity = 1) {
+    if (!this.enabled || !this.canvas || !lmPoint) return;
+    const { x, y } = this._anchor(lmPoint);
+    const palette = DUST_PALETTES.gold;
+    const n = this._sigCount(intensity, 4, 10);
+    for (let i = 0; i < n; i++) {
+      if (this.particles.length >= MAX_PARTICLES - 1) break;
+      const color = palette[i % palette.length];
+      const p = new FluidDustParticle(x, y - 10, color);
+      const angle = (i / n) * Math.PI * 2;
+      p.vx = Math.cos(angle) * 2.5;
+      p.vy = Math.sin(angle) * 2.5 - 1.5;
+      p.lifetime = 550 + Math.random() * 250;
+      this.particles.push(p);
+    }
+    if (this.particles.length < MAX_PARTICLES) {
+      this.particles.push(new MagicParticle(x, y - 20, '👑', { scale: 1 }));
+    }
+  }
+
+  /** Étincelles bilatérales aux GENOUX (geste genoux) — fusion prototype :
+   *  ⚡ gauche + ✨ droite + bursts vert/cyan, 2..5 cercles par genou selon
+   *  l'intensité. */
+  kneeSparks(lmLeft, lmRight, intensity = 1) {
+    if (!this.enabled || !this.canvas || !lmLeft || !lmRight) return;
+    const { x: lx, y: ly } = this._anchor(lmLeft);
+    const { x: rx, y: ry } = this._anchor(lmRight);
+    const palette = DUST_PALETTES.leg;
+    const per = this._sigCount(intensity, 2, 5);
+    for (const [px, py, emoji] of [[lx, ly, '⚡'], [rx, ry, '✨']]) {
+      for (let i = 0; i < per; i++) {
+        if (this.particles.length >= MAX_PARTICLES - 2) break;
+        const color = palette[(i + (px === lx ? 0 : 2)) % palette.length];
+        const p = new FluidDustParticle(px, py, color);
+        const angle = (i / per) * Math.PI * 2;
+        const speed = 3 + Math.random() * 2.5;
+        p.vx = Math.cos(angle) * speed;
+        p.vy = Math.sin(angle) * speed;
+        p.lifetime = 500 + Math.random() * 250;
+        this.particles.push(p);
+      }
+      if (this.particles.length < MAX_PARTICLES) {
+        this.particles.push(new MagicParticle(px, py, emoji, { scale: 1 }));
+      }
+    }
+  }
+
+  /** Ligne néon le long des bras écartés (geste bras écartés) — fusion
+   *  prototype : 7 cercles cyan/rose le long du segment + 👐 au milieu. */
+  armLine(lmLeft, lmRight) {
+    if (!this.enabled || !this.canvas || !lmLeft || !lmRight) return;
+    const { x: x1, y: y1 } = this._anchor(lmLeft);
+    const { x: x2, y: y2 } = this._anchor(lmRight);
+    const palette = DUST_PALETTES.arm;
+    for (let i = 0; i <= 6; i++) {
+      if (this.particles.length >= MAX_PARTICLES - 1) break;
+      const t = i / 6;
+      const color = palette[i % palette.length];
+      const p = new FluidDustParticle(
+        x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, color);
+      p.vx = (Math.random() - 0.5) * 2;
+      p.vy = (Math.random() - 0.5) * 2;
+      p.lifetime = 550 + Math.random() * 250;
+      this.particles.push(p);
+    }
+    if (this.particles.length < MAX_PARTICLES) {
+      this.particles.push(new MagicParticle(
+        (x1 + x2) / 2, (y1 + y2) / 2, '👐', { scale: 1 }));
+    }
+  }
+
+  /** Implosion violette (geste bras resserrés) — fusion prototype : cercles
+   *  qui convergent vers le point médian + 🤲. */
+  armImplosion(lmPoint) {
+    if (!this.enabled || !this.canvas || !lmPoint) return;
+    const { x, y } = this._anchor(lmPoint);
+    const palette = DUST_PALETTES.implode;
+    for (let i = 0; i < 6; i++) {
+      if (this.particles.length >= MAX_PARTICLES - 1) break;
+      const color = palette[i % palette.length];
+      const p = new FluidDustParticle(x, y, color);
+      const angle = (i / 6) * Math.PI * 2;
+      p.vx = -Math.cos(angle) * 3;
+      p.vy = -Math.sin(angle) * 3;
+      p.lifetime = 500 + Math.random() * 200;
+      this.particles.push(p);
+    }
+    if (this.particles.length < MAX_PARTICLES) {
+      this.particles.push(new MagicParticle(x, y, '🤲', { scale: 1 }));
+    }
+  }
+
+  /** Aura pulsante depuis le buste (geste tronc) — fusion prototype AI Studio
+   *  (spawnTorsoGesture) : 4..10 cercles vert/rouge/bleu qui s'échappent du
+   *  torse, selon l'intensité de l'inclinaison. */
+  torsoAura(lmPoint, intensity = 1) {
+    if (!this.enabled || !this.canvas || !lmPoint) return;
+    const { x, y } = this._anchor(lmPoint);
+    const palette = DUST_PALETTES.torso;
+    const n = this._sigCount(intensity, 4, 10);
     for (let i = 0; i < n; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
-      const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
-      const p = new MagicParticle(x, y, emoji, { scale: 1.25 });
-      const angle = (i / n) * Math.PI * 2;
-      const speed = 7 + Math.random() * 4;
-      p.vx = Math.cos(angle) * speed;
-      p.vy = Math.sin(angle) * speed - 1;
-      p.lifetime = 650 + Math.random() * 300;
+      const color = palette[i % palette.length];
+      const p = new FluidDustParticle(x, y, color);
+      p.vx = (Math.random() - 0.5) * 6;
+      p.vy = (Math.random() - 0.5) * 4;
+      p.lifetime = 550 + Math.random() * 250;
       this.particles.push(p);
     }
   }
 
-  /** Traînée de poussière d'émojis qui suit les bras et mains en mouvement */
-  trail(lmPoint, speed = 0.02) {
+  /** Traînée de POUSSIÈRE COLORÉE (FluidDust) qui suit les bras et mains en
+   *  mouvement — import prototype AI Studio. `count` = cercles par point
+   *  (1-2), doublé en mode Fun. `zone` = palette (arm/leg/gold/default). */
+  trail(lmPoint, count = 1, zone = 'default') {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
-    const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    const count = this.funBoost ? 2 : 1;
-    for (let i = 0; i < count; i++) {
+    const palette = DUST_PALETTES[zone] || DUST_PALETTES.default;
+    const n = Math.max(1, Math.round(count)) * (this.funBoost ? 2 : 1);
+    for (let i = 0; i < n; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
-      const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
-      const p = new MagicParticle(x, y, emoji, { scale: 0.6 });
+      const color = palette[Math.floor(Math.random() * palette.length)];
+      const p = new FluidDustParticle(x, y, color);
       p.vx = (Math.random() - 0.5) * 3;
       p.vy = (Math.random() - 0.5) * 3 - 1;
       p.lifetime = 400 + Math.random() * 250;
@@ -278,62 +567,252 @@ class MagicSystem {
     }
   }
 
-  /** Analyse frame-by-frame des mouvements corporels pour déclencher automatiquement les effets magiques */
+  /**
+   * Callout texte ancré sur un landmark (import prototype AI Studio).
+   * Debounce par geste (CALLOUT_CD_MS) : pas de spam en mouvement continu.
+   */
+  callout(lmPoint, text, color = '#FB7185', kind = 'default') {
+    if (!this.enabled || !this.canvas || !lmPoint) return;
+    const now = performance.now();
+    // Sentinelle : un timestamp stocké à 0 (performance.now() démarre à 0) est un
+    // vrai « déjà déclenché » — `typeof` au lieu de `|| -1e9` (qui confondrait 0
+    // avec « jamais » et contournerait le debounce, cf. _lastClapT).
+    const last = this._lastCalloutT[kind];
+    if (typeof last === 'number' && now - last < CALLOUT_CD_MS) return;
+    this._lastCalloutT[kind] = now;
+    const { x, y } = this._anchor(lmPoint);
+    if (this.callouts.length >= MAX_CALLOUTS) this.callouts.shift();
+    this.callouts.push(new MagicCallout(x, y - 20, text, color));
+  }
+
+  /**
+   * Poussière magique COLORÉE le long des BRAS et des JAMBES (demande §3.3 +
+   * fusion prototype) : spawn de cercles FluidDust sur plusieurs joints en
+   * mouvement en une seule frame (coudes/poignets pour les bras, chevilles
+   * pour les jambes). `zone` = palette ('arm' néon / 'leg' cyan / défaut).
+   * `intensity` 0..1 → 1..2 cercles par point (2..4 en Fun boosté).
+   * @param {Array<{x,y}>} points landmarks normalisés (projection _anchor).
+   */
+  dust(points, zone = 'default', intensity = 1) {
+    if (!this.enabled || !this.canvas || !points?.length) return;
+    const palette = DUST_PALETTES[zone] || DUST_PALETTES.default;
+    const per = this._sigCount(intensity, 1, 2) * (this.funBoost ? 2 : 1);
+    for (const pt of points) {
+      const { x, y } = this._anchor(pt);
+      for (let i = 0; i < per; i++) {
+        if (this.particles.length >= MAX_PARTICLES) break;
+        const color = palette[Math.floor(Math.random() * palette.length)];
+        const p = new FluidDustParticle(x, y, color);
+        p.vx = (Math.random() - 0.5) * 4;
+        p.vy = (Math.random() - 0.5) * 3 - 0.5; // flottement léger
+        p.lifetime = 450 + Math.random() * 250;
+        this.particles.push(p);
+      }
+    }
+  }
+
+  /** Analyse frame-by-frame des mouvements corporels pour déclencher
+   *  automatiquement les effets magiques. Couvre (demande §3.3) :
+   *  - hanches : jet au changement de direction + jet à vélocité continue ;
+   *  - tête : étincelles ; épaules/coudes/poignets : poussière des BRAS ;
+   *  - genoux/chevilles : poussière des JAMBES ;
+   *  - claquement de mains robuste (distance normalisée + vitesse de rapprochement).
+   *  Toutes les vitesses sont divisées par le dt réel → indépendantes du FPS. */
   processLandmarks(lm) {
     if (!this.enabled || !lm) return;
     const now = performance.now();
+    const dt = Math.min(Math.max((now - (this._procT || now)) / 1000, 1 / 240), 1 / 8);
+    this._procT = now;
 
-    // 1. Détection du changement de direction des hanches (Demis-tours fa'arapu)
-    const hl = lm[23], hr = lm[24];
-    if (hl && hr && hl.visibility > 0.4 && hr.visibility > 0.4) {
-      const midHipX = (hl.x + hr.x) / 2;
-      const midHipY = (hl.y + hr.y) / 2;
-      if (this._prevHipX !== undefined) {
-        const vx = midHipX - this._prevHipX;
-        if (this._prevHipVx !== undefined) {
-          if (Math.sign(vx) !== Math.sign(this._prevHipVx) && Math.abs(this._prevHipVx) > 0.002) {
-            this.hipJet({ x: midHipX, y: midHipY });
+    const P = (i) => (lm[i] && lm[i].visibility > 0.4 ? { x: lm[i].x, y: lm[i].y } : null);
+    const speedOf = (i) => {
+      const cur = P(i);
+      const prev = this._prev?.[i];
+      if (!cur || !prev) return 0;
+      return Math.hypot(cur.x - prev.x, cur.y - prev.y) / dt;
+    };
+    if (!this._prev) this._prev = {};
+
+    // 1. Hanches — changement de direction (Demis-tours fa'arapu)
+    const hl = P(23);
+    const hr = P(24);      if (hl && hr) {
+        const midHipX = (hl.x + hr.x) / 2;
+        const midHipY = (hl.y + hr.y) / 2;
+        if (this._prevHipX !== undefined) {
+          const vx = midHipX - this._prevHipX;
+          if (this._prevHipVx !== undefined) {
+            if (Math.sign(vx) !== Math.sign(this._prevHipVx) && Math.abs(this._prevHipVx) > 0.002) {
+              this.hipJet({ x: midHipX, y: midHipY });
+              this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
+            }
           }
+          this._prevHipVx = vx;
         }
-        this._prevHipVx = vx;
+        this._prevHipX = midHipX;
       }
-      this._prevHipX = midHipX;
+    // 1 bis. Hanches — roulis continu rapide (jet régulier, débouncé)
+    const hipSpeed = (speedOf(23) + speedOf(24)) / 2;
+    if (hipSpeed > 0.9 && hl && hr && (now - this._lastHipJetT) > 350) {
+      this.hipJet({ x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 });
+      this._lastHipJetT = now;
     }
 
-    // 2. Détection du claquement de mains (Mains qui se touchent / se rapprochent très vite)
-    const lw = lm[15], rw = lm[16];
-    const li = lm[19], ri = lm[20];
-    const handL = li || lw;
-    const handR = ri || rw;
-    if (handL && handR && handL.visibility > 0.4 && handR.visibility > 0.4) {
-      const dist = Math.hypot(handL.x - handR.x, handL.y - handR.y);
+    // 2. Tête — halo de couronne doré + callout quand le nez bouge vite.
+    //    Intensité = vitesse du nez (0.55..2.5 u/s → 0..1) → densité du halo.
+    const nose = P(0);
+    const headSpeed = nose ? speedOf(0) : 0;
+    if (nose && headSpeed > 0.55) {
+      this.crownHalo({ x: nose.x, y: nose.y }, this._normalizeSpeed(headSpeed, 0.55, 4));
+      this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
+    }
+
+    // 3. Épaules — trail léger (poussière néon)
+    for (const i of [11, 12]) {
+      const p = P(i);
+      if (p && speedOf(i) > 0.8) this.trail(p, 1, 'arm');
+    }
+    // 3 bis. TRONC — inclinaison du buste : le CENTRE des épaules (11/12) se
+    //    déplace latéralement. Vitesse normalisée par dt (FPS-indépendant — le
+    //    prototype utilisait un seuil par-frame 0.032 ≈ 0,96 u/s à 30 fps,
+    //    dépendant du FPS). Seuil 0,85 u/s : le tronc suit les hanches en
+    //    continu pendant un fa'arapu, un seuil trop bas (0,5) spammerait
+    //    l'aura toutes les 800 ms — il doit lire comme une INCLINAISON délibérée.
+    //    Debounce 800 ms. Épaules perdues → on oublie le centre précédent
+    //    (même règle que le clap : pas de faux geste à la réapparition).
+    //    Intensité = torsoSpeed (0.85..3 u/s → 0..1) → densité de l'aura.
+    const sL = P(11);
+    const sR = P(12);
+    if (sL && sR) {
+      const cx = (sL.x + sR.x) / 2;
+      if (this._prevTorsoCx !== undefined) {
+        const torsoSpeed = Math.abs(cx - this._prevTorsoCx) / dt;
+        if (torsoSpeed > 0.85 && (now - this._lastTorsoT) > 800) {
+          this._lastTorsoT = now;
+          this.torsoAura({ x: cx, y: (sL.y + sR.y) / 2 },
+            this._normalizeSpeed(torsoSpeed, 0.85, 4));
+          this.callout({ x: cx, y: (sL.y + sR.y) / 2 }, 'TRONC & POSTURE ! 🔥', '#00FF41', 'torso');
+        }
+      }
+      this._prevTorsoCx = cx;
+    } else {
+      this._prevTorsoCx = undefined;
+    }
+
+    // 4. Poussière magique COLORÉE par zone : BRAS (coudes 13/14 + poignets
+    //    15/16 → néon) et JAMBES (chevilles 27/28 → cyan). Les GENOUX ont leur
+    //    signature dédiée kneeSparks (⚡/✨) quand ils bougent vite.
+    //    Intensité par zone = vitesse max des joints actifs (0.45..2.5 u/s → 0..1)
+    //    → 1..2 cercles par point (mouvement rapide = poussière plus dense).
+    const armPts = [];
+    let armMaxSpeed = 0;
+    for (const i of [13, 14, 15, 16]) {
+      const p = P(i);
+      const s = p ? speedOf(i) : 0;
+      if (p && s > 0.45) {
+        armPts.push(p);
+        if (s > armMaxSpeed) armMaxSpeed = s;
+      }
+    }
+    if (armPts.length) this.dust(armPts, 'arm', this._normalizeSpeed(armMaxSpeed, 0.45, 3));
+    const legPts = [];
+    let legMaxSpeed = 0;
+    for (const i of [27, 28]) {
+      const p = P(i);
+      const s = p ? speedOf(i) : 0;
+      if (p && s > 0.45) {
+        legPts.push(p);
+        if (s > legMaxSpeed) legMaxSpeed = s;
+      }
+    }
+    if (legPts.length) this.dust(legPts, 'leg', this._normalizeSpeed(legMaxSpeed, 0.45, 3));
+    // Genoux rapides → étincelles bilatérales + callout (débouncé).
+    // Intensité = somme des vitesses (1.5..4.5 u/s → 0..1) → densité des bursts.
+    const lk = P(25);
+    const rk = P(26);
+    const la = P(27);
+    const ra = P(28);
+    const kneeSpeedSum = lk && rk ? speedOf(25) + speedOf(26) : 0;
+    if (lk && rk && kneeSpeedSum > 1.5) {
+      this.kneeSparks(lk, rk, this._normalizeSpeed(kneeSpeedSum, 1.5, 8));
+      this.callout({ x: (lk.x + rk.x) / 2, y: (lk.y + rk.y) / 2 }, 'GENOUX ! ⚡', '#00FF41', 'knee');
+    }
+    const legSpeedSum = la && ra ? speedOf(27) + speedOf(28) : 0;
+    if (la && ra && legSpeedSum > 1.5) {
+      this.callout({ x: (la.x + ra.x) / 2, y: (la.y + ra.y) / 2 }, 'JAMBES ! 💫', '#38BDF8', 'leg');
+    }
+
+    // 5. Claquement de mains robuste : distance normalisée par la largeur des
+    //    épaules (indépendante de la distance à la caméra) + vitesse de
+    //    rapprochement par seconde + traversée du seuil + debounce 300 ms.
+    const lw = P(15);
+    const rw = P(16);
+    const li = P(19);
+    const ri = P(20);
+    const ls = P(11);
+    const rs = P(12);
+    const handL = lw || li;
+    const handR = rw || ri;
+    if (handL && handR) {
+      const shw = ls && rs ? Math.hypot(ls.x - rs.x, ls.y - rs.y) : 0.3;
+      const distN = Math.hypot(handL.x - handR.x, handL.y - handR.y) / Math.max(shw, 1e-3);
       const midX = (handL.x + handR.x) / 2;
       const midY = (handL.y + handR.y) / 2;
-
-      if (this._prevHandDist !== undefined) {
-        if (dist < 0.09 && this._prevHandDist >= 0.09 && (now - (this._lastClapT || 0)) > 350) {
-          this.clapExplosion({ x: midX, y: midY });
+      // prevDistN = distance de la FRAME PRÉCÉDENTE (avant mise à jour ci-dessous) :
+      // nécessaire pour le clap (traversée du seuil) ET l'hystérésis des bras.
+      const prevDistN = this._prevClapDistN;
+      if (prevDistN !== undefined) {
+        const closing = prevDistN - distN;
+        const closingSpeed = closing / Math.max(dt, 0.016); // unités/s
+        if (distN < 0.45 && prevDistN > 0.45 && closingSpeed > 0.35
+            && (now - this._lastClapT) > 300) {
+          // Intensité = vitesse de rapprochement (0.35..12 u/s → 0..1) :
+          // clap FORT → plus de cercles dorés, clap LÉGER → moins.
+          // Max 12 (et non 3) : dt clampé à 1/8 + traversée ≥ 0,4 u → la
+          // vitesse réelle dépasse presque toujours 3 u/s (saturation sinon).
+          this.clapExplosion({ x: midX, y: midY },
+            this._normalizeSpeed(closingSpeed, 0.35, 12));
+          this.callout({ x: midX, y: midY }, 'CLAQUEMENT ! 👏', '#F59E0B', 'clap');
           this._lastClapT = now;
         }
       }
-      this._prevHandDist = dist;
+      this._prevClapDistN = distN;
+
+      // 6. Bras ÉCARTÉS puis RESSERRÉS (fusion prototype AI Studio) — posture,
+      //    PAS de vitesse : distance mains normalisée par la largeur des épaules
+      //    (indépendante de la distance à la caméra). DIRECTION imposée :
+      //    écartement seulement si les mains s'ÉCARTENT (distN croît), resserré
+      //    seulement si elles se RAPPROCHENT (distN décroît) — un clap parti
+      //    depuis l'état « écarté » ne déclenche pas d'implosion pendant la
+      //    réouverture des bras. Hystérésis : un nouvel écartement exige d'être
+      //    revenu sous 1.45. Le resserré vit dans la zone 0.45–0.85 (hors clap
+      //    < 0.45). Debounce 750 ms.
+      const opening = prevDistN === undefined || distN > prevDistN;
+      const closing = prevDistN !== undefined && distN < prevDistN;
+      if (!this._wasArmSpread && opening && distN > 1.5
+          && (prevDistN === undefined || prevDistN <= 1.45)
+          && (now - this._lastArmSpreadT) > 750) {
+        this._wasArmSpread = true;
+        this._lastArmSpreadT = now;
+        this.armLine(handL, handR);
+        this.callout({ x: midX, y: midY }, 'BRAS ÉCARTÉS ! 👐', '#38BDF8', 'spread');
+      } else if (this._wasArmSpread && closing && distN > 0.45 && distN < 0.85
+                 && (now - this._lastArmContractT) > 750) {
+        this._wasArmSpread = false;
+        this._lastArmContractT = now;
+        this.armImplosion({ x: midX, y: midY });
+        this.callout({ x: midX, y: midY }, 'BRAS RESSERRÉS ! 🤲', '#A855F7', 'contract');
+      }
+    } else {
+      // Mains perdues → on oublie la distance précédente : pas de faux clap
+      // à la réapparition (les mains réapparaissent souvent déjà proches).
+      this._prevClapDistN = undefined;
     }
 
-    // 3. Traînée d'émojis suivant le mouvement rapide des mains et bras
-    if (lw && lw.visibility > 0.4 && this._prevLw) {
-      const speedL = Math.hypot(lw.x - this._prevLw.x, lw.y - this._prevLw.y);
-      if (speedL > 0.012) {
-        this.trail(lw, speedL);
-      }
+    // Mémorise tous les joints suivis pour la frame suivante
+    for (const i of [0, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24, 25, 26, 27, 28]) {
+      const p = P(i);
+      if (p) this._prev[i] = p;
     }
-    if (rw && rw.visibility > 0.4 && this._prevRw) {
-      const speedR = Math.hypot(rw.x - this._prevRw.x, rw.y - this._prevRw.y);
-      if (speedR > 0.012) {
-        this.trail(rw, speedR);
-      }
-    }
-    if (lw) this._prevLw = { x: lw.x, y: lw.y };
-    if (rw) this._prevRw = { x: rw.x, y: rw.y };
   }
 
   explosionAtNormalized(lmPoint, count = 12) {
@@ -344,6 +823,13 @@ class MagicSystem {
 
   clear() {
     this.particles = [];
+    this.callouts = [];
+    this._lastCalloutT = {};
+    this._wasArmSpread = false;
+    this._lastArmSpreadT = -1e9;
+    this._lastArmContractT = -1e9;
+    this._prevTorsoCx = undefined;
+    this._lastTorsoT = -1e9;
   }
 
   loop() {
@@ -363,6 +849,13 @@ class MagicSystem {
         p.update(now);
         if (p.isDead(now)) this.particles.splice(i, 1);
         else p.draw(ctx);
+      }
+      // Callouts de gestes (import prototype AI Studio) — par-dessus les particules
+      for (let i = this.callouts.length - 1; i >= 0; i--) {
+        const c = this.callouts[i];
+        c.update(now);
+        if (c.isDead(now)) this.callouts.splice(i, 1);
+        else c.draw(ctx);
       }
     }
     this.raf = requestAnimationFrame(() => this.loop());

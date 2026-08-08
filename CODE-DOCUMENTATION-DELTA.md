@@ -11,7 +11,7 @@
 | sw.js : « Offline complet (PW-04) » | SHELL incomplet (3 modules manquants) + MediaPipe CDN jamais caché | **Corrigé** : SHELL complet (23 modules) ; passe audit = cache runtime CDN, remplacé par la passe offline réel = MediaPipe vendored `vendor/mediapipe/0.10.14/` (bundle+WASM+modèle) dans SHELL cache-first — offline réel au 1er lancement (voir OFFLINE-STATUS.md) |
 | AUDIT-CLOSURE §5.7 « replay avec audio présent en Rythmé via MediaRecorder » | Aucune piste audio dans le flux recorder ; de plus **le recorder n'était jamais démarré en Rythmé** | **Corrigé** (A-02 + A-04) : `startRec(createAudioCapture())` en Rythmé |
 | PLAN-REFONTE §5.9 / DESIGN-SYSTEM : réglage `durationRecord` | Aucune UI ne le consomme | **Corrigé** (passe 3) : supprimé des défauts + purgé |
-| EFFETS-VISUELS.md §1 : « count 50, maxCount 200, spawnRate 5 » | magic.js : `MAX_PARTICLES = 200`, spawn par événement (pas de spawnRate global), boucle pilotée par setEnabled | Mise à jour doc à prévoir (comportement réel : déclencheurs squelettiques, cap 200) |
+| EFFETS-VISUELS.md §1 : « count 50, maxCount 200, spawnRate 5 » | magic.js : `MAX_PARTICLES = 200`, spawn par événement (pas de spawnRate global), boucle pilotée par setEnabled | **Résolu** : EFFETS-VISUELS.md §1.4 décrit l'état réel (déclencheurs squelettiques, signatures par geste, FluidDustParticle, cap 200) |
 | ROADMAP Feature 5 : « miniatures vidéo » dans l'historique | Historique : pastille emoji (pas de miniatures) | Claim non tenu → à retirer ou implémenter (P2) |
 | DESIGN-SYSTEM §3.6 : « Correction ± » sur le résultat | Aucun bouton ± dans index.html / résultat | Claim non tenu → **à retirer** (succès `corrected` reste dans le schéma mais sans UI) |
 | DESIGN-SYSTEM §3.1 : splash 2-3 s | Splash 800 ms (P2.F, préchauffage idle) | Doc obsolète → mettre à jour |
@@ -21,6 +21,7 @@
 | TEST-PLAN.md : parcours device (iPhone/Android) | Non exécutés headless | Statut manuel requis (voir liste de vérifications) |
 
 ## Cohérences confirmées (pas de delta)
+- Callouts de gestes (import prototype AI Studio) : EFFETS-VISUELS.md §1.3 ajouté (5 gestes, debounce 1,2 s, cap 6) — ✓ code (`magic.js MagicCallout`) + test (`test-magic-triggers.js`).
 - 3 modes Challenge/Fun/Rythmé, Mode Magique transversal — ✓ code.
 - Calibration 3 fa'arapu + persistance contrôlée — ✓.
 - Replay 540×960 (canvas cover) — ✓.

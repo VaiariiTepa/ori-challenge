@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — DOCUMENTATION COMPLÈTE DU PROJET
-Généré le 2026-08-06 19:58
+Généré le 2026-08-07 16:42
 Racine : C:\xampp\htdocs\ori-challenge
 Documentation : CDC, design system, roadmap, transitions, motion, effets, test plan,
 CHANGELOG des corrections, AUDIT-CLOSURE (matrice Exigence→Code→Test→Statut).
@@ -9,7 +9,7 @@ ORDRE DE LECTURE : 1.PLAN-REFONTE.md 2.ROADMAP.md 3.DESIGN-SYSTEM.md
 4.AUDIT-CLOSURE.md 5.CHANGELOG-FIXES.md puis TRANSITIONS/MOTION/ANIMATIONS/EFFETS/TEST-PLAN.
 ==============================================================================
 
-### INDEX DES FICHIERS (15)
+### INDEX DES FICHIERS (16)
   ANIMATIONS-TECHNIQUES.md
   AUDIT-CLOSURE.md
   AUDIT-CODE-REEL.md
@@ -25,6 +25,7 @@ ORDRE DE LECTURE : 1.PLAN-REFONTE.md 2.ROADMAP.md 3.DESIGN-SYSTEM.md
   SECURITY-STATUS.md
   TEST-PLAN.md
   TRANSITIONS.md
+  PLAN-FIX-FONCTIONNEMENT.md
 
 ##############################################################################
 ### FICHIER : ANIMATIONS-TECHNIQUES.md
@@ -739,9 +740,11 @@ if (reducedMotion) {
 | `482d3af` | P0 5.4 | fermeture caméra + révocation URLs replay avant résultat (Challenge, Rythmé) |
 | `96717ba` | Perf | pose-scheduler (une inférence 24Hz, métriques) + rendu découplé |
 | `1e8e365` | Calibration v2 | calibration versionnée (schemaVersion, quality, cameraKey) + getCameraState + revalidation flip |
-| *(passe 3, non commité)* | Audio/P0 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat |
-| *(passe audit, non commité)* | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
-| *(passe offline réel, non commité)* | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux, sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
+| `6843ea6`+`82ebee6`+`7ca887e` | Audio/P0/P3 | boucle audio sur passage (source.loopStart/loopEnd + validation), BPM estimé honnête, purge vie privée, timezone Tahiti, onboarding immédiat — E2E 26/26 anti-flake |
+| `ff44e41`+`57e9434`+`9c709d2` | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
+| `8052827`+`f87a3f8` | E2E Fun/Rythmé | parcours headless des 2 modes (landmarks synthétiques, console stricte) 6/6 — a découvert A-12 (magic.explosion) ; anti-flake partage vidéo x3 |
+| `88027aa` | Fun FPS | score Fun indépendant du FPS (gate créneaux + horloge canonique), preuve A/B (réverté 19,14 % → corrigé 0,00 %), `test-fun-fps-e2e.py` 4/4 |
+| `72d9b1d`+`cb07e4f` | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux (import.meta.url), sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
 
 ## Preuves de tests exécutés (baseline finale passe 3)
 
@@ -849,7 +852,7 @@ if (reducedMotion) {
 - Test latence cadence→rate : **Partiel**.
 
 ## Données / Stats / Succès / PWA / UI
-- Records typés composites (metricType, clés composites) : **Partiel** — mode+métrique distingués en pratique ; schéma `metricType` formel à écrire.
+- Records typés composites (metricType, clés composites) : **Ouvert** — `getRecord(mode)`/`records()` (storage.js/stats.js) comparent le `score` brut **par mode uniquement** : pas de `metricType` ni de clés composites (`challenge:tempo:duration:speed:metric`, `fun:duration:points`, `rythme:duration:track:count`), et la comparaison interdite par le §9.1 « 15 s vs 60 s sans normalisation » existe toujours (le 60 s endurance bat toujours le 15 s sprint). Schéma formel à écrire + test associé.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
 - PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
 - Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, OKLCH, tokens rationalisés) : **Ouvert**.
@@ -868,21 +871,48 @@ if (reducedMotion) {
 | P0 5.8, 5.9, 5.10, §9.2 Tahiti, §13 onboarding | **Fermé** (passe 3, testé) |
 | Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
 | E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
-| P0 5.3/5.5/5.6/5.7, Fun multi-FPS, records typés | Partiel (code présent, device ou test supplémentaire requis) |
-| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install) |
-| §14 CSP, §12.4/§12.6 accessibilité avancée | **Ouvert** |
+| P0 5.3/5.5/5.6/5.7, Fun multi-FPS | Partiel (code présent, device requis) — Fun multi-FPS : **Fermé** (passe FPS, 0,00 %) |
+| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install ; mode avion device à confirmer) |
+| §9.1 records typés `metricType`, §14 CSP, §12.4/§12.6 accessibilité avancée, test fuite 10 cycles | **Ouvert** |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
 - ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, install tolérante) ;
 - ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
-- test score Fun identique 15/30/60 fps (tolérance définie) ;
-- schéma records typés `metricType` formel ;
+- ~~test score Fun identique 15/30/60 fps (tolérance définie)~~ — **fait** (passe FPS : écart 0,00 %) ;
+- schéma records typés `metricType` formel + test (actuellement `getRecord` mode-only, comparaison 15 s/60 s non normalisée) ;
+- test fuite (10 navigations, zéro piste/RAF/timer/ObjectURL orphelin) — à écrire ;
+- axe WCAG automatisé (critère §16.15) ;
 - refonte « grammaire iOS » + accessibilité avancée ;
 - réécriture des docs GSAP (CODE-DOCUMENTATION-DELTA.md).
 
+## Matrice des critères d'acceptation (§16 — recalculée 2026-08-06)
+
+> Chaque critère mesurable du cahier, avec statut honnête et preuve. Aucun faux ✓ :
+> « Fermé » = test exécutable vert ; « Partiel » = code vérifié mais preuve device/tactile
+> manquante ; « Ouvert » = pas implémenté ou pas testé.
+
+| # | Critère (§16) | Statut | Preuve / limite |
+|---|---|---|---|
+| 1 | Zéro run démarré après Back pendant le countdown | **Fermé** | `test-countdown.js` 6/6 (Back à 3/2/1/GO ne lance pas Run, 3 modes) |
+| 2 | Zéro track caméra actif hors Calibration/Run | **Fermé (code)** | `closeCamera()` sur tous les chemins de sortie (29 appels : back, finish, résultat, erreur — challenge/fun/rythme) ; E2E 26/26 sans piste résiduelle ; flip rapide ×5 une seule caméra → **device** |
+| 3 | Zéro promesse stopRec pendante après 2 s | **Fermé** | `test-stoprec.js` 6/6 (double Stop, timer+Stop, Back+Stop, recorder inactif, onerror, timeout 1,5 s) |
+| 4 | Une seule session et une seule vidéo par run | **Fermé** | `test-finish-once.js` 8/8 (fin auto unique, Stop double, course timer/Stop → 1 sauvegarde) |
+| 5 | Alignement squelette/emojis < 8 px sur mires | **Partiel** | `test-transform.js` 18/18 (contain/cover/offsets/DPR/miroir) ; rendu visuel sur mire → **device requis** |
+| 6 | Miroir correct front/back | **Partiel** | transform unifié + `mirrored` documenté (test-transform bilatéral) ; double-miroir réel → **device requis** |
+| 7 | Replay Fun contient effets ; replay Rythmé contient musique | **Partiel** | E2E : replay visible + session enregistrée (A-02), particules au spawn en code (A-12 fermé) ; audio **audible** dans le blob → **device requis** |
+| 8 | Passage audio boucle exactement dans la plage | **Fermé** | `test-audio-loop.js` 39/39 (loopStart/loopEnd, clamps, repli, validation 0≤start<end≤durée) |
+| 9 | Score Fun stable à tolérance définie entre 15/30/60 fps | **Fermé** | `test-fun-fps-e2e.py` 4/4 — écart **0,00 %** ≤ 1 % (6791/6791/6791), trajectoire bande-limitée, preuve A/B |
+| 10 | Aucune comparaison de métriques incompatibles | **Ouvert** | `getRecord`/`records` par mode uniquement, sans `metricType` ni normalisation durée (voir §9.1 — schéma à écrire + test) |
+| 11 | Tous les toggles modifient réellement le comportement | **Fermé** | P0 5.9 : sound/haptics/loop/reducedMotion/darkMode persistés + vérifiés (E2E 2×2) ; `durationRecord` fantôme retiré |
+| 12 | Zéro Object URL / RAF / VFC / timer / source audio / stream orphelin après 10 cycles | **Partiel** | code : `revokeObjectURL` sur tous les chemins (replay 3 modes, share, CSV), RAF suivis (scheduleOverlayDraw, magic loop), stopPlayback après fade, stopRec idempotent ; **pas de test fuite 10 cycles** — à écrire (headless : boucle de navigation + inventaire) |
+| 13 | Aucune erreur console dans les parcours E2E | **Fermé** | CONSOLE_ERRORS 0 sur les 3 E2E (back-full 26/26, fun-rythmé 6/6, fun-fps 4/4) + boot/version |
+| 14 | Offline complet après première installation | **Fermé (code)** | passe offline réel : MediaPipe vendored + SW SHELL v16 cache-first dès l'install (24,8 Mo), MIME vérifiés, `npm test` vert ; mode avion device → **device requis** (protocole OFFLINE-STATUS.md) |
+| 15 | WCAG AA, touch targets 44 px, zoom 200 % | **Ouvert** | axe non intégré ; `audit-css.py` (structure) mais pas d'audit WCAG automatisé ; zoom/lecteurs d'écran → device |
+| 16 | UI caméra maintient un FPS de rendu acceptable (blur réduit) | **Ouvert** | non mesuré sur device ; budget verre ≤ 2 surfaces documenté mais non instrumenté |
+
 ## Go/No-Go
-**No-Go provisoire** : les P0 de concurrence, ressources, audio, vie privée, stats et l'offline réel (MediaPipe local, prouvé en code + E2E) sont fermés et testés, mais restent à prouver : les critères device (alignement < 8 px, flip rapide, perf batterie), le replay audio réellement audible dans le blob, la refonte « grammaire iOS » (SVG icons/OKLCH) et la CSP. Relance de cette ligne après A/B device.
+**No-Go provisoire** (matrice §16 : 8/16 Fermés, 3 Partiels code-ok, 5 Ouverts) : les critères automatisables (1-4, 8, 9, 11, 13) et l'offline en code (14) sont fermés ; restent à prouver sur device (5, 6, 7, 14) et à implémenter (10 records typés, 12 test fuite, 15 accessibilité WCAG, 16 perf rendu). Relance de cette ligne après device + fermeture des 4 Ouverts.
 
 ##############################################################################
 ### FICHIER : AUDIT-CODE-REEL.md
@@ -1184,6 +1214,31 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | **Safari <14.1** `masterGain.disconnect(captureDest)` déconnecte toutes les sorties (muet définitif) | `stopAudioCapture` : `disconnect()` global + rebranchement `ctx.destination` (portable partout) | lint + `test-audio-loop.js` 39/39 |
 | **fin Rythmé** `stopPlayback()` coupait le fade de 1,5 s dès l'affichage de Résultat | arrêt de la source reporté à +1,6 s (après la rampe, §5.4) — aucun nouveau `playTrack` possible avant un countdown ≥ 2,9 s | lint + E2E 26/26 |
 
+## Passe fusion prototype — signatures d'effets par geste (2026-08-07)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Distribution uniforme** : tous les gestes spawnaient des emojis du pack avec des variations de taille — aucun geste n'avait de signature visuelle propre (le prototype AI Studio composait un bundle art-directed par geste : clap doré, ligne néon bras, halo couronne, éclairs genoux) | **Nouvelle particule `FluidDustParticle`** (cercle coloré lumineux, ondulant, léger) + **palettes par zone** (`arm` néon / `leg` cyan / `gold` doré / `implode` violet) ; `dust()`/`trail()` passent des emojis miniatures à la poussière colorée ; **signatures par geste** : `clapExplosion` (burst doré + 👏), `crownHalo` (halo + 👑), `kneeSparks` (⚡/✨ bilatéraux), `armLine` (ligne néon + 👐), `armImplosion` (implosion violette + 🤲) | `tests/test-magic-triggers.js` 34/34 (dust coloré par zone vérifié : radius et non-emoji) |
+| **7e geste absent** : tronc/buste (inclinaison épaules) — le prototype avait `torsoGestureHit` (seuil par-frame 0,032 ≈ 0,96 u/s à 30 fps, FPS-dépendant) + aura pulsante `spawnTorsoGesture` | `magic.js` : détection par **vitesse du centre des épaules normalisée par dt > 0,85 u/s** (FPS-indépendant ; seuil 0,5 spammerait car le tronc suit les hanches en continu) + debounce 800 ms + **centre oublié si épaules perdues** (pas de faux geste à la réapparition, même règle que le clap) ; méthode `torsoAura()` (6 cercles palette `torso` vert/rouge/bleu) + callout « TRONC & POSTURE ! 🔥 » | `tests/test-magic-triggers.js` : torsoAura → particules + inclinaison → callout + réapparition décalée → pas de faux TRONC (39/39) |
+| **2 gestes absents** : bras écartés et bras resserrés n'existaient pas (le prototype avait `armSpread`/`armContract`) | détection **posture** FPS-indépendante : `distN = distance(mains)/largeur épaules`, hystérésis 1.45/1.5 à l'ouverture (retour < 1.45 requis avant re-déclenchement), zone resserré 0.45–0.85 (hors clap), debounce 750 ms, machine d'état `_wasArmSpread` (écartement → resserré dans l'ordre) | `tests/test-magic-triggers.js` : bras écartés → callout + `_wasArmSpread` posé ; maintenu écarté → pas de re-spread (hystérésis) ; resserrés → callout + état retombé |
+| Bug de séquence : `_prevClapDistN` était mis à jour AVANT le test des bras → l'hystérésis comparait à la nouvelle distance (bloquait l'écartement) | capture `prevDistN` (frame précédente) avant mise à jour — partagée avec le clap (traversée de seuil) | test hystérésis vert |
+| Direction non imposée (review) : un clap parti depuis l'état « écarté » (2.0 → 0.05 saute la zone resserré) laissait `_wasArmSpread` vrai → l'implosion se déclenchait pendant la RÉOUVERTURE des bras | **direction exigée** : écartement seulement si `distN` CROÎT (`opening`), resserré seulement si `distN` DÉCROÎT (`closing`) — effet visuel toujours cohérent avec le mouvement | `tests/test-magic-triggers.js` : clap depuis écarté (état conservé) + réouverture sans implosion (36/36) |
+| Couche DÉTECTION intacte (exigence) | aucun seuil existant modifié : clap, hanches, tête, genoux, chevilles, épaules gardent leurs valeurs ; seules les méthodes d'APPLICATION ont été enrichies | `test-fun-fps-e2e.py` écart 0,00 % |
+
+## Passe densité selon l'intensité (2026-08-07) — gestes proportionnels
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Densité fixe** : clap fort et clap léger produisaient le même nombre de cercles — l'effort du geste n'était pas lisible visuellement | helpers `_normalizeSpeed` (vitesse u/s → 0..1 linéaire borné, garde `Number.isFinite`) + `_sigCount` (intensité → nombre de cercles dans une fourchette) ; chaque signature paramétrée par l'intensité calculée depuis sa vitesse de détection : clap 0,35→12 u/s → 6-16 cercles (+ 👏), tête 0,55→4 → 4-10 (+ 👑), genoux 1,5→8 → 2-5 par genou, tronc 0,85→4 → 4-10, bras/jambes 0,45→3 → 1-2 cercles par point ; **plages larges** car dt clampé à 1/8 + traversée clap ≥ 0,4 u → la vitesse réelle dépasse presque toujours 3 u/s (un max bas = intensité toujours 1,0 = clap binaire) ; caps partagés préservés (réserves emojis fixes) | `tests/test-magic-triggers.js` 45/45 : clap fort > léger (intensité 0 vs 1), halo/sparks/aura/dust croissants avec l'intensité ; test « clap doux par dt » retiré — dt clampé à 1/8 rend un vrai clap lent insimulable via _procT (couvert par les appels directs) |
+| Vitesse recalculée plusieurs fois par frame | `processLandmarks` : chaque vitesse de geste calculée UNE fois puis réutilisée (headSpeed, kneeSpeedSum, legSpeedSum, armMaxSpeed, legMaxSpeed) | lint + 47/47 |
+
+## Passe callouts de gestes (2026-08-07) — import prototype AI Studio
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Aucun feedback visuel explicite** des gestes reconnus : seuls les emojis réagissaient (le prototype AI Studio avait des `GestureTextParticle` « CLAQUEMENT ! », « BRAS ÉCARTÉS ! »… que notre version n'avait pas) | `magic.js` : classe `MagicCallout` + méthode `callout(lmPoint, text, color, kind)` — textes animés (pop-in, flottement, fade 1 s) ancrés sur le squelette via le transform de surface, **debounce 1,2 s par geste** (pas de spam), **cap 6** simultanés, tableau séparé des particules (ne consomme pas le cap emoji 200), vidé par `clear()` | `tests/test-magic-triggers.js` 24/24 (callout créé au clap, texte correct, débouncé, borné à 6, vidé au disable) |
+| Textes branchés sur les 5 gestes du moteur | `processLandmarks` : `FA'ARAPU !` (hanches), `TÊTE ! 👑` (nez rapide), `GENOUX ! ⚡` (genoux), `JAMBES ! 💫` (chevilles), `CLAQUEMENT ! 👏` (clap robuste) | `test-magic-triggers.js` : clap → callout CLAQUEMENT, tête → TÊTE, genoux → GENOUX |
+
 ## Passe E2E Fun/Rythmé (2026-08-06) — les modes que l'E2E ne couvrait pas
 
 | Cause | Correction | Test |
@@ -1210,7 +1265,7 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | sw.js : « Offline complet (PW-04) » | SHELL incomplet (3 modules manquants) + MediaPipe CDN jamais caché | **Corrigé** : SHELL complet (23 modules) ; passe audit = cache runtime CDN, remplacé par la passe offline réel = MediaPipe vendored `vendor/mediapipe/0.10.14/` (bundle+WASM+modèle) dans SHELL cache-first — offline réel au 1er lancement (voir OFFLINE-STATUS.md) |
 | AUDIT-CLOSURE §5.7 « replay avec audio présent en Rythmé via MediaRecorder » | Aucune piste audio dans le flux recorder ; de plus **le recorder n'était jamais démarré en Rythmé** | **Corrigé** (A-02 + A-04) : `startRec(createAudioCapture())` en Rythmé |
 | PLAN-REFONTE §5.9 / DESIGN-SYSTEM : réglage `durationRecord` | Aucune UI ne le consomme | **Corrigé** (passe 3) : supprimé des défauts + purgé |
-| EFFETS-VISUELS.md §1 : « count 50, maxCount 200, spawnRate 5 » | magic.js : `MAX_PARTICLES = 200`, spawn par événement (pas de spawnRate global), boucle pilotée par setEnabled | Mise à jour doc à prévoir (comportement réel : déclencheurs squelettiques, cap 200) |
+| EFFETS-VISUELS.md §1 : « count 50, maxCount 200, spawnRate 5 » | magic.js : `MAX_PARTICLES = 200`, spawn par événement (pas de spawnRate global), boucle pilotée par setEnabled | **Résolu** : EFFETS-VISUELS.md §1.4 décrit l'état réel (déclencheurs squelettiques, signatures par geste, FluidDustParticle, cap 200) |
 | ROADMAP Feature 5 : « miniatures vidéo » dans l'historique | Historique : pastille emoji (pas de miniatures) | Claim non tenu → à retirer ou implémenter (P2) |
 | DESIGN-SYSTEM §3.6 : « Correction ± » sur le résultat | Aucun bouton ± dans index.html / résultat | Claim non tenu → **à retirer** (succès `corrected` reste dans le schéma mais sans UI) |
 | DESIGN-SYSTEM §3.1 : splash 2-3 s | Splash 800 ms (P2.F, préchauffage idle) | Doc obsolète → mettre à jour |
@@ -1220,6 +1275,7 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | TEST-PLAN.md : parcours device (iPhone/Android) | Non exécutés headless | Statut manuel requis (voir liste de vérifications) |
 
 ## Cohérences confirmées (pas de delta)
+- Callouts de gestes (import prototype AI Studio) : EFFETS-VISUELS.md §1.3 ajouté (5 gestes, debounce 1,2 s, cap 6) — ✓ code (`magic.js MagicCallout`) + test (`test-magic-triggers.js`).
 - 3 modes Challenge/Fun/Rythmé, Mode Magique transversal — ✓ code.
 - Calibration 3 fa'arapu + persistance contrôlée — ✓.
 - Replay 540×960 (canvas cover) — ✓.
@@ -1925,6 +1981,108 @@ gsap.to('.emoji', {
 | **Record** | Explosion 20 emojis + glow | Actif |
 | **Accélération** | Trainée continue | Actif |
 | **Fin session** | Explosion finale massive | Actif |
+
+### 1.3 Callouts de gestes (texte animé ancré sur le squelette)
+
+> Importé du prototype AI Studio (`GestureTextParticle`) — petit texte animé qui
+> nomme le geste reconnu, ancré sur le squelette (pop-in, flottement, fade).
+> Implémentation réelle : `modules/magic.js` (classe `MagicCallout`).
+
+| Geste | Texte | Couleur | Geste `kind` (debounce) |
+|-------|-------|---------|--------------------------|
+| Changement de direction hanches (fa'arapu) | `FA'ARAPU !` | rose `#FB7185` | `hip` |
+| Tête rapide (nez) | `TÊTE ! 👑` | ambre `#FBBF24` | `head` |
+| Genoux rapides | `GENOUX ! ⚡` | vert `#00FF41` | `knee` |
+| Chevilles/jambes rapides | `JAMBES ! 💫` | bleu `#38BDF8` | `leg` |
+| Claquement de mains | `CLAQUEMENT ! 👏` | orange `#F59E0B` | `clap` |
+
+Règles de comportement (testées dans `tests/test-magic-triggers.js`) :
+
+- **Cooldown par geste** `CALLOUT_CD_MS = 1200` : un même geste n'affiche pas deux
+  callouts à moins de 1,2 s — pas de spam en mouvement continu ;
+- **Cap** `MAX_CALLOUTS = 6` simultanés : le plus ancien est remplacé ;
+- **Durée** `CALLOUT_MS = 1000` : pop-in 0-20 %, fade out après 60 % ;
+- Les callouts sont **séparés du cap emoji** (200 particules) — ils vivent dans
+  leur propre tableau `callouts`, dessinés par-dessus les particules dans `loop()` ;
+- `clear()` (au disable / fin de session) vide particules **et** callouts.
+
+### 1.4 Fusion prototype AI Studio — signatures d'effets par geste (2026-08-07)
+
+> Implémenté dans `modules/magic.js`. Principe retenu : la couche DÉTECTION reste
+> la nôtre (vitesses normalisées par dt → FPS-indépendant, clap robuste, seuils
+> validés E2E), la couche DISTRIBUTION reprend les idées du prototype :
+> **un geste = une signature visuelle unique** (emoji fixe + poussière colorée).
+
+**Nouveau type de particule — `FluidDustParticle`** : cercle coloré lumineux,
+ondulant (`sin`), très léger à rendre. Remplace les emojis miniatures (échelle
+0,6) de `dust()`/`trail()`. Même cap partagé de 200 particules. Palettes par zone :
+
+| Zone | Palette | Usage |
+|------|---------|-------|
+| `arm` | néon `#00FF41 #38BDF8 #FB7185 #A855F7` | poussière des bras + ligne bras écartés |
+| `leg` | cyan `#38BDF8 #00FF41` | poussière des jambes + étincelles genoux |
+| `gold` | doré `#F59E0B #FBBF24 #FFFFFF #00FF41` | clap + halo couronne |
+| `implode` | violet `#A855F7 #00FF41 #FB7185` | bras resserrés |
+| `torso` | vert/rouge/bleu `#00FF41 #E11D48 #38BDF8` | aura pulsante du buste |
+| `default` | rose/vert/doré/cyan/rouge | traînées épaules |
+
+**Signatures par geste** (remplacent les spawns génériques d'emojis du pack) :
+
+| Geste | Effet composé | Méthode |
+|-------|---------------|---------|
+| **Claquement** | burst radial doré + 1 emoji `👏` fixe | `clapExplosion(lm, intensité)` |
+| **Tête rapide** | halo de couronne : 4-10 cercles dorés orbitaux + `👑` | `crownHalo(lm, intensité)` |
+| **Genoux rapides** | étincelles bilatérales : `⚡` gauche + `✨` droite + 2-5 bursts vert/cyan par genou | `kneeSparks(l, r, intensité)` |
+| **Bras écartés** | ligne néon de 7 cercles le long du segment mains + `👐` au milieu | `armLine()` |
+| **Bras resserrés** | implosion violette convergente + `🤲` | `armImplosion()` |
+| **Tronc / buste** | aura pulsante vert/rouge/bleu, 4-10 cercles selon l'inclinaison | `torsoAura(lm, intensité)` |
+| **Hanches** | jet d'emojis (inchangé) + callout FA'ARAPU | `hipJet()` |
+| **Bras/jambes en mouvement** | poussière colorée par zone (néon bras / cyan jambes), 1-2 cercles par point | `dust(points, zone, intensité)` |
+
+**Densité proportionnelle à l'intensité du geste** (helpers `_normalizeSpeed` / `_sigCount`) :
+chaque signature reçoit une intensité 0..1 = vitesse normalisée du geste, et le
+nombre de cercles varie linéairement dans sa fourchette — un clap FORT (vitesse
+de rapprochement élevée) produit plus de cercles dorés qu'un clap léger :
+
+| Geste | Fourchette de vitesse (u/s) → intensité | Fourchette de cercles |
+|-------|----------------------------------------|----------------------|
+| Claquement | `closingSpeed` 0,35 → 12 | 6-16 (8-20 en Fun) + 👏 |
+| Tête | nez 0,55 → 4 | 4-10 + 👑 |
+| Genoux | somme genoux 1,5 → 8 | 2-5 par genou + ⚡/✨ |
+| Tronc | centre épaules 0,85 → 4 | 4-10 |
+| Bras/jambes | vitesse max de la zone 0,45 → 3 | 1-2 cercles par point |
+
+> Plages LARGES volontairement : `dt` est clampé à max 1/8 s et un clap traverse
+> ≥ 0,4 unités → la vitesse réelle dépasse presque toujours 3 u/s ; un max trop
+> bas saturerait l'intensité à 1,0 (clap binaire). Les max ci-dessus gardent la
+> gamme visible (clap lent ≈ 6-8 cercles, clap sec ≈ 16).
+
+Le cap 200 reste partagé et borné (réserves pour les emojis fixes 👏/👑/⚡/✨).
+
+**Nouveaux gestes détectés — bras écartés / resserrés** (`processLandmarks` §6) :
+
+- **Détection posture, pas vitesse** : `distN = distance(mains) / largeur épaules`
+  (normalisée → indépendante de la distance à la caméra et du FPS) ;
+- **Direction imposée** : écartement seulement si `distN` croît (les mains
+  s'écartent), resserré seulement si `distN` décroît — un clap parti depuis
+  l'état « écarté » ne déclenche jamais d'implosion pendant la réouverture ;
+- **Hystérésis** : l'écartement se déclenche à `distN > 1.5` seulement si les mains
+  étaient revenues sous `1.45` (pas de re-tirage de la ligne néon toutes les 750 ms
+  bras ouverts) ;
+- **Resserré** dans la zone `0.45 < distN < 0.85` (hors zone clap `< 0.45`) ;
+- **Debounce 750 ms** par geste ; l'état machine `_wasArmSpread` impose
+  écartement → resserré dans l'ordre ;
+- **Tronc (7e geste)** : inclinaison du buste détectée par le déplacement du
+  **centre des épaules** (11/12) — vitesse normalisée par dt > 0,85 u/s + debounce
+  800 ms → aura pulsante + callout « TRONC & POSTURE ! 🔥 » (#00FF41). Seuil en
+  unités/s (le prototype par-frame 0,032 ≈ 0,96 u/s à 30 fps était FPS-dépendant) ;
+  un seuil trop bas (0,5) spammerait l'aura car le tronc suit les hanches en
+  continu. Épaules perdues → centre oublié (pas de faux geste à la réapparition) ;
+- Couverture test : `tests/test-magic-triggers.js` (45 assertions — clap, tête,
+  genoux, chevilles, hanches, tronc (+ réapparition sans faux positif), bras
+  écartés/resserrés, direction, hystérésis, debounce, poussière colorée par zone,
+  **densité vs intensité** (clap fort > léger, halo/sparks/aura/dust croissants),
+  cap 200).
 
 ---
 
@@ -4491,6 +4649,7 @@ Ajouter le fun (défis, points Fun) et les effets visuels (particules, emojis).
 | 4.3 | `magic.js` | Packs | 9 packs d'effets (Étoiles, Feu, Océan, Fleur, Arc-en-ciel, Fun, Halloween, Noël, Premium) |
 | 4.4 | `magic.js` | Déclencheurs | Roulement (spawn), dizaine (explosion), record (explosion massive), accélération (trainée) |
 | 4.5 | `magic.js` | Personnalisation | Sélection pack, activation/désactivation (selon mode) |
+| 4.6 | `magic.js` | Callouts de gestes | Textes animés ancrés sur le squelette (« CLAQUEMENT ! », « TÊTE ! », « FA'ARAPU ! », « GENOUX ! », « JAMBES ! ») — import prototype AI Studio, debounce 1,2 s par geste, cap 6, voir EFFETS-VISUELS.md §1.3 |
 
 ### Frontend
 
@@ -5569,3 +5728,413 @@ gsap.to(score, {
 ---
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+
+##############################################################################
+### FICHIER : PLAN-FIX-FONCTIONNEMENT.md
+##############################################################################
+# PLAN DE CORRECTION — ORI-CHALLENGE
+## Fonctionnement global (sprints, caméra, calibration) + Mode Fun & effets magiques
+
+**Date** : 2026-08-07
+**Cible** : l'agent local qui exécutera ces corrections sur `C:\xampp\htdocs\ori-challenge`.
+**Règle d'or pour l'agent** : ne rien casser des tests existants (`npm run test:unit` doit rester vert), préserver le style du projet (ESM, modules/…, commentaires FR), et **exécuter les tests après chaque groupe de corrections** (section 5).
+
+> ## ✅ STATUT : EXÉCUTÉ (2026-08-07)
+> Ce plan a été **exécuté intégralement** (Sprints 1–3 + nouveaux tests).
+> Résultats : `npm run test:unit` vert (dont 2 nouveaux tests : `test-magic-triggers.js` 14/14,
+> `test-fun-move-types.js` 15/15, `test-calibration.js` étendu 34/34), `npm run test:py` vert,
+> E2E `test-back-full.py` 26/26, `test-fun-rythme-e2e.py` 6/6, `test-fun-fps-e2e.py` 4/4
+> (écart 0,00 % — score 8700 identique à 15/30/60 fps, vs 6791 avant : le type « mains »
+> augmente la variété, toujours FPS-indépendant).
+> Reste à valider sur **device réel** (non automatisable headless) : alignement < 8 px,
+> flip rapide, clap en conditions réelles, poussière sur jambes, label PTS FUN dans le replay.
+
+---
+
+## 0. Résumé exécutif
+
+Le code est globalement sain (E2E 26/26, tests unitaires verts), mais l'audit a trouvé :
+
+- **4 bugs P0 (fonctionnement réellement cassé)** : horloges mélangées dans la calibration (timeout jamais déclenché), horloges mélangées dans `counter.metrics()` (cadence moyenne affichée fausse dans Challenge/Rythmé), revalidation caméra jamais branchée (flip = calibration périmée utilisée), miroir non appliqué au canvas magique créé après coup (particules désalignées en caméra frontale).
+- **1 bug P0 vidéo** : `paintRec()` grave « FA'ARAPU » en dur dans la vidéo enregistrée pour **tous** les modes (le replay Fun/Rythmé affiche un mauvais libellé).
+- **3 bugs P1** : `fun.activeTypes` jamais alimenté (fonctionnalité « traînée à l'accélération » morte), surface magique calculée une seule fois (peut rester fausse si `videoWidth` = 0 au départ), aucune détection ni effet pour **genoux / jambes / coudes / tête** en Fun (la demande principale).
+- **P2 précision/robustesse** : cases de calibration « still » et « checks » jamais alimentées, watchdog de fin de run absent (run bloqué si le flux vidéo se fige), lissage landmarks manquant pour la détection Fun, `magic.resize()` jamais rappelé, incohérences calibration Fun/Rythmé vs Challenge.
+
+---
+
+## 1. Inventaire complet des problèmes
+
+| ID | Gravité | Fichier(s) | Problème |
+|----|---------|-----------|----------|
+| P0-1 | **P0** | `challenge.js`, `fun.js`, `rythme.js` | Timeout de calibration « Aucun mouvement détecté » **ne se déclenche jamais** : comparaison `t - calStart > 12000` mélange `performance.now()` (rVFC) et `Date.now()` → toujours négatif. La calibration peut rester bloquée indéfiniment sans message. |
+| P0-2 | **P0** | `challenge.js`, `rythme.js`, `modes.js` | `counter.metrics(Date.now())` mélange les horloges (`t0` posé en `performance.now()` dans `push()`) → **`avg` (tours/s moyen) affiché faux (~0)** sur l'écran Résultat et enregistré dans l'historique (`cadence`). `peak`, `count`, `reg` sont corrects. |
+| P0-3 | **P0** | `challenge.js`, `fun.js`, `rythme.js`, `calibration.js` | `isCalibrationValidForCamera()` est défini et unit-testé mais **jamais branché** dans le flux → flip caméra puis lancement = calibration d'une autre caméra (angles/amplitudes périmés). |
+| P0-4 | **P0** | `video.js`, `challenge.js`, `fun.js`, `rythme.js` | Le miroir front est appliqué par `applyMirror()` **à l'ouverture** de la caméra, mais le canvas magique est créé **après** (au start du run) → en caméra frontale, les particules magiques ne sont **pas** reflétées alors que la vidéo l'est → désalignement de tout le run. |
+| P0-5 | **P0** | `fun.js`, `challenge.js`, `rythme.js` | `updateMagicSurface()` appelé **une seule fois** au début du run ; si `video.videoWidth === 0` (métadonnées pas encore prêtes), les ancres magiques restent fausses **tout le run**. |
+| P0-6 | **P0** | `video.js` (`paintRec`) | Libellé `"FA'ARAPU"` **en dur** dans la vidéo enregistrée pour tous les modes → replay Fun (« PTS FUN ») et Rythmé mal étiquetés. |
+| P1-1 | P1 | `fun.js` | `fun.activeTypes` est initialisé mais **jamais alimenté** → le bloc « Accélération → traînée d'effets supplémentaires » (`fun.activeTypes.size >= 2`) est **mort**. |
+| P1-2 | P1 | `fun.js` | Détection des types limitée à bassin/tête/bras : **aucun genou, aucune jambe/cheville, aucun coude** (demande explicite). `MOVE_TYPES` sans `genoux`/`jambes`. |
+| P1-3 | P1 | `magic.js` | `processLandmarks()` ne déclenche que : hanches (changement de direction), mains (clap), poignets (trail). **Rien pour la tête, les coudes, les genoux, les chevilles/jambes** (demande explicite : poussière magique bras + jambes). |
+| P1-4 | P1 | `magic.js` | Détection du claquement de mains fragile : seuil de **distance absolue** (`0.09` normalisé image) → dépend de la distance à la caméra ; pas de test de **vitesse de rapprochement** (clap lent → faux positif) ; prioritise le petit doigt (19/20) au lieu du poignet (15/16). |
+| P1-5 | P1 | `magic.js`, `video.js` | `magic.resize()` n'est jamais rappelé (changement d'orientation, barre d'adresse mobile) → désalignement progressif. |
+| P2-1 | P2 | `challenge.js`, `rythme.js` | Cases de calibration UI : `checks.still` jamais alimenté (Challenge), `renderChecks()` force tout à false en Rythmé → **cases jamais vertes en Rythmé**. |
+| P2-2 | P2 | `fun.js`, `rythme.js` | `saveCalibration({ calAmp })` sans `cameraKey`/`quality`/`schemaVersion` (incohérent avec Challenge) → la migration crée une calib sans caméra, la revalidation (P0-3) sera impossible. Utiliser l'API `writeCalibration()`. |
+| P2-3 | P2 | `challenge.js`, `fun.js`, `rythme.js` | Pas de **watchdog de fin de run** : `remain <= 0` n'est testé que dans la boucle rVFC/RAF → si le flux vidéo se fige (caméra, perte de frame), le run ne se termine **jamais** et le timer fige. |
+| P2-4 | P2 | `fun.js` | Détection Fun sur landmarks **bruts** (pas de lissage) → micro-tremblements = faux types de mouvement / bruit de score. Le `counter` a déjà un OneEuro ; la détection Fun non. |
+| P2-5 | P2 | `rythme.js` | `paintRec(..., fps: 60)` **en dur** → l'avertissement FPS enregistré ne fonctionne jamais en Rythmé. |
+| P2-6 | P2 | `challenge.js` | La calibration Challenge tourne avec `counter.speed = session.speed` (minInterval 90/80 ms si Rapide/Turbo) → moins robuste que `standard` (utilisé par Fun/Rythmé). Forcer `standard` en calibration. |
+| P2-7 | P2 | `state.js`, `challenge.js` | `state.data.isCalibrated` et `session.calibrationOk` ne sont jamais relus (état mort). |
+| P2-8 | P2 | `video.js` | `frameRate: { ideal: 60 }` en caméra : l'inférence est plafonnée à 24 Hz (pose-scheduler) et l'enregistrement à 30 fps → 60 fps inutile, chauffe la batterie et peut réduire la résolution sur petits appareils. Passer à 30. |
+
+---
+
+## 2. Corrections P0 — détaillées
+
+### P0-1 — Horloge mélangée dans le timeout de calibration
+
+**Fichiers** : `modules/challenge.js`, `modules/fun.js`, `modules/rythme.js`
+
+**Cause** : `calStart = Date.now()` mais `t` (callback `step(t)` de `requestVideoFrameCallback`/`requestAnimationFrame`) est un `DOMHighResTimeStamp` basé sur `performance.now()`. `t - calStart` est donc toujours très négatif et la condition `t - calStart > 12000` ne passe jamais.
+
+**Correction** (dans les 3 modes) :
+1. Remplacer `calStart = Date.now();` par `calStart = performance.now();` (les 2 occurrences : dans `enterCalibration`/`enterFunCalibration`/`enterRythmeCalibration` **et** dans le `setTimeout` de relance après échec).
+2. Ne pas toucher à la condition `t - calStart > 12000` (elle devient correcte).
+
+**Vérification** : après correction, ne plus bouger pendant 13 s en calibration → le message « Aucun mouvement détecté. Répète les fa’arapu plus amples. » doit apparaître et la calibration se relancer. Test E2E possible : injecter des landmarks puis ne plus en injecter, attendre 14 s, vérifier `#cal-status`.
+
+---
+
+### P0-2 — `counter.metrics()` mélange les horloges → cadence moyenne fausse
+
+**Fichiers** : `modules/challenge.js`, `modules/rythme.js`, `modules/modes.js`
+
+**Cause** : `counter.t0` est posé dans `push(t, …)` avec `t` = timestamp rVFC (perf-based). `finishRun()`/`finishRythme()` appellent `counter.metrics(Date.now())` → `dur = (Date.now() - t0)/1000` ≈ 1,7×10⁹ s → `avg = count / dur` ≈ 0.
+
+**Correction** :
+1. `challenge.js` (finishRun) : `const m = counter.metrics(Date.now());` → `const m = counter.metrics(performance.now());`
+2. `rythme.js` (finishRythme) : idem.
+3. `modes.js` : documenter dans `metrics(now)` que `now` doit être **la même horloge que `push()`** (performance.now). Ajouter une garde de sécurité : `const dur = Math.max(1, (now - this.t0) / 1000);` reste correct car maintenant la même horloge.
+
+**Vérification** : sur un run synthétique de 15 s avec ~2 tours/s, l'écran Résultat doit afficher une cadence moyenne ≈ 2.0 tours/s (et `history` stocke la bonne valeur). Ajouter une assertion dans `tests/test-back-full.py` : après un run, `#result-cadence` doit matcher `^\d+\.\d tours/s$` avec une valeur dans [0.1, 10].
+
+---
+
+### P0-3 — Revalidation de calibration jamais branchée (flip caméra)
+
+**Fichiers** : `modules/challenge.js`, `modules/fun.js`, `modules/rythme.js`, `modules/calibration.js`
+
+**État** : `isCalibrationValidForCamera(cal, cam)` existe et est testé (`tests/test-calibration.js`), mais aucun appel dans l'app.
+
+**Correction** :
+1. Importer dans `challenge.js`, `fun.js`, `rythme.js` : `import { cameraKey, isCalibrationValidForCamera } from './calibration.js';` et `getCameraState` depuis `./video.js` (déjà importé dans challenge ; à ajouter dans fun/rythme).
+2. Créer un helper partagé (par ex. dans `calibration.js`) :
+   ```js
+   export function needsRecalibration() {
+     const cal = getCalibration();
+     if (!cal) return true;                       // jamais calibré
+     const cam = { facingMode: camState.facing, videoWidth: camState.videoWidth, videoHeight: camState.videoHeight };
+     return !isCalibrationValidForCamera(cal, cam);
+   }
+   ```
+   (avec l'état caméra lu via `getCameraState()`).
+3. Aux points d'entrée du flux :
+   - `challenge.js` `onLancer()` : si calib existe **mais invalide pour la caméra courante** → afficher la launch-sheet avec l'option Recalibrer mise en avant (ou, plus simple et plus sûr : `enterCalibration()` directement avec un toast « Caméra changée — recalibration nécessaire »).
+   - `fun.js` (handler `#fun-cta`) et `rythme.js` (`onRythmeLancer`) : si `getCalibration()` existe mais invalide → `enterCalibration()` au lieu du départ direct.
+   - `cal-skip` des 3 modes : idem (skip autorisé seulement si calib valide).
+4. Quand la caméra est flippée **pendant la calibration** (`#cal-flip`) : ne rien changer à l'écran (on est déjà en train de calibrer), mais si l'utilisateur **quitte sans re-calibrer**, le point 3 s'appliquera au prochain lancement.
+
+**Vérification** : flip en calibration, Back, relancer → la calibration doit se relancer (pas de départ direct). Test unitaire possible : `needsRecalibration()` avec caméra courante simulée.
+
+---
+
+### P0-4 — Miroir non appliqué au canvas magique créé après `applyMirror()`
+
+**Fichiers** : `modules/video.js`, `modules/challenge.js`, `modules/fun.js`, `modules/rythme.js`
+
+**Cause** : `applyMirror()` applique `scaleX(-1)` en inline sur la vidéo et sur les canvas **présents** dans `#cal-video-host` / `#run-stage` **au moment de l'ouverture de la caméra**. Le canvas `#magic-canvas` est créé plus tard (au start du run) → pas de transform → particules non reflétées alors que la vidéo l'est.
+
+**Correction (propre, par classe CSS)** :
+1. Dans `video.js`, réécrire `applyMirror()` pour basculer une **classe sur les conteneurs** au lieu de styles inline par canvas :
+   ```js
+   function applyMirror() {
+     try {
+       video.style.transform = mirror ? 'scaleX(-1)' : '';
+       const hosts = [...document.querySelectorAll('#cal-video-host, #run-stage')];
+       hosts.forEach((h) => h.classList.toggle('mirrored', mirror));
+     } catch { /* ignore */ }
+   }
+   ```
+2. Ajouter la règle CSS (dans `styles/` — p. ex. `components.css` ou `feature5.css`) :
+   ```css
+   #cal-video-host.mirrored canvas,
+   #run-stage.mirrored canvas { transform: scaleX(-1); }
+   ```
+3. S'assurer que les anciens styles inline (s'il y en a) ne gênent pas : la classe gagne (elle est appliquée en plus ; pour être sûr, retirer aussi le réglage inline des canvas dans l'ancien code — c'est ce que fait la nouvelle version).
+4. Rappeler `applyMirror()` (l'exporter si besoin) après chaque réattachement : `attachVideoToStage()` des 3 modes, et après création du canvas magique dans `setupMagicLive()` (challenge/rythme) et `startFunRun()` (fun).
+
+**Vérification** : caméra frontale (flip en calibration), lancer un run Fun → les émojis magiques doivent suivre les mains **du même côté visuel** que le squelette/vidéo. Ajouter une assertion E2E possible : en front, `#magic-canvas` (ou son conteneur `#run-stage`) doit avoir la classe `mirrored` quand `getCameraState().mirror` est vrai.
+
+---
+
+### P0-5 — Surface magique calculée trop tôt / jamais recalculée
+
+**Fichiers** : `modules/fun.js`, `modules/challenge.js`, `modules/rythme.js`, `modules/magic.js`
+
+**Correction** :
+1. Dans `updateMagicSurface()` (3 modes), ne plus abandonner si `!video.videoWidth` : stocker un flag `magic.surfaceReady` (voir ci-dessous) et **réessayer au tick suivant**.
+2. Dans `magic.js`, ajouter :
+   ```js
+   get hasTransform() { return !!this._transform; }
+   ```
+3. Dans `tickRun`/`tickFun`/`tickRythme` : en tête de tick, si `video.videoWidth > 0 && !magic.hasTransform` → appeler `updateMagicSurface()`. (Une fois posé, on ne le recalcule pas à chaque frame : pas de `getBoundingClientRect` en boucle.)
+4. Ajouter un écouteur `video.addEventListener('loadedmetadata', ...)` et `window.addEventListener('resize', ...)` qui rappellent `updateMagicSurface()` **et** `magic.resize()` (lié à P1-5).
+
+**Vérification** : sur un appareil lent, le run Fun immédiatement après GO → les particules naissent sur les mains dès la 1re seconde, pas décalées.
+
+---
+
+### P0-6 — Libellé en dur dans la vidéo enregistrée
+
+**Fichiers** : `modules/video.js` (`paintRec`), `modules/challenge.js`, `modules/fun.js`, `modules/rythme.js`
+
+**Correction** :
+1. `paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU" })` ; remplacer la ligne dure `ctx.fillText("FA'ARAPU", W / 2, 108);` par `ctx.fillText(label, W / 2, 108);`.
+2. Appels :
+   - `challenge.js` : inchangé (défaut `FA'ARAPU`).
+   - `fun.js` : `paintRec({ ..., label: 'PTS FUN' })`.
+   - `rythme.js` : `paintRec({ ..., label: "FA'ARAPU · Rythmé", fps: <vrai fps> })` (voir P2-5 pour le fps).
+
+**Vérification** : E2E — télécharger le replay Fun, lire le canvas (ou vérifier le label en ouvrant le blob dans un `video` + capture d'écran pixel).
+
+---
+
+## 3. Corrections P1 — Mode Fun & effets magiques (demande principale)
+
+### 3.1 — Étendre la détection des types de mouvement (fun.js)
+
+**Objectif** : réagir à la **tête, aux hanches, aux genoux, aux bras, aux mains, aux jambes** et scorer ces mouvements.
+
+**Refactorer `detectMoveTypes(lm, torso, t)`** pour retourner `{ types, speeds }` où `speeds` = Map `index → vitesse (unités/s normalisées par le torse)` :
+
+```js
+const MOVE_JOINTS = {
+  tete:   { idx: [0],                    thr: 0.55 },
+  bassin: { idx: [23, 24],               thr: 0.50 },
+  bras:   { idx: [13, 14, 15, 16],       thr: 0.45 },
+  mains:  { idx: [15, 16],               thr: 0.55 },
+  genoux: { idx: [25, 26],               thr: 0.45 },
+  jambes: { idx: [27, 28],               thr: 0.50 }
+};
+```
+
+- Garder la vélocité normalisée par le torse et par `dt` réel (déjà en place, indépendante du FPS).
+- Un type est actif si `sum(vélocités de ses joints) > thr`.
+- Retourner aussi `speeds` (toutes les vélocités par index) pour ancrer les effets sur le joint le plus rapide.
+
+**Étendre `MOVE_TYPES`** :
+```js
+const MOVE_TYPES = {
+  bassin:  { id: 'bassin',  label: 'Fa’arapu', base: 10 },
+  tete:    { id: 'tete',    label: 'Tête',      base: 12 },
+  bras:    { id: 'bras',    label: 'Bras',      base: 15 },
+  mains:   { id: 'mains',   label: 'Mains',     base: 12 },
+  genoux:  { id: 'genoux',  label: 'Genoux',    base: 13 },
+  jambes:  { id: 'jambes',  label: 'Jambes',    base: 15 },
+  combine: { id: 'combine', label: 'Combinaison', base: 25 }
+};
+```
+- `scoreEvent` reste inchangé (base + riff + cadence + variété + défi + boost).
+- Avec 6 types possibles, la variété peut atteindre 6 → **ajouter un palier** `varietyCount >= 5 → varMult 3.0` (optionnel mais cohérent).
+
+**Ajouter un défi « jambes »** (optionnel, cohérent avec la demande) :
+```js
+{ id: 'jambes', label: 'Fais bouger tes jambes !', mult: 1.5, type: 'simple', need: 4, target: 'jambes' }
+```
+et le cas `case 'jambes': return types.has('jambes') ? 1 : 0;` dans `challengeProgress`.
+
+### 3.2 — Réparer `fun.activeTypes` (fonctionnalité morte)
+
+**Fichier** : `modules/fun.js`
+
+Dans `tickFun`, après `const types = detectMoveTypes(...)`, alimenter une fenêtre glissante :
+```js
+fun.activeTypes = new Set([...fun.activeTypes, ...types]);
+// purge des types inactifs après ~500 ms sans activité
+```
+Implémentation simple : garder `fun.typeActiveUntil = { type: timestamp }` ; à chaque tick, ne conserver que les types dont `now - dernier tick actif < 500 ms`. Le bloc « Accélération → traînée » (`sig.deg <= 35 && fun.activeTypes.size >= 2`) redeviendra fonctionnel.
+
+### 3.3 — Enrichir les déclencheurs magiques (magic.js) — SPEC
+
+**Fichier** : `modules/magic.js` (`processLandmarks`, `trail`, nouveau `dust`).
+
+**Pré-requis (robustesse FPS)** : `processLandmarks` travaille actuellement en **seuil par frame** (0.012 etc.), ce qui dépend du FPS d'inférence. **Normaliser par le temps** comme dans `detectMoveTypes` : mémoriser `this._procT = performance.now()` et diviser les déplacements par `dt` (borné 8–240 ms) → vitesses en unités/s. C'est important pour rester cohérent avec la tolérance FPS déjà prouvée (test-fun-fps-e2e).
+
+**Déclencheurs à implémenter (tous conditionnés à `this.enabled`) :**
+
+| Zone | Landmarks | Condition (unités/s normalisées) | Effet |
+|------|-----------|----------------------------------|-------|
+| Tête | 0 (nez) | `vitesse > 0.55` | `trail(nose, 2)` — étincelles autour de la tête |
+| Hanches | 23, 24 | changement de signe de `vx` (existant) | `hipJet(midHip)` — conservé |
+| Hanches (suite) | 23, 24 | `|vitesse| > 0.9` continu | `hipJet(midHip)` — jet quand on roule fort |
+| Épaules | 11, 12 | `vitesse > 0.8` | `trail(épaule, 1)` |
+| Coudes | 13, 14 | `vitesse > 0.45` | `trail(coude, 1)` — **poussière des bras** |
+| Poignets | 15, 16 | `vitesse > 0.5` | `trail(poignet, 1)` — conservé |
+| Genoux | 25, 26 | `vitesse > 0.45` | `trail(genou, 1)` — **poussière des jambes** |
+| Chevilles | 27, 28 | `vitesse > 0.5` | `trail(cheville, 2)` — **poussière des jambes renforcée** |
+| Claquement | 15/16 (+repli 19/20) | voir 3.4 | `clapExplosion(milieu)` |
+
+**Poussière magique bras + jambes** : ajouter une méthode dédiée qui spawn sur **plusieurs** joints en une frame (au lieu d'un seul point) :
+```js
+/** Poussière d'étoiles le long des bras et des jambes (joints en mouvement). */
+dust(points) {  // points = [{x, y}...] en coords normalisées
+  if (!this.enabled || !this.canvas || !points?.length) return;
+  const pack = PACKS[this.currentPack] || PACKS.etoiles;
+  const per = this.funBoost ? 2 : 1;
+  for (const pt of points) {
+    for (let i = 0; i < per; i++) {
+      if (this.particles.length >= MAX_PARTICLES) break;
+      const p = new MagicParticle(pt.x, pt.y, pack.emojis[Math.floor(Math.random() * pack.emojis.length)], { scale: 0.6 });
+      p.vx = (Math.random() - 0.5) * 4;
+      p.vy = (Math.random() - 0.5) * 3 - 0.5;   // flottement léger
+      p.lifetime = 450 + Math.random() * 250;
+      this.particles.push(p);
+    }
+  }
+}
+```
+- Dans `processLandmarks`, accumuler les joints « bras » (coudes/poignets) et « jambes » (genoux/chevilles) dont la vitesse dépasse le seuil, puis **une seule fois par frame** : `this.dust([...jointsBras, ...jointsJambes].map(j => ({ x: lm[j].x, y: lm[j].y })))`.
+- Ne pas dépasser le cap `MAX_PARTICLES` (déjà géré).
+
+**Vitesse de déplacement entre frames** : réutiliser le pattern `_prevLw/_prevRw` existant en le généralisant avec une table `this._prev = {}` indexée par `index` de joint.
+
+### 3.4 — Claquement de mains robuste
+
+**Fichier** : `modules/magic.js`
+
+Remplacer la détection actuelle (distance absolue `0.09`) par une détection **normalisée + vitesse de rapprochement** :
+
+```js
+// largeur des épaules (normalise la distance indépendamment de la distance à la caméra)
+const shw = Math.hypot(ls.x - rs.x, ls.y - rs.y) || 1e-3;
+// poignets prioritaires, repli petit doigt
+const handL = (lw && lw.visibility > 0.4) ? lw : li;
+const handR = (rw && rw.visibility > 0.4) ? rw : ri;
+if (handL && handR) {
+  const distN = Math.hypot(handL.x - handR.x, handL.y - handR.y) / shw;  // normalisé
+  if (this._prevClapDistN !== undefined) {
+    const closing = this._prevClapDistN - distN;              // rapprochement/frame
+    const dt = Math.max((now - this._lastClapT || 16) / 1000, 0.016);
+    const closingSpeed = closing / dt;                        // unités/s
+    if (distN < 0.45 && closingSpeed > 0.35 && (now - (this._lastClapT || 0)) > 300) {
+      this.clapExplosion({ x: midX, y: midY });
+      this._lastClapT = now;
+    }
+  }
+  this._prevClapDistN = distN;
+}
+```
+
+**Vérification (tests)** : écrire `tests/test-magic-triggers.js` (pur, sans DOM en stubbant `magic.canvas`) :
+- 2 mains qui s'approchent vite (distN 0.8 → 0.3 en 30 ms) → `clapExplosion` appelé, `_lastClapT` posé.
+- 2 mains proches mais lentes → **pas** de clap (pas de faux positif).
+- Debounce : 2 claps en 100 ms → 1 seul.
+- trail sur genoux/chevilles avec séquence de landmarks en mouvement → particules créées.
+- `dust()` : plusieurs joints → particules créées, cap 200 respecté.
+
+### 3.5 — Ancrage des effets sur le joint le plus rapide
+
+**Fichier** : `modules/fun.js` (tickFun)
+
+Remplacer l'ancre actuelle `lm[types.has('bassin') ? 23 : types.has('tete') ? 0 : 15]` par l'ancre **au joint le plus rapide** parmi `speeds` retourné par `detectMoveTypes` :
+```js
+const fastest = [...speeds.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 23;
+const anchor = lm[fastest];
+```
+`magic.trigger(anchor, intensity)` et `explosionAtNormalized` (dizaine) utilisent cette ancre.
+
+---
+
+## 4. Corrections P2 — précision calibration / caméra / robustesse
+
+### P2-1 — Cases de calibration UI jamais vertes
+- `challenge.js` : alimenter `checks.still` réellement (cf. ci-dessous) ou supprimer `data-check="still"` de la vue.
+- `rythme.js` : `renderChecks()` force tout à false → le supprimer et le remplacer par la vraie logique de `tickCal` (copier le modèle de `challenge.js` : toggler `pose`, `angle`, `frame`, `light` à chaque frame).
+- **Définition de `still`** (optionnel mais utile à la précision) : la position du torse (milieu épaules) varie de moins de ~1,5 % de la largeur d'image sur 500 ms → OK. Sinon retirer la case.
+
+### P2-2 — Calibration cohérente (schemaVersion 2) dans les 3 modes
+- `fun.js` et `rythme.js` : remplacer `saveCalibration({ calAmp: counter.calAmp })` par le bloc complet de Challenge (schemaVersion 2, quality = conf moyenne des cycles, cameraKey, facingMode, videoWidth, videoHeight, modelVersion). Factoriser éventuellement dans `calibration.js` une fonction `writeCalibrationFromCounter(counter, getCameraState)`.
+
+### P2-3 — Watchdog de fin de run
+- Dans `startRun`/`startFunRun`/`startRythmeRun` : lancer un `setInterval` 250 ms :
+  ```js
+  watchdog = setInterval(() => {
+    if (Date.now() - startAt >= duration) finishRun();   // finish* est idempotent (P1.D)
+  }, 250);
+  ```
+  et le nettoyer dans `stopRunLoop`/`stopFunLoop`/`stopRythmeLoop` ET dans les `router.onBack('run')`.
+- Ne **jamais** appeler `finishRun` deux fois (les gardes `runFinishing`/`funFinishing` existent déjà).
+
+### P2-4 — Lissage des landmarks pour la détection Fun
+- Réutiliser la classe `OneEuro` de `modes.js` (l'exporter) ou une EMA simple : lisser `x,y` des ~14 joints utilisés par `detectMoveTypes` (0, 11–16, 23–28) avec `OneEuro(1, 0.007)` par coordonnée, mis à jour avec `t` (performance).
+- Garder la détection **indépendante du FPS** (division par dt réel — déjà en place).
+
+### P2-5 — fps réel en Rythmé
+- Ajouter `rythme.fpsWindow` (copie de `getFps` de challenge) et passer le vrai `fps` à `paintRec`.
+
+### P2-6 — Profil de calibration standard
+- `challenge.js` : `counter.speed = 'standard'` dans `enterCalibration` (comme Fun/Rythmé), et re-appliquer `counter.speed = session.speed` dans `startRun`.
+
+### P2-7 — État mort
+- `challenge.js` : mettre à jour `state.data.isCalibrated` (via `state.set({ isCalibrated: true })`) après calibration réussie et `false` après `clearCalibration`/purge ; `session.calibrationOk` → supprimer ou re-lire à l'entrée du flux.
+
+### P2-8 — frameRate 30 (perf batterie)
+- `video.js` : `frameRate: { ideal: 30 }` (l'inférence reste plafonnée à 24 Hz par le scheduler).
+
+### Précision de calibration — améliorations recommandées (bonus)
+1. **Rejeter les cycles de faible confiance** : en `learning`, ne compter un cycle que si `conf >= 0.6` (le `conf` est déjà calculé dans `Counter.push()`). Sinon continuer d'attendre (progress n'augmente pas).
+2. **Guidage distance caméra** : ajouter un check « taille du corps » — si `torso` (en pixels ≈ `Math.hypot(épaule milieu - hanche milieu)` × hauteur image) < 12 % de la hauteur de frame → message « Rapproche-toi de la caméra » ; le blocage est désactivable en Fun.
+3. **Feedback amplitude live** : afficher l'amplitude courante (barre) pendant la calibration pour que l'utilisateur reproduise le même geste 3× (cohérence de la médiane).
+4. **Médiane sur 5 cycles** (au lieu de 3) pour une meilleure stabilité, avec un minimum de 3 valides.
+
+---
+
+## 5. Tests
+
+### 5.1 — Tests existants à garder verts
+```
+npm run test:unit          # unitaires JS (doit rester vert)
+npm run test:py            # audit exports/CSS/version/boot
+npm run test:e2e           # E2E headless (serveur local requis, voir tests/*.py)
+```
+
+### 5.2 — Nouveaux tests à écrire
+| Test | Cible | Ce qu'il vérifie |
+|------|-------|------------------|
+| `tests/test-magic-triggers.js` | magic.js | clap robuste (vite → oui, lent → non, debounce), trail genoux/chevilles/coudes, `dust()` multi-joints, cap 200. |
+| `tests/test-fun-move-types.js` | fun.js (extraire `detectMoveTypes` en export pur) | types détectés pour trajectoires synthétiques (tête/bassin/bras/genoux/jambes/mains), seuils, indépendance FPS (dt 15/30/60 fps → mêmes types). |
+| `tests/test-calibration-timeout.js` | (extraire le calcul de timeout en fonction pure) | `t - calStart > 12000` avec horloges cohérentes ; le bug P0-1 est couvert. |
+| Assertion dans `test-back-full.py` | challenge/rythme | après run synthétique, `#result-cadence` ≈ valeur attendue (couvre P0-2). |
+| Assertion E2E (ou unit) | video.js | `paintRec` avec `label` personnalisé écrit le bon texte sur le canvas d'enregistrement (couvre P0-6). |
+
+### 5.3 — Validation manuelle finale (device)
+1. Calibration : ne pas bouger 13 s → message + relance (P0-1).
+2. Run Challenge 15 s (sprint) : résultat cadence moyenne cohérente avec le compteur (P0-2).
+3. Flip caméra front → quitter → relancer : recalibration proposée (P0-3).
+4. Run Fun caméra frontale : émojis alignés avec les mains reflétées (P0-4).
+5. Fun : tête, bras, genoux, jambes, mains déclenchent des effets ; clap franc = explosion ; mains proches sans clap = rien ; poussière sur les jambes visible quand on lève les genoux (P1).
+6. Replay Fun : label « PTS FUN » (P0-6) ; replay Rythmé : musique audible (non régressé).
+
+---
+
+## 6. Ordre d'exécution recommandé par l'agent
+
+1. **Sprint 1 — P0** : P0-1, P0-2, P0-3, P0-4, P0-5, P0-6 → `npm run test:unit` + `npm run test:py`.
+2. **Sprint 2 — Fun/effets** : 3.1 (détection étendue + MOVE_TYPES), 3.2 (activeTypes), 3.3 (processLandmarks + `dust`), 3.4 (clap), 3.5 (ancre) → nouveaux tests `test-magic-triggers.js`, `test-fun-move-types.js` → `npm run test:unit`.
+3. **Sprint 3 — P2** : P2-1…P2-8 + précision calibration bonus → `npm run test:unit` + `npm run test:py`.
+4. **Sprint 4 — E2E** : `npm run test:e2e` (serveur local) + validation device (5.3).
+
+## 7. Contraintes de style
+- ESM, pas de dépendance nouvelle, pas de bibliothèque externe.
+- Commentaires en français, cohérents avec le style existant (`/* ---------- ... ---------- */`).
+- Ne pas toucher au système de particules `MagicParticle` sauf pour `dust` (ajout).
+- Chaque correction doit rester **FPS-indépendante** (tolérance 1 % du test-fun-fps-e2e) : toujours diviser par `dt` réel, jamais compter des frames.

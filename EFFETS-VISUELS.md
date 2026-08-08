@@ -170,6 +170,108 @@ gsap.to('.emoji', {
 | **Accélération** | Trainée continue | Actif |
 | **Fin session** | Explosion finale massive | Actif |
 
+### 1.3 Callouts de gestes (texte animé ancré sur le squelette)
+
+> Importé du prototype AI Studio (`GestureTextParticle`) — petit texte animé qui
+> nomme le geste reconnu, ancré sur le squelette (pop-in, flottement, fade).
+> Implémentation réelle : `modules/magic.js` (classe `MagicCallout`).
+
+| Geste | Texte | Couleur | Geste `kind` (debounce) |
+|-------|-------|---------|--------------------------|
+| Changement de direction hanches (fa'arapu) | `FA'ARAPU !` | rose `#FB7185` | `hip` |
+| Tête rapide (nez) | `TÊTE ! 👑` | ambre `#FBBF24` | `head` |
+| Genoux rapides | `GENOUX ! ⚡` | vert `#00FF41` | `knee` |
+| Chevilles/jambes rapides | `JAMBES ! 💫` | bleu `#38BDF8` | `leg` |
+| Claquement de mains | `CLAQUEMENT ! 👏` | orange `#F59E0B` | `clap` |
+
+Règles de comportement (testées dans `tests/test-magic-triggers.js`) :
+
+- **Cooldown par geste** `CALLOUT_CD_MS = 1200` : un même geste n'affiche pas deux
+  callouts à moins de 1,2 s — pas de spam en mouvement continu ;
+- **Cap** `MAX_CALLOUTS = 6` simultanés : le plus ancien est remplacé ;
+- **Durée** `CALLOUT_MS = 1000` : pop-in 0-20 %, fade out après 60 % ;
+- Les callouts sont **séparés du cap emoji** (200 particules) — ils vivent dans
+  leur propre tableau `callouts`, dessinés par-dessus les particules dans `loop()` ;
+- `clear()` (au disable / fin de session) vide particules **et** callouts.
+
+### 1.4 Fusion prototype AI Studio — signatures d'effets par geste (2026-08-07)
+
+> Implémenté dans `modules/magic.js`. Principe retenu : la couche DÉTECTION reste
+> la nôtre (vitesses normalisées par dt → FPS-indépendant, clap robuste, seuils
+> validés E2E), la couche DISTRIBUTION reprend les idées du prototype :
+> **un geste = une signature visuelle unique** (emoji fixe + poussière colorée).
+
+**Nouveau type de particule — `FluidDustParticle`** : cercle coloré lumineux,
+ondulant (`sin`), très léger à rendre. Remplace les emojis miniatures (échelle
+0,6) de `dust()`/`trail()`. Même cap partagé de 200 particules. Palettes par zone :
+
+| Zone | Palette | Usage |
+|------|---------|-------|
+| `arm` | néon `#00FF41 #38BDF8 #FB7185 #A855F7` | poussière des bras + ligne bras écartés |
+| `leg` | cyan `#38BDF8 #00FF41` | poussière des jambes + étincelles genoux |
+| `gold` | doré `#F59E0B #FBBF24 #FFFFFF #00FF41` | clap + halo couronne |
+| `implode` | violet `#A855F7 #00FF41 #FB7185` | bras resserrés |
+| `torso` | vert/rouge/bleu `#00FF41 #E11D48 #38BDF8` | aura pulsante du buste |
+| `default` | rose/vert/doré/cyan/rouge | traînées épaules |
+
+**Signatures par geste** (remplacent les spawns génériques d'emojis du pack) :
+
+| Geste | Effet composé | Méthode |
+|-------|---------------|---------|
+| **Claquement** | burst radial doré + 1 emoji `👏` fixe | `clapExplosion(lm, intensité)` |
+| **Tête rapide** | halo de couronne : 4-10 cercles dorés orbitaux + `👑` | `crownHalo(lm, intensité)` |
+| **Genoux rapides** | étincelles bilatérales : `⚡` gauche + `✨` droite + 2-5 bursts vert/cyan par genou | `kneeSparks(l, r, intensité)` |
+| **Bras écartés** | ligne néon de 7 cercles le long du segment mains + `👐` au milieu | `armLine()` |
+| **Bras resserrés** | implosion violette convergente + `🤲` | `armImplosion()` |
+| **Tronc / buste** | aura pulsante vert/rouge/bleu, 4-10 cercles selon l'inclinaison | `torsoAura(lm, intensité)` |
+| **Hanches** | jet d'emojis (inchangé) + callout FA'ARAPU | `hipJet()` |
+| **Bras/jambes en mouvement** | poussière colorée par zone (néon bras / cyan jambes), 1-2 cercles par point | `dust(points, zone, intensité)` |
+
+**Densité proportionnelle à l'intensité du geste** (helpers `_normalizeSpeed` / `_sigCount`) :
+chaque signature reçoit une intensité 0..1 = vitesse normalisée du geste, et le
+nombre de cercles varie linéairement dans sa fourchette — un clap FORT (vitesse
+de rapprochement élevée) produit plus de cercles dorés qu'un clap léger :
+
+| Geste | Fourchette de vitesse (u/s) → intensité | Fourchette de cercles |
+|-------|----------------------------------------|----------------------|
+| Claquement | `closingSpeed` 0,35 → 12 | 6-16 (8-20 en Fun) + 👏 |
+| Tête | nez 0,55 → 4 | 4-10 + 👑 |
+| Genoux | somme genoux 1,5 → 8 | 2-5 par genou + ⚡/✨ |
+| Tronc | centre épaules 0,85 → 4 | 4-10 |
+| Bras/jambes | vitesse max de la zone 0,45 → 3 | 1-2 cercles par point |
+
+> Plages LARGES volontairement : `dt` est clampé à max 1/8 s et un clap traverse
+> ≥ 0,4 unités → la vitesse réelle dépasse presque toujours 3 u/s ; un max trop
+> bas saturerait l'intensité à 1,0 (clap binaire). Les max ci-dessus gardent la
+> gamme visible (clap lent ≈ 6-8 cercles, clap sec ≈ 16).
+
+Le cap 200 reste partagé et borné (réserves pour les emojis fixes 👏/👑/⚡/✨).
+
+**Nouveaux gestes détectés — bras écartés / resserrés** (`processLandmarks` §6) :
+
+- **Détection posture, pas vitesse** : `distN = distance(mains) / largeur épaules`
+  (normalisée → indépendante de la distance à la caméra et du FPS) ;
+- **Direction imposée** : écartement seulement si `distN` croît (les mains
+  s'écartent), resserré seulement si `distN` décroît — un clap parti depuis
+  l'état « écarté » ne déclenche jamais d'implosion pendant la réouverture ;
+- **Hystérésis** : l'écartement se déclenche à `distN > 1.5` seulement si les mains
+  étaient revenues sous `1.45` (pas de re-tirage de la ligne néon toutes les 750 ms
+  bras ouverts) ;
+- **Resserré** dans la zone `0.45 < distN < 0.85` (hors zone clap `< 0.45`) ;
+- **Debounce 750 ms** par geste ; l'état machine `_wasArmSpread` impose
+  écartement → resserré dans l'ordre ;
+- **Tronc (7e geste)** : inclinaison du buste détectée par le déplacement du
+  **centre des épaules** (11/12) — vitesse normalisée par dt > 0,85 u/s + debounce
+  800 ms → aura pulsante + callout « TRONC & POSTURE ! 🔥 » (#00FF41). Seuil en
+  unités/s (le prototype par-frame 0,032 ≈ 0,96 u/s à 30 fps était FPS-dépendant) ;
+  un seuil trop bas (0,5) spammerait l'aura car le tronc suit les hanches en
+  continu. Épaules perdues → centre oublié (pas de faux geste à la réapparition) ;
+- Couverture test : `tests/test-magic-triggers.js` (45 assertions — clap, tête,
+  genoux, chevilles, hanches, tronc (+ réapparition sans faux positif), bras
+  écartés/resserrés, direction, hystérésis, debounce, poussière colorée par zone,
+  **densité vs intensité** (clap fort > léger, halo/sparks/aura/dust croissants),
+  cap 200).
+
 ---
 
 ## 2. TRANSITIONS SVG

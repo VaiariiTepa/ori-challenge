@@ -190,6 +190,31 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | **Safari <14.1** `masterGain.disconnect(captureDest)` déconnecte toutes les sorties (muet définitif) | `stopAudioCapture` : `disconnect()` global + rebranchement `ctx.destination` (portable partout) | lint + `test-audio-loop.js` 39/39 |
 | **fin Rythmé** `stopPlayback()` coupait le fade de 1,5 s dès l'affichage de Résultat | arrêt de la source reporté à +1,6 s (après la rampe, §5.4) — aucun nouveau `playTrack` possible avant un countdown ≥ 2,9 s | lint + E2E 26/26 |
 
+## Passe fusion prototype — signatures d'effets par geste (2026-08-07)
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Distribution uniforme** : tous les gestes spawnaient des emojis du pack avec des variations de taille — aucun geste n'avait de signature visuelle propre (le prototype AI Studio composait un bundle art-directed par geste : clap doré, ligne néon bras, halo couronne, éclairs genoux) | **Nouvelle particule `FluidDustParticle`** (cercle coloré lumineux, ondulant, léger) + **palettes par zone** (`arm` néon / `leg` cyan / `gold` doré / `implode` violet) ; `dust()`/`trail()` passent des emojis miniatures à la poussière colorée ; **signatures par geste** : `clapExplosion` (burst doré + 👏), `crownHalo` (halo + 👑), `kneeSparks` (⚡/✨ bilatéraux), `armLine` (ligne néon + 👐), `armImplosion` (implosion violette + 🤲) | `tests/test-magic-triggers.js` 34/34 (dust coloré par zone vérifié : radius et non-emoji) |
+| **7e geste absent** : tronc/buste (inclinaison épaules) — le prototype avait `torsoGestureHit` (seuil par-frame 0,032 ≈ 0,96 u/s à 30 fps, FPS-dépendant) + aura pulsante `spawnTorsoGesture` | `magic.js` : détection par **vitesse du centre des épaules normalisée par dt > 0,85 u/s** (FPS-indépendant ; seuil 0,5 spammerait car le tronc suit les hanches en continu) + debounce 800 ms + **centre oublié si épaules perdues** (pas de faux geste à la réapparition, même règle que le clap) ; méthode `torsoAura()` (6 cercles palette `torso` vert/rouge/bleu) + callout « TRONC & POSTURE ! 🔥 » | `tests/test-magic-triggers.js` : torsoAura → particules + inclinaison → callout + réapparition décalée → pas de faux TRONC (39/39) |
+| **2 gestes absents** : bras écartés et bras resserrés n'existaient pas (le prototype avait `armSpread`/`armContract`) | détection **posture** FPS-indépendante : `distN = distance(mains)/largeur épaules`, hystérésis 1.45/1.5 à l'ouverture (retour < 1.45 requis avant re-déclenchement), zone resserré 0.45–0.85 (hors clap), debounce 750 ms, machine d'état `_wasArmSpread` (écartement → resserré dans l'ordre) | `tests/test-magic-triggers.js` : bras écartés → callout + `_wasArmSpread` posé ; maintenu écarté → pas de re-spread (hystérésis) ; resserrés → callout + état retombé |
+| Bug de séquence : `_prevClapDistN` était mis à jour AVANT le test des bras → l'hystérésis comparait à la nouvelle distance (bloquait l'écartement) | capture `prevDistN` (frame précédente) avant mise à jour — partagée avec le clap (traversée de seuil) | test hystérésis vert |
+| Direction non imposée (review) : un clap parti depuis l'état « écarté » (2.0 → 0.05 saute la zone resserré) laissait `_wasArmSpread` vrai → l'implosion se déclenchait pendant la RÉOUVERTURE des bras | **direction exigée** : écartement seulement si `distN` CROÎT (`opening`), resserré seulement si `distN` DÉCROÎT (`closing`) — effet visuel toujours cohérent avec le mouvement | `tests/test-magic-triggers.js` : clap depuis écarté (état conservé) + réouverture sans implosion (36/36) |
+| Couche DÉTECTION intacte (exigence) | aucun seuil existant modifié : clap, hanches, tête, genoux, chevilles, épaules gardent leurs valeurs ; seules les méthodes d'APPLICATION ont été enrichies | `test-fun-fps-e2e.py` écart 0,00 % |
+
+## Passe densité selon l'intensité (2026-08-07) — gestes proportionnels
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Densité fixe** : clap fort et clap léger produisaient le même nombre de cercles — l'effort du geste n'était pas lisible visuellement | helpers `_normalizeSpeed` (vitesse u/s → 0..1 linéaire borné, garde `Number.isFinite`) + `_sigCount` (intensité → nombre de cercles dans une fourchette) ; chaque signature paramétrée par l'intensité calculée depuis sa vitesse de détection : clap 0,35→12 u/s → 6-16 cercles (+ 👏), tête 0,55→4 → 4-10 (+ 👑), genoux 1,5→8 → 2-5 par genou, tronc 0,85→4 → 4-10, bras/jambes 0,45→3 → 1-2 cercles par point ; **plages larges** car dt clampé à 1/8 + traversée clap ≥ 0,4 u → la vitesse réelle dépasse presque toujours 3 u/s (un max bas = intensité toujours 1,0 = clap binaire) ; caps partagés préservés (réserves emojis fixes) | `tests/test-magic-triggers.js` 45/45 : clap fort > léger (intensité 0 vs 1), halo/sparks/aura/dust croissants avec l'intensité ; test « clap doux par dt » retiré — dt clampé à 1/8 rend un vrai clap lent insimulable via _procT (couvert par les appels directs) |
+| Vitesse recalculée plusieurs fois par frame | `processLandmarks` : chaque vitesse de geste calculée UNE fois puis réutilisée (headSpeed, kneeSpeedSum, legSpeedSum, armMaxSpeed, legMaxSpeed) | lint + 47/47 |
+
+## Passe callouts de gestes (2026-08-07) — import prototype AI Studio
+
+| Cause | Correction | Test |
+|---|---|---|
+| **Aucun feedback visuel explicite** des gestes reconnus : seuls les emojis réagissaient (le prototype AI Studio avait des `GestureTextParticle` « CLAQUEMENT ! », « BRAS ÉCARTÉS ! »… que notre version n'avait pas) | `magic.js` : classe `MagicCallout` + méthode `callout(lmPoint, text, color, kind)` — textes animés (pop-in, flottement, fade 1 s) ancrés sur le squelette via le transform de surface, **debounce 1,2 s par geste** (pas de spam), **cap 6** simultanés, tableau séparé des particules (ne consomme pas le cap emoji 200), vidé par `clear()` | `tests/test-magic-triggers.js` 24/24 (callout créé au clap, texte correct, débouncé, borné à 6, vidé au disable) |
+| Textes branchés sur les 5 gestes du moteur | `processLandmarks` : `FA'ARAPU !` (hanches), `TÊTE ! 👑` (nez rapide), `GENOUX ! ⚡` (genoux), `JAMBES ! 💫` (chevilles), `CLAQUEMENT ! 👏` (clap robuste) | `test-magic-triggers.js` : clap → callout CLAQUEMENT, tête → TÊTE, genoux → GENOUX |
+
 ## Passe E2E Fun/Rythmé (2026-08-06) — les modes que l'E2E ne couvrait pas
 
 | Cause | Correction | Test |
