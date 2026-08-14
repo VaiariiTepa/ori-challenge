@@ -6,13 +6,48 @@
    d'installation silencieux (géré par le navigateur).
    ============================================================ */
 
+let registration = null;
+let reloadOnControllerChange = false;
+
+function showUpdateAvailable() {
+  const banner = document.querySelector('#pwa-update');
+  if (!banner) return;
+  banner.classList.remove('hidden');
+  document.querySelector('#pwa-update-action')?.addEventListener('click', () => {
+    const waiting = registration?.waiting;
+    if (!waiting) return window.location.reload();
+    waiting.postMessage('SKIP_WAITING');
+  }, { once: true });
+}
+
 function registerSW() {
   if (!('serviceWorker' in navigator)) return;
   if (location.protocol === 'file:') return; // SW bloqué en file://
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch((err) => {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.register('./sw.js').then((reg) => {
+      registration = reg;
+      if (reg.waiting) showUpdateAvailable();
+      reg.addEventListener('updatefound', () => {
+        const worker = reg.installing;
+        if (!worker) return;
+        worker.addEventListener('statechange', () => {
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+            showUpdateAvailable();
+          }
+        });
+      });
+      reloadOnControllerChange = hadController;
+    }).catch((err) => {
       console.warn('[pwa] service worker non enregistré:', err.message);
     });
+  });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!reloadOnControllerChange) {
+      reloadOnControllerChange = true;
+      return;
+    }
+    window.location.reload();
   });
 }
 

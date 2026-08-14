@@ -197,7 +197,7 @@
       <div class="config-section">
         <label class="config-label">Piste</label>
         <div class="pill-group" id="rythme-track"></div>
-        <input type="file" id="rythme-file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4" style="display:none" aria-label="Importer une musique">
+        <input type="file" id="rythme-file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm,audio/aac,audio/flac,.m4a,.mp3,.wav,.ogg" style="display:none" aria-label="Importer une musique">
         <p class="config-hint" id="rythme-file-msg">3 pistes par défaut ou importe ta propre musique.</p>
       </div>
 
@@ -270,7 +270,12 @@
         <span class="cal-check" data-check="light">💡</span>
         <span class="cal-check" data-check="still">🧘</span>
       </div>
-      <p class="cal-status" id="cal-status">Préparation…</p>
+      <div class="cal-engine-status" id="cal-engine-status" data-state="inactive" role="status" aria-live="polite">MediaPipe en préparation…</div>
+      <div class="cal-guide" id="cal-guide">
+        <strong>Calibration en 4 repères</strong>
+        <ol id="cal-guide-list"></ol>
+      </div>
+      <p class="cal-status" id="cal-status" role="status" aria-live="polite" aria-atomic="true">Préparation…</p>
       <div class="cal-actions">
         <button class="btn-secondary" id="cal-skip">Départ direct</button>
         <button class="btn-secondary hidden" id="cal-retry">Réessayer</button>
@@ -286,6 +291,7 @@
   <!-- ==================== RUN ==================== -->
   <section id="screen-run" class="screen">
     <div class="run-stage" id="run-stage">
+      <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">MediaPipe en préparation…</div>
       <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
       <div class="run-wave hidden" id="run-wave" aria-hidden="true">
         <canvas id="run-wave-canvas"></canvas>
@@ -321,6 +327,7 @@
         <div class="stat-row"><span>Cadence</span><span id="result-cadence">—</span></div>
         <div class="stat-row"><span>Régularité</span><span id="result-regularite">—</span></div>
         <div class="stat-row"><span>Session</span><span id="result-tempo">—</span></div>
+        <div class="stat-row"><span>Replay audio</span><span id="result-audio">—</span></div>
       </div>
 
       <div class="result-actions">
@@ -453,6 +460,14 @@
           <span class="config-row-title">Vibrations</span>
           <button class="toggle" id="set-haptics" role="switch" aria-checked="true" aria-label="Vibrations"></button>
         </div>
+        <label class="settings-range-row" for="set-music-volume">
+          <span class="config-row-text"><span class="config-row-title">Volume musique</span><span class="config-row-sub" id="set-music-volume-value">90%</span></span>
+          <input id="set-music-volume" type="range" min="0" max="100" step="5" value="90" aria-label="Volume musique">
+        </label>
+        <label class="settings-range-row" for="set-effects-volume">
+          <span class="config-row-text"><span class="config-row-title">Volume effets</span><span class="config-row-sub" id="set-effects-volume-value">100%</span></span>
+          <input id="set-effects-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Volume effets">
+        </label>
       </div>
 
       <div class="config-section">
@@ -492,6 +507,13 @@
 
       <div class="config-section config-danger">
         <label class="config-label">Données</label>
+        <div class="storage-usage" id="set-storage-usage" role="status">Vidéos : calcul…</div>
+        <div class="settings-btns">
+          <button class="btn-secondary" id="set-export-stats">📤 Exporter mes stats</button>
+          <button class="btn-secondary" id="set-import-stats">📥 Importer mes stats</button>
+          <input id="set-import-stats-file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <button class="btn-secondary" id="set-clear-videos">🗑️ Supprimer uniquement les vidéos</button>
         <button class="btn-secondary danger" id="set-clear-history">🗑️ Vider l'historique</button>
         <button class="btn-secondary danger" id="set-purge-all">🗑️ Vider mes données</button>
       </div>
@@ -519,6 +541,40 @@
       <p class="sheet-note">Le style des particules du Mode Magique.</p>
       <div class="pack-grid" id="pack-grid"></div>
     </div>
+  </div>
+
+  <!-- Explication affichée juste avant la première demande caméra. -->
+  <div class="camera-intro-overlay hidden" id="camera-intro" aria-hidden="true">
+    <div class="camera-intro-card" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title">
+      <div class="camera-intro-icon" aria-hidden="true">📷</div>
+      <h2 id="camera-intro-title">Prépare ta caméra</h2>
+      <p>La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct et à créer ton replay si tu l’actives.</p>
+      <ul>
+        <li>Place-toi à 2–3 m, pieds et tête visibles.</li>
+        <li>Choisis une lumière régulière, sans contre-jour.</li>
+        <li>La permission sera demandée juste après ton accord.</li>
+      </ul>
+      <div class="camera-intro-actions">
+        <button class="btn-secondary" id="camera-intro-cancel">Pas maintenant</button>
+        <button class="btn-primary" id="camera-intro-accept">Continuer vers la caméra</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confirm-overlay hidden" id="confirm-overlay" aria-hidden="true">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Confirmer ?</h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button class="btn-secondary" id="confirm-cancel">Continuer</button>
+        <button class="btn-primary" id="confirm-accept">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pwa-update hidden" id="pwa-update" role="status" aria-live="polite">
+    <span>Une nouvelle version est prête.</span>
+    <button class="btn-primary" id="pwa-update-action">Mettre à jour</button>
   </div>
 
   <!-- Onboarding (premier lancement) -->

@@ -90,6 +90,75 @@
   color: var(--text-muted);
 }
 
+.settings-range-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: 20px;
+  background: var(--glass-bg);
+  border: var(--glass-border);
+}
+
+.settings-range-row input[type="range"] { width: min(42%, 180px); min-height: 44px; accent-color: var(--primary); }
+.storage-usage { color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+
+.camera-intro-overlay,
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 700;
+  display: grid;
+  place-items: center;
+  padding: var(--space-lg);
+  background: rgba(5, 5, 10, .82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.camera-intro-card,
+.confirm-card {
+  width: min(100%, 440px);
+  padding: var(--space-xl);
+  border: var(--glass-border-strong);
+  border-radius: var(--radius-xl);
+  background: var(--glass-bg-elevated);
+  box-shadow: var(--glass-shadow);
+}
+
+.camera-intro-icon { font-size: 42px; }
+.camera-intro-card h2, .confirm-card h2 { margin: 8px 0; }
+.camera-intro-card p, .camera-intro-card li, .confirm-card p { color: var(--text-muted); line-height: 1.5; }
+.camera-intro-card ul { padding-left: 20px; }
+.camera-intro-actions, .confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-lg); }
+.camera-intro-actions > *, .confirm-actions > * { flex: 1 1 150px; }
+
+.pwa-update {
+  position: fixed;
+  z-index: 650;
+  left: var(--space-md);
+  right: var(--space-md);
+  bottom: calc(var(--safe-bottom) + var(--space-md));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-solid);
+  border: var(--glass-border-strong);
+  box-shadow: var(--shadow-lg);
+}
+
+.pwa-update .btn-primary { min-height: 40px; padding: 8px 14px; font-size: 13px; }
+
+@media (max-width: 520px) {
+  .cal-guide { font-size: 11px; }
+  .pwa-update { align-items: flex-start; flex-direction: column; }
+  .pwa-update .btn-primary { width: 100%; }
+}
+
 .config-danger .btn-secondary.danger {
   border-color: var(--primary);
   color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */

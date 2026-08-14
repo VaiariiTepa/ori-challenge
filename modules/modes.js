@@ -13,6 +13,7 @@
 import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/0.10.14/vision_bundle.mjs';
 import { video } from './video.js';
 import { scheduler } from './pose-scheduler.js';
+import { setEngineStatus } from './camera-controller.js';
 
 // Base absolue dérivée d'import.meta.url : insensible au chemin de déploiement
 // (résolue contre modules/modes.js, pas contre la page — un chemin relatif
@@ -186,30 +187,43 @@ function loadModel(onProgress) {
   // P2.F : mémorise la promesse → jamais deux chargements concurrents.
   if (landmarker) return Promise.resolve(landmarker);
   if (loadPromise) return loadPromise;
+  setEngineStatus('loading');
   if (onProgress) onProgress('Chargement du modèle…');
   loadPromise = (async () => {
-    const fileset = await FilesetResolver.forVisionTasks(VENDOR_BASE + 'wasm/');
     try {
-      landmarker = await PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'GPU'
-        },
-        runningMode: 'VIDEO',
-        numPoses: 1
-      });
-    } catch {
-      // Fallback CPU
-      landmarker = await PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: MODEL_URL,
-          delegate: 'CPU'
-        },
-        runningMode: 'VIDEO',
-        numPoses: 1
-      });
+      const fileset = await FilesetResolver.forVisionTasks(VENDOR_BASE + 'wasm/');
+      try {
+        landmarker = await PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: MODEL_URL,
+            delegate: 'GPU'
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1
+        });
+      } catch {
+        // Fallback CPU
+        landmarker = await PoseLandmarker.createFromOptions(fileset, {
+          baseOptions: {
+            modelAssetPath: MODEL_URL,
+            delegate: 'CPU'
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1
+        });
+      }
+    } catch (cause) {
+      landmarker = null;
+      modelReady = false;
+      setEngineStatus('error');
+      const error = new Error(cause?.message || 'Impossible de charger le modèle MediaPipe.');
+      error.name = 'MediaPipeError';
+      error.code = 'ERR_MEDIAPIPE';
+      error.cause = cause;
+      throw error;
     }
     modelReady = true;
+    setEngineStatus('ready');
     return landmarker;
   })();
   // En cas d'échec, on permet une retentative au prochain appel
@@ -218,7 +232,10 @@ function loadModel(onProgress) {
 }
 
 function detect(timestamp) {
-  if (!landmarker || !video.videoWidth) return null;
+  if (!landmarker || !video.videoWidth) {
+    if (!landmarker) setEngineStatus('inactive');
+    return null;
+  }
   // §6.1 : une seule inférence active, cap ~24 Hz. Si non autorisé → dernière pose.
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
   if (!scheduler.canInfer(now)) {
@@ -235,6 +252,7 @@ function detect(timestamp) {
   }
   lastLandmarks = res?.landmarks?.[0] || null;
   lastWLandmarks = res?.worldLandmarks?.[0] || null;
+  setEngineStatus(lastLandmarks ? 'ready' : 'inactive');
   return {
     landmarks: lastLandmarks,
     worldLandmarks: lastWLandmarks
@@ -244,6 +262,11 @@ function detect(timestamp) {
 /* ---------- Signal fa'arapu (hanches) ---------- */
 
 function buildSignal(lm, wlm) {
+  const required = [11, 12, 23, 24, 25, 26];
+  if (!Array.isArray(lm) || required.some((i) => {
+    const p = lm[i];
+    return !p || !Number.isFinite(p.x) || !Number.isFinite(p.y);
+  })) return null;
   const sl = lm[11], sr = lm[12], hl = lm[23], hr = lm[24], kl = lm[25], kr = lm[26];
   const ms = { x: (sl.x + sr.x) / 2, y: (sl.y + sr.y) / 2 };
   const mh = { x: (hl.x + hr.x) / 2, y: (hl.y + hr.y) / 2 };
@@ -260,7 +283,7 @@ function buildSignal(lm, wlm) {
   );
 
   let deg = 0;
-  if (wlm) {
+  if (wlm?.[23] && wlm?.[24] && Number.isFinite(wlm[23].x) && Number.isFinite(wlm[24].x)) {
     const a = wlm[23], b = wlm[24];
     deg = Math.atan2(Math.abs(a.z - b.z), Math.max(Math.abs(a.x - b.x), 1e-4)) * 180 / Math.PI;
   }

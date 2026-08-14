@@ -14,7 +14,7 @@
    Mise à jour avec force update (PW-07).
    ============================================================ */
 
-const CACHE = 'ori-challenge-v16';
+const CACHE = 'ori-challenge-v19';
 const SHELL = [
   './',
   './index.html',
@@ -35,6 +35,8 @@ const SHELL = [
   './modules/state.js',
   './modules/storage.js',
   './modules/video.js',
+  './modules/camera-controller.js',
+  './modules/confirm.js',
   './modules/modes.js',
   './modules/challenge.js',
   './modules/rythme.js',
@@ -90,8 +92,15 @@ self.addEventListener('fetch', (e) => {
   // On ne gère que les requêtes GET du même scope
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
 
+  // Emscripten produit parfois un double slash entre le dossier WASM et le
+  // binaire. Cache Storage considère ces deux URL comme distinctes : on
+  // normalise la clé de lecture pour que MediaPipe reste réellement offline.
+  const cacheRequest = e.request.url.includes('/wasm//')
+    ? new Request(e.request.url.replace('/wasm//', '/wasm/'), e.request)
+    : e.request;
+
   e.respondWith(
-    caches.match(e.request).then((cached) => {
+    caches.match(cacheRequest).then((cached) => {
       if (cached) return cached;
       return fetch(e.request)
         .then((res) => {

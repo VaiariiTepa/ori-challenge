@@ -17,6 +17,7 @@ let cameras = [];
 let cameraIndex = 0;
 let facing = 'environment'; // 'environment' | 'user'
 let mirror = false;
+let currentDeviceId = null;
 
 const overlay = document.createElement('canvas');
 
@@ -34,6 +35,22 @@ async function listCameras() {
 
 function isFront(label = '') {
   return /front|user|face|avant|facetime/i.test(label);
+}
+
+function stopStream(target) {
+  try { target?.getTracks?.().forEach((track) => track.stop()); } catch { /* ignore */ }
+}
+
+/** Déduit l'état réel de la piste, sans faire confiance au seul souhait initial. */
+function resolveFacing(track, requestedFacing) {
+  try {
+    const settings = track?.getSettings?.() || {};
+    if (settings.facingMode === 'user' || settings.facingMode === 'environment') {
+      return settings.facingMode;
+    }
+  } catch { /* certains navigateurs ne livrent pas les settings */ }
+  if (isFront(track?.label || '')) return 'user';
+  return requestedFacing || 'environment';
 }
 
 /* ---------- Orientation portrait (fenêtre caméra, CP-06) ---------- */
@@ -83,15 +100,9 @@ async function openCamera(opts = {}) {
   // Empêcher deux ouvertures concurrentes (P1.E)
   if (openPromise) return openPromise;
   openPromise = (async () => {
-    // Arrêter l'ancien stream AVANT d'en ouvrir un nouveau (P1.E)
-    if (stream) {
-      stream.getTracks().forEach((t) => t.stop());
-      stream = null;
-    }
-    video.srcObject = null;
-
     const useFacing = opts.facing || facing;
     const deviceId = opts.deviceId;
+    const previousStream = stream;
     let constraints = {
       audio: false,
       video: {
@@ -109,6 +120,9 @@ async function openCamera(opts = {}) {
     try {
       newStream = await navigator.mediaDevices.getUserMedia(constraints);
     } catch (firstErr) {
+      // Une caméra choisie explicitement ne doit jamais être remplacée
+      // silencieusement par une autre si son deviceId échoue.
+      if (deviceId) throw firstErr;
       try {
         newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
       } catch {
@@ -116,14 +130,28 @@ async function openCamera(opts = {}) {
       }
     }
 
+    const track = newStream?.getVideoTracks?.()[0];
+    if (!track) {
+      stopStream(newStream);
+      throw new DOMException('Aucune piste vidéo disponible.', 'NotReadableError');
+    }
+
+    const actualFacing = resolveFacing(track, useFacing);
+    let actualDeviceId = deviceId || null;
+    try { actualDeviceId = track.getSettings?.().deviceId || actualDeviceId; } catch { /* ignore */ }
+
+    // Le nouveau flux est prêt : seulement maintenant remplacer l'ancien.
+    // En cas d'échec de getUserMedia, l'utilisateur garde donc sa caméra active.
+    if (previousStream && previousStream !== newStream) stopStream(previousStream);
     stream = newStream;
     video.srcObject = stream;
 
-    // Miroir : détecter caméra frontale via label ou facing
-    const track = stream.getVideoTracks()[0];
     mirror = opts.mirror !== undefined ? opts.mirror
-      : (deviceId ? isFront(track.label) : useFacing === 'user');
-    facing = useFacing;
+      : actualFacing === 'user';
+    facing = actualFacing;
+    currentDeviceId = actualDeviceId;
+    const knownIndex = cameras.findIndex((camera) => camera.deviceId && camera.deviceId === actualDeviceId);
+    if (knownIndex >= 0) cameraIndex = knownIndex;
 
     // Reset zoom au champ le plus large (skill : caps.zoom.min)
     try {
@@ -157,22 +185,25 @@ async function openCamera(opts = {}) {
 async function nextCamera() {
   if (cameras.length === 0) await listCameras();
   if (cameras.length > 1) {
-    cameraIndex = (cameraIndex + 1) % cameras.length;
+    const currentIndex = currentDeviceId
+      ? cameras.findIndex((camera) => camera.deviceId === currentDeviceId)
+      : -1;
+    cameraIndex = (currentIndex >= 0 ? currentIndex : cameraIndex) + 1;
+    cameraIndex %= cameras.length;
     await openCamera({ deviceId: cameras[cameraIndex].deviceId });
   } else {
-    // Une seule caméra : bascule facingMode
-    facing = facing === 'user' ? 'environment' : 'user';
-    await openCamera({ facing });
+    // Une seule caméra : bascule facingMode sans modifier l'état avant succès.
+    const targetFacing = facing === 'user' ? 'environment' : 'user';
+    await openCamera({ facing: targetFacing });
   }
-  return { mirror, facing };
+  return { mirror, facing, deviceId: currentDeviceId };
 }
 
 function closeCamera() {
-  if (stream) {
-    stream.getTracks().forEach((t) => t.stop());
-    stream = null;
-  }
+  stopStream(stream);
+  stream = null;
   video.srcObject = null;
+  currentDeviceId = null;
   unlockOrientation();
 }
 
@@ -189,6 +220,12 @@ function cameraError(e) {
     return {
       title: 'Navigateur non supporté',
       text: 'getUserMedia n’est pas disponible sur ce navigateur.'
+    };
+  }
+  if (e?.name === 'MediaPipeError' || e?.code === 'ERR_MEDIAPIPE') {
+    return {
+      title: 'Modèle de pose indisponible',
+      text: 'Le moteur de détection n’a pas pu être chargé. Vérifie le réseau ou réessaie.'
     };
   }
   switch (e && e.name) {
@@ -218,8 +255,16 @@ const recording = {
   lastBlob: null,
   lastUrl: null,
   canvas: null,
-  ctx: null
+  ctx: null,
+  captureStream: null,
+  audioTrackCount: 0,
+  audioIncluded: false
 };
+
+function releaseCaptureStream() {
+  stopStream(recording.captureStream);
+  recording.captureStream = null;
+}
 
 function pickMime() {
   const c = [
@@ -238,8 +283,9 @@ function startRec(audioStream) {
   // un skip silencieux priverait le run de replay et de partage. Le canvas
   // d'enregistrement a des dimensions fixes (540×960) : paintRec gère
   // videoWidth 0 (drawImage en try/catch), l'enregistrement démarre quand même.
-  if (!recording.on || !window.MediaRecorder) return;
+  if (!recording.on || !window.MediaRecorder) return { started: false, audioTracks: 0 };
   try {
+    releaseCaptureStream();
     if (!recording.canvas) {
       recording.canvas = document.createElement('canvas');
       recording.ctx = recording.canvas.getContext('2d');
@@ -248,12 +294,20 @@ function startRec(audioStream) {
     recording.canvas.height = 960; // 9:16 portrait
     recording.chunks = [];
     recording.lastBlob = null; // pas de vidéo périmée à partager si l'enregistrement échoue
+    recording.audioTrackCount = 0;
+    recording.audioIncluded = false;
     const s = recording.canvas.captureStream(30);
+    recording.captureStream = s;
     // P0 audit §18-7 : ajouter les pistes audio (ex. musique Rythmé) au flux
     // enregistré — sinon le replay annoncé « avec audio » n'a qu'une piste vidéo.
     if (audioStream && typeof s.addTrack === 'function') {
-      for (const track of audioStream.getAudioTracks()) s.addTrack(track);
+      for (const track of audioStream.getAudioTracks()) {
+        if (track?.readyState === 'ended') continue;
+        s.addTrack(track);
+        recording.audioTrackCount++;
+      }
     }
+    recording.audioIncluded = recording.audioTrackCount > 0;
     recording.recorder = new MediaRecorder(s, {
       mimeType: pickMime(),
       videoBitsPerSecond: 3_500_000
@@ -261,8 +315,13 @@ function startRec(audioStream) {
     recording.recorder.ondataavailable = (e) => e.data.size && recording.chunks.push(e.data);
     recording.recorder.onstop = () => {};
     recording.recorder.start(250);
+    return { started: true, audioTracks: recording.audioTrackCount, audioIncluded: recording.audioIncluded };
   } catch {
+    releaseCaptureStream();
     recording.recorder = null;
+    recording.audioTrackCount = 0;
+    recording.audioIncluded = false;
+    return { started: false, audioTracks: 0, audioIncluded: false };
   }
 }
 
@@ -427,6 +486,7 @@ let stopPromise = null; // P0.5.1 : stopRec idempotent — tous les appels parta
 function stopRec() {
   if (stopPromise) return stopPromise; // appels simultanés → même promesse
   if (!recording.recorder || recording.recorder.state === 'inactive') {
+    releaseCaptureStream();
     stopPromise = Promise.resolve(recording.lastBlob || null);
     stopPromise.finally(() => { stopPromise = null; });
     return stopPromise;
@@ -439,20 +499,33 @@ function stopRec() {
   }, 1500);
 
   stopPromise = new Promise((resolve) => {
+    let settled = false;
     const done = (blob) => {
+      if (settled) return;
+      settled = true;
       if (recording.recorder === recorder) recording.recorder = null;
+      releaseCaptureStream();
       clearTimeout(safety);
       recording.lastBlob = blob;
       resolve(blob);
     };
     // N'écrase JAMAIS un onstop déjà détenu : ici c'est le premier/unique appel
     recorder.onstop = () => {
-      const b = new Blob(recording.chunks, { type: recorder.mimeType || 'video/webm' });
-      done(b.size > 1000 ? b : null);
+      // Certains navigateurs livrent le dernier dataavailable juste après
+      // onstop, surtout avec captureStream(). Laisser la file d'événements se
+      // vider évite de fabriquer un blob vide ou tronqué.
+      setTimeout(() => {
+        const b = new Blob(recording.chunks, { type: recorder.mimeType || 'video/webm' });
+        done(b.size > 0 ? b : null);
+      }, 50);
     };
     recorder.onerror = () => done(recording.lastBlob || null);
-    try { recorder.stop(); } catch {
+    try {
+      if (typeof recorder.requestData === 'function') recorder.requestData();
+      recorder.stop();
+    } catch {
       recording.recorder = null;
+      releaseCaptureStream();
       clearTimeout(safety);
       resolve(recording.lastBlob || null);
     }
@@ -470,6 +543,7 @@ function getCameraState() {
   return {
     facing,
     mirror,
+    deviceId: currentDeviceId,
     videoWidth: video.videoWidth || 0,
     videoHeight: video.videoHeight || 0
   };

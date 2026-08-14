@@ -73,6 +73,7 @@ function makeIDB({ failOpen = false, failClear = false } = {}) {
 
 const {
   getSettings, saveSettings, getCalibration, saveCalibration,
+  getCalibrationForCamera, getVideoStorageUsage, exportStatsPayload, importStatsPayload,
   getName, setName, getHistory, saveSession, clearHistory,
   saveVideo, listVideos, deleteVideo, trimVideos, clearVideos, purgeAllData
 } = await import('../modules/storage.js');
@@ -89,11 +90,30 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   assert('patch persiste', getSettings().sound === false);
 }
 
+/* --- 1b. Calibrations séparées par caméra + stats JSON --- */
+{
+  saveCalibration({ calAmp: 0.12, cameraKey: 'environment:720x1280', deviceId: 'cam-a' });
+  saveCalibration({ calAmp: 0.22, cameraKey: 'user:720x1280', deviceId: 'cam-b' });
+  assert('calibration caméra A restaurée', getCalibrationForCamera({ deviceId: 'cam-a' })?.calAmp === 0.12);
+  assert('calibration caméra B restaurée', getCalibrationForCamera({ deviceId: 'cam-b' })?.calAmp === 0.22);
+  assert('caméra inconnue demande une nouvelle calibration', getCalibrationForCamera({ deviceId: 'cam-c' }) === null);
+  saveSession({ id: 'export-1', mode: 'challenge', score: 12 });
+  const payload = exportStatsPayload();
+  assert('export stats JSON versionné', payload.format === 'ori-challenge-stats' && payload.history.length === 1);
+  assert('import stats valide', importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4 }] }) === true && getHistory()[0].mode === 'fun');
+  let invalid = null;
+  try { importStatsPayload({ history: [{ mode: 'unknown', score: 2 }] }); } catch (error) { invalid = error.message; }
+  assert('import stats invalide rejeté', !!invalid);
+  clearHistory();
+}
+
 /* --- 2. Vidéos IndexedDB : save / list / trim / delete --- */
 {
   makeIDB();
   for (let i = 1; i <= 6; i++) await saveVideo(`v${i}`, new Blob(), { mode: 'challenge' });
   let all = await listVideos();
+  const usage = await getVideoStorageUsage();
+  assert('usage vidéo comptabilisé', usage.count === 6 && usage.bytes >= 0, JSON.stringify(usage));
   assert('6 vidéos sauvegardées', all.length === 6, `len=${all.length}`);
   await trimVideos(5);
   all = await listVideos();

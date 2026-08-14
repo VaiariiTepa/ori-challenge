@@ -70,10 +70,6 @@ function records() {
 }
 
 /** Record de la clé composite exacte (ex. la config courante d'un écran). */
-function recordByKey(mode, key) {
-  return getRecord(mode, key);
-}
-
 /** Streak : jours consécutifs avec session (hier inclus si pas de session aujourd'hui).
  *  Les jours sont découpés en Pacific/Tahiti, jamais en UTC (critère ST-04).
  *  Le pas est de 24 h exactes (ms) : insensible aux DST du fuseau local de l'appareil. */
@@ -245,7 +241,7 @@ function sessionsByMode(mode) {
 }
 
 export {
-  records, recordByKey, streak, totalTime, avgPerMode, progression,
+  records, streak, totalTime, avgPerMode, progression,
   achievements, downloadCSV, sessionsByMode,
   MODE_LABELS, masteryLevel,
   dayKeyTahiti, __setNow

@@ -63,10 +63,10 @@ window.__oriFakeDetect = (t) => {
 # sinon le test échoue bruyamment — pas de faux vert silencieux).
 PATCHES = [
     (
-        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) return null;',
+        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) {',
         'function detect(timestamp) {\n'
         '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);\n'
-        '  if (!landmarker || !video.videoWidth) return null;'
+        '  if (!landmarker || !video.videoWidth) {'
     ),
     (
         'function loadModel(onProgress) {\n'
@@ -175,6 +175,7 @@ def run():
         # État initial : onboarding fait, calibration présente (départ direct).
         page.add_init_script("""
           localStorage.setItem('ori-onboarding', 'true');
+          localStorage.setItem('ori-camera-intro-seen', '1');
           localStorage.setItem('faarapu-calibration',
             JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
           localStorage.setItem('faarapu-history', JSON.stringify([]));

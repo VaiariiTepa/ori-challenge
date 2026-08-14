@@ -47,25 +47,8 @@ export function mapLandmark(landmark, transform) {
   return { x, y };
 }
 
-/**
- * Transform direct utile quand on connaît déjà un canvas CSS (box = dimensions CSS
- * en px logiques) — évite de refaire les calculs par appel.
- */
-export function landmarkToSurface(lmPoint, surface, fit = FIT.CONTAIN, mirrored = false) {
-  const transform = computeVideoTransform({
-    sourceWidth: surface.sourceWidth,
-    sourceHeight: surface.sourceHeight,
-    boxWidth: surface.boxWidth,
-    boxHeight: surface.boxHeight,
-    fit,
-    mirrored
-  });
-  return mapLandmark(lmPoint, transform);
-}
-
 export default {
   FIT,
   computeVideoTransform,
-  mapLandmark,
-  landmarkToSurface
+  mapLandmark
 };

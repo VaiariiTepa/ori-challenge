@@ -54,6 +54,7 @@ function resetRecording(videoModule) {
   r.lastUrl = null;
   r.canvas = null;
   r.ctx = null;
+  r.captureStream = null;
   return r;
 }
 
@@ -107,6 +108,33 @@ console.log('Test P0 5.1 — stopRec idempotent');
   r.canvas = { width: 540, height: 960 };
   const blob = await stopRec();
   assert('blob final non null quand chunks > 1000', blob !== null);
+}
+
+/* --- 5. Le flux captureStream est arrêté avec le recorder --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  const track = { stopCalls: 0, stop() { this.stopCalls++; } };
+  r.captureStream = { getTracks: () => [track] };
+  r.chunks = [{ size: 2000 }];
+  const fake = new FakeRecorder();
+  r.recorder = fake;
+  r.canvas = { width: 540, height: 960 };
+  await stopRec();
+  assert('captureStream arrêté après stop', track.stopCalls === 1, `stopCalls=${track.stopCalls}`);
+  assert('captureStream libéré après stop', r.captureStream === null);
+}
+
+/* --- 6. Un container vidéo non vide reste partageable même s'il est court --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  r.chunks = [{ size: 128 }];
+  const fake = new FakeRecorder();
+  r.recorder = fake;
+  r.canvas = { width: 540, height: 960 };
+  const blob = await stopRec();
+  assert('petit blob vidéo non vide conservé', blob !== null);
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

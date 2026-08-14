@@ -72,7 +72,9 @@ def main():
         # 2. Réglages (renderSettings → v{VERSION})
         page.wait_for_timeout(3400)
         page.click('[data-action="settings"]')
-        page.wait_for_timeout(500)
+        page.wait_for_function(
+            "() => document.querySelector('.screen.active')?.id === 'screen-settings'",
+            timeout=2000)
         set_v = page.evaluate("document.querySelector('#set-version').textContent")
         ok_settings = set_v == f'v{version}'
         print(f'Réglages    = "{set_v}" (attendu "v{version}") →', 'OK' if ok_settings else 'FAIL')

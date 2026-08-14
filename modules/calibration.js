@@ -98,6 +98,7 @@ export function calibrationFromCounter(counter, cam) {
     quality,
     cameraKey: cameraKey({ facingMode: cam.facing, videoWidth: cam.videoWidth, videoHeight: cam.videoHeight }),
     facingMode: cam.facing,
+    deviceId: cam.deviceId || null,
     videoWidth: cam.videoWidth,
     videoHeight: cam.videoHeight,
     modelVersion: 'pose_landmarker_lite'

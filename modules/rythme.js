@@ -8,11 +8,12 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf } from './storage.js';
+import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf } from './storage.js';
 import {
-  video, overlay, openCamera, closeCamera, nextCamera, cameraError,
+  video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 } from './video.js';
+import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
@@ -36,6 +37,7 @@ const rythme = {
   userTrack: null,
   lastRate: 1,
   lastCadence: 0,
+  audioIncluded: false,
   rateEl: null,
   bpmEl: null,
   waveEl: null,
@@ -49,6 +51,8 @@ const $ = (s) => document.querySelector(s);
 /* ---------- Config Rythmé ---------- */
 
 function renderRythmeConfig() {
+  const launchButton = $('#rythme-cta');
+  if (launchButton) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
   // §9.1 : record de la DURÉE courante (le track est un contexte musical :
   // même unité et même durée → scores comparables entre pistes).
   const rec = getRecord('rythme', metricKeyOf({ mode: 'rythme', duration: rythme.duration }));
@@ -233,12 +237,13 @@ function enterRythmeCalibration(replace = false) {
 /** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCamera() {
   try {
-    await openCamera({ facing: 'environment' });
+    await openCamera({ facing: getCameraState().facing || 'environment' });
     attachVideo();
     await loadModel((msg) => setCalStatus(msg));
     return null;
   } catch (e) {
     const err = cameraError(e);
+    closeCamera();
     setCalStatus(`${err.title} — ${err.text}`, true);
     calPhase = 'failed';
     return `${err.title} — ${err.text}`;
@@ -310,6 +315,7 @@ function setCalStatus(msg, isErr = false) {
   if (!el) return;
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
+  $('#cal-retry')?.classList.toggle('hidden', !isErr);
 }
 
 function startCalLoop() {
@@ -343,6 +349,10 @@ function tickCal(t) {
     return;
   }
   const sig = buildSignal(lm, res.worldLandmarks);
+  if (!sig) {
+    calValidFrames = 0;
+    return;
+  }
   const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
 
   // P2-1 : cases de calibration alimentées (elles restaient toutes à false en Rythmé)
@@ -467,7 +477,7 @@ function startRythmeRun() {
   rythme.lastRate = 1;
   rythme.lastCadence = 0;
 
-  const cal = getCalibration();
+  const cal = getCalibrationForCamera(getCameraState());
   if (cal?.calAmp) counter.setCalibration(cal.calAmp);
 
   // Lancer la musique
@@ -503,7 +513,11 @@ function startRythmeRun() {
 
   // P0 audit §18-7 : démarrer l'enregistrement — il manquait en Rythmé (aucun
   // replay/vidéo sauvegardée) ; la piste audio est ajoutée si la musique a démarré.
-  startRec(audioOk ? createAudioCapture() : null);
+  const recordingState = startRec(audioOk ? createAudioCapture() : null);
+  rythme.audioIncluded = Boolean(recordingState?.audioIncluded);
+  if (audioOk && !rythme.audioIncluded) {
+    showToast('Le replay sera sans audio : capture audio indisponible sur ce navigateur.');
+  }
 
   runRunning = true;      // P1.D : cycle de vie boucle run
   runFinishing = false;
@@ -561,6 +575,7 @@ function tickRythme(t) {
   let p2p = 0;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks);
+    if (!sig) return;
     const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
     hit = out.hit;
     p2p = out.p2p;
@@ -665,10 +680,14 @@ function finishRythme() {
   // Mode Magique : explosion finale + désactivation. Densité proportionnelle
   // à la performance vs record (cohérence globale de l'effort) : premier run
   // ou record battu → explosion max (intensity 1), sinon ratio score/record.
-  if (magic.enabled && window.__lastLm) {
-    const finalIntensity = rec > 0 ? Math.min(1, m.count / rec) : 1;
-    magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
-    setTimeout(() => magic.setEnabled(false), 800);
+  if (magic.enabled) {
+    if (window.__lastLm) {
+      const finalIntensity = rec > 0 ? Math.min(1, m.count / rec) : 1;
+      magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
+      setTimeout(() => magic.setEnabled(false), 800);
+    } else {
+      magic.setEnabled(false);
+    }
   }
   $('#magic-live')?.classList.add('hidden');
 
@@ -687,6 +706,7 @@ function finishRythme() {
     date: new Date().toISOString(),
     track: rythme.trackId,
     metricKey: metricKeyOf({ mode: 'rythme', duration: rythme.duration }),
+    audioIncluded: rythme.audioIncluded,
     blob
   };
   rythme.result = result;
@@ -698,6 +718,7 @@ function finishRythme() {
   $('#result-regularite').textContent = `Régularité : ${Math.round(m.reg * 100)}%`;
   $('#result-mode').textContent = `Rythmé · ${TRACKS[rythme.trackId]?.label ?? 'Musique'}`;
   $('#result-tempo').textContent = `${Math.round(rythme.duration / 1000)}s`;
+  $('#result-audio').textContent = rythme.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');
   if (blob) {
@@ -730,7 +751,8 @@ function finishRythme() {
     duration: rythme.duration,
     date: result.date,
     recordBreak: isRecord,
-    metric: 'count'
+    metric: 'count',
+    audioIncluded: result.audioIncluded
   });
 
   router.show('result', { transition: 'forward', replace: true });
@@ -740,10 +762,12 @@ function finishRythme() {
 
 /* ---------- Actions ---------- */
 
-async function onRythmeLancer() {
+async function onRythmeLancer(event) {
+  const launchButton = event?.currentTarget;
   if (launching) return;
+  if (launchButton) { launchButton.disabled = true; launchButton.setAttribute('aria-busy', 'true'); }
   // P0-3 : calibration absente OU invalide pour la caméra courante → calibrer
-  const cal = getCalibration();
+  const cal = getCalibrationForCamera(getCameraState());
   if (needsRecalibration(cal, getCameraState())) {
     if (cal) showToast('Caméra changée — recalibration nécessaire.');
     enterRythmeCalibration();
@@ -753,11 +777,33 @@ async function onRythmeLancer() {
   launching = true;
   const errMsg = await startCamera();
   launching = false;
+  if (errMsg && launchButton) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
   if (errMsg) {
     showToast(errMsg);
     return;
   }
   startRythmeCountdown();
+}
+
+async function onFlipCamera() {
+  try {
+    await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
+  } catch (e) {
+    const err = cameraError(e);
+    setCalStatus(`${err.title} — ${err.text}`, true);
+    return;
+  }
+  if (router.current === 'run') {
+    stopRythmeLoop();
+    void stopRec().catch(() => {});
+    stopPlayback();
+    closeCamera();
+    showToast('Caméra changée — recalibration nécessaire.');
+    enterRythmeCalibration(true);
+  } else if (router.current === 'calibration') {
+    closeCamera();
+    enterRythmeCalibration(true);
+  }
 }
 
 /** Révoque l'Object URL du replay Rythmé (critère 12). Appelé sur tous les
@@ -789,6 +835,8 @@ function initRythme() {
   $('#rythme-file')?.addEventListener('change', guarded(async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.disabled = true;
+    e.target.setAttribute('aria-busy', 'true');
     try {
       const track = await importUserTrack(file);
       if (track) {
@@ -801,7 +849,13 @@ function initRythme() {
     } catch (err) {
       earcon('error');
       const el = $('#rythme-file-msg');
-      if (el) el.textContent = err?.message || 'Fichier audio non lisible.';
+      if (el) el.textContent = err?.code === 'ERR_AUDIO_DECODE'
+        ? err.message
+        : `Import audio impossible : ${err?.message || 'fichier non lisible.'}`;
+    } finally {
+      e.target.disabled = false;
+      e.target.removeAttribute('aria-busy');
+      e.target.value = '';
     }
   }));
 
@@ -812,7 +866,7 @@ function initRythme() {
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
     // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
-    const cal = getCalibration();
+    const cal = getCalibrationForCamera(getCameraState());
     if (cal && !needsRecalibration(cal, getCameraState())) {
       stopCalLoop();
       startRythmeCountdown();
@@ -820,7 +874,7 @@ function initRythme() {
       setCalStatus('Calibration requise au premier lancement.', true);
     }
   }));
-  $('#cal-flip')?.addEventListener('click', guarded(() => nextCamera()));
+  $('#cal-flip')?.addEventListener('click', guarded(onFlipCamera));
   $('#cal-back')?.addEventListener('click', guarded(() => {
     stopCalLoop();
     closeCamera();
@@ -853,7 +907,7 @@ function initRythme() {
     stopRythmeLoop();
     finishRythme();
   }));
-  $('#run-flip')?.addEventListener('click', guarded(() => nextCamera()));
+  $('#run-flip')?.addEventListener('click', guarded(onFlipCamera));
   $('#magic-live')?.addEventListener('click', guarded(() => {
     rythme.magic = !rythme.magic;
     magic.setEnabled(rythme.magic);
@@ -868,13 +922,19 @@ function initRythme() {
 
   $('#share-card')?.addEventListener('click', guarded(async () => {
     if (!rythme.result) return;
-    const res = await shareCard(rythme.result);
-    if (res?.ok) updateSession(rythme.result.id, { shared: true });
+    try {
+      const res = await shareCard(rythme.result);
+      if (res?.ok) updateSession(rythme.result.id, { shared: true });
+      else showToast('Partage annulé ou indisponible.');
+    } catch { showToast('Impossible de préparer la carte de partage.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!rythme.result) return;
-    const res = await shareVideo(rythme.result.blob);
-    if (res?.ok) updateSession(rythme.result.id, { shared: true });
+    try {
+      const res = await shareVideo(rythme.result.blob);
+      if (res?.ok) updateSession(rythme.result.id, { shared: true });
+      else showToast('Aucun replay vidéo disponible à partager.');
+    } catch { showToast('Impossible de partager ce replay vidéo.'); }
   }));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');

@@ -9,6 +9,7 @@
 const KEYS = {
   history: 'faarapu-history',        // historique des sessions (migration depuis faarapu-history)
   calibration: 'faarapu-calibration', // { calAmp, timestamp }
+  calibrations: 'faarapu-calibrations', // calibrations indexées par caméra réelle
   settings: 'ori-settings',           // paramètres app
   onboarding: 'ori-onboarding',       // onboardingDone
   name: 'ori-name'                    // surnom du danseur
@@ -147,12 +148,30 @@ function getCalibration() {
 }
 
 function saveCalibration(cal) {
-  cal.timestamp = Date.now();
-  return set(KEYS.calibration, cal);
+  const value = { ...cal, timestamp: Date.now() };
+  const primaryOk = set(KEYS.calibration, value);
+  const cameraId = value.deviceId || value.cameraKey;
+  if (!cameraId) return primaryOk;
+  const map = get(KEYS.calibrations, {});
+  map[cameraId] = value;
+  return set(KEYS.calibrations, map) && primaryOk;
+}
+
+/** Retourne la calibration de la caméra exacte quand son deviceId est connu. */
+function getCalibrationForCamera(camera = {}) {
+  if (!camera?.deviceId) return getCalibration();
+  const map = get(KEYS.calibrations, {});
+  const exact = map[camera.deviceId] || map[camera.cameraKey];
+  if (exact) return exact;
+  // Si un index par caméra existe, l'absence de la caméra courante signifie
+  // volontairement « recalibrer », même si une autre caméra a été utilisée.
+  if (Object.keys(map).length) return null;
+  return getCalibration();
 }
 
 function clearCalibration() {
   remove(KEYS.calibration);
+  remove(KEYS.calibrations);
 }
 
 /* ---------- Settings ---------- */
@@ -162,7 +181,9 @@ const DEFAULT_SETTINGS = {
   haptics: true,
   magicPack: 'etoiles',
   loopVideo: true,
-  reducedMotion: false
+  reducedMotion: false,
+  musicVolume: 0.9,
+  effectsVolume: 1
 };
 
 function getSettings() {
@@ -263,6 +284,48 @@ async function trimVideos(max = 5) {
   return listVideos();
 }
 
+async function getVideoStorageUsage() {
+  const videos = await listVideos();
+  const bytes = videos.reduce((sum, item) => sum + (item.blob?.size || 0), 0);
+  return { count: videos.length, bytes };
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 octet';
+  const units = ['octets', 'Ko', 'Mo', 'Go'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
+  return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
+}
+
+function exportStatsPayload() {
+  return {
+    format: 'ori-challenge-stats',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    history: getHistory()
+  };
+}
+
+function importStatsPayload(payload) {
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.history)) {
+    throw new Error('Fichier de statistiques invalide.');
+  }
+  if (payload.history.length > 200) throw new Error('Le fichier contient trop de sessions (maximum 200).');
+  const valid = payload.history.every((s) => s && typeof s === 'object'
+    && typeof s.mode === 'string' && ['challenge', 'fun', 'rythme'].includes(s.mode)
+    && Number.isFinite(Number(s.score)));
+  if (!valid) throw new Error('Certaines sessions importées sont incomplètes.');
+  const normalized = payload.history.map((s, index) => ({
+    ...s,
+    id: String(s.id || `import-${Date.now()}-${index}`),
+    score: Number(s.score) || 0,
+    date: s.date || new Date().toISOString()
+  }));
+  return set(KEYS.history, normalized.slice(-200));
+}
+
 /** Vide le store vidéos IndexedDB (toutes les vidéos enregistrées). */
 function clearVideos() {
   return openDB().then((db) => new Promise((resolve, reject) => {
@@ -287,6 +350,7 @@ async function purgeAllData() {
   }
   remove(KEYS.history);
   remove(KEYS.calibration);
+  remove(KEYS.calibrations);
   remove(KEYS.settings);
   remove(KEYS.onboarding);
   remove(KEYS.name);
@@ -297,11 +361,12 @@ export {
   get, set,
   getHistory, saveSession, updateSession, deleteSession, clearHistory, getRecord,
   metricKeyOf, defaultMetricKey,
-  getCalibration, saveCalibration, clearCalibration,
+  getCalibration, getCalibrationForCamera, saveCalibration, clearCalibration,
   getSettings, saveSettings,
   isOnboardingDone, markOnboardingDone,
   getName, setName,
   saveVideo,
   listVideos, deleteVideo, trimVideos,
-  clearVideos, purgeAllData
+  clearVideos, getVideoStorageUsage, formatBytes, purgeAllData,
+  exportStatsPayload, importStatsPayload
 };

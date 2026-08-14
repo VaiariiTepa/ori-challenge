@@ -49,6 +49,7 @@ const ctx = {
     sources.push(src);
     return src;
   },
+  decodeAudioData: async () => ({ duration: 1 }),
   createOscillator: () => ({
     type: '', frequency: { value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} },
     connect: () => null, start: () => {}, stop: () => {}
@@ -62,7 +63,7 @@ const lastSource = () => sources[sources.length - 1];
 
 const {
   playTrack, stopPlayback, setRate, cadenceToRate, rateToBpm, ensureCtx,
-  validateAudioFile, createAudioCapture, stopAudioCapture,
+  importUserTrack, createAudioCapture,
   markMovement, updateSilenceFade, resumeAudioFromMovement
 } = await import('../modules/audio.js');
 
@@ -156,35 +157,42 @@ console.log('Test audio — import fichier (P0) + capture replay + fade silence'
 
 {
   let err = null;
-  try { validateAudioFile(null); } catch (e) { err = e.message; }
+  try { await importUserTrack(null); } catch (e) { err = e.message; }
   assert('fichier null rejeté', err === 'Aucun fichier sélectionné', err);
-  try { validateAudioFile({ size: 0, name: 'a.mp3', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
+  try { await importUserTrack({ size: 0, name: 'a.mp3', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
   assert('fichier vide rejeté', err === 'Fichier vide', err);
-  try { validateAudioFile({ size: 51 * 1024 * 1024, name: 'a.mp3', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
+  try { await importUserTrack({ size: 51 * 1024 * 1024, name: 'a.mp3', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
   assert('>50 Mo rejeté (message clair)', !!err && err.includes('trop volumineux'), err);
-  assert('mp3 valide accepté', validateAudioFile({ size: 1024, name: 'chanson.mp3', type: 'audio/mpeg' }) === true);
-  try { validateAudioFile({ size: 1024, name: 'a.html', type: 'text/html' }); } catch (e) { err = e.message; }
+  assert('mp3 valide accepté', Boolean(await importUserTrack({ size: 1024, name: 'chanson.mp3', type: 'audio/mpeg', arrayBuffer: async () => new ArrayBuffer(8) })));
+  try { await importUserTrack({ size: 1024, name: 'a.html', type: 'text/html' }); } catch (e) { err = e.message; }
   assert('MIME text/html rejeté', err === 'Format audio non supporté', err);
-  try { validateAudioFile({ size: 1024, name: 'a.txt', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
+  try { await importUserTrack({ size: 1024, name: 'a.txt', type: 'audio/mpeg' }); } catch (e) { err = e.message; }
   assert('extension inconnue rejetée', !!err && err.includes('Extension'), err);
-  assert('type vide + extension .wav accepté', validateAudioFile({ size: 1024, name: 'a.wav', type: '' }) === true);
+  assert('type vide + extension .wav accepté', Boolean(await importUserTrack({ size: 1024, name: 'a.wav', type: '', arrayBuffer: async () => new ArrayBuffer(8) })));
+  for (const [name, type] of [['a.m4a', 'audio/mp4'], ['a.webm', 'audio/webm'], ['a.aac', 'audio/aac'], ['a.flac', 'audio/flac']]) {
+    assert(`${name} accepté avant décodage`, Boolean(await importUserTrack({ size: 1024, name, type, arrayBuffer: async () => new ArrayBuffer(8) })));
+  }
 }
 
 /* ---------- P0 §18-7 : capture audio pour le replay ---------- */
 
 {
   const cap1 = createAudioCapture();
-  assert('capture = null sans support MediaStreamAudioDestinationNode', cap1 === null, String(cap1));
-  globalThis.window.MediaStreamAudioDestinationNode = function () {};
+  assert('capture retourne un flux si createMediaStreamDestination existe', cap1 !== null && typeof cap1.getAudioTracks === 'function', String(cap1));
+  const createDestination = ctx.createMediaStreamDestination;
+  delete ctx.createMediaStreamDestination;
+  stopPlayback();
+  const noSupport = createAudioCapture();
+  assert('capture = null sans support audio destination', noSupport === null, String(noSupport));
+  ctx.createMediaStreamDestination = createDestination;
   const cap2 = createAudioCapture();
   assert('capture retourne un flux (avec support)', cap2 !== null && typeof cap2.getAudioTracks === 'function');
   const cap3 = createAudioCapture();
   assert('capture singleton (même flux)', cap3 === cap2);
-  stopAudioCapture();
-  assert('stopAudioCapture sans throw', true);
+  stopPlayback();
+  assert('arrêt capture via stopPlayback sans throw', true);
   const cap4 = createAudioCapture();
   assert('capture recréable après stop', cap4 !== null);
-  delete globalThis.window.MediaStreamAudioDestinationNode;
 }
 
 /* ---------- P0 audit §9 : fade de silence Rythmé ---------- */

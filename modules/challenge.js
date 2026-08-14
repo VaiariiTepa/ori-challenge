@@ -6,11 +6,12 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibration, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf } from './storage.js';
+import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf } from './storage.js';
 import {
-  video, overlay, openCamera, closeCamera, nextCamera, cameraError,
+  video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 } from './video.js';
+import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
@@ -47,6 +48,7 @@ function setStatus(msg, isErr = false) {
   if (!el) return;
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
+  $('#cal-retry')?.classList.toggle('hidden', !isErr);
 }
 
 function getFps(t) {
@@ -60,6 +62,8 @@ function getFps(t) {
 /* ---------- Configuration ---------- */
 
 function renderConfig() {
+  const launchButton = $('#config-cta');
+  if (launchButton) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
   // §9.1 : le record affiché est celui de la CONFIG COURANTE (tempo + durée +
   // vitesse + métrique) — jamais le max de configs incompatibles.
   const key = metricKeyOf({
@@ -188,13 +192,16 @@ function enterCalibration(replace = false) {
 /** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCameraAndModel() {
   try {
-    await openCamera({ facing: 'environment' });
+    // Reprendre la caméra validée pendant la calibration (frontale ou arrière)
+    // au lieu de réimposer la caméra arrière au départ direct.
+    await openCamera({ facing: getCameraState().facing || 'environment' });
     attachVideo();
     await loadModel((msg) => setStatus(msg));
     setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
     return null;
   } catch (e) {
     const err = cameraError(e);
+    closeCamera();
     setStatus(`${err.title} — ${err.text}`, true);
     calibrationPhase = 'failed';
     return `${err.title} — ${err.text}`;
@@ -299,6 +306,11 @@ function tickCalibration(t) {
   }
 
   const sig = buildSignal(lm, res.worldLandmarks);
+  if (!sig) {
+    calValidFrames = 0;
+    scheduleOverlayDraw();
+    return;
+  }
   const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
 
   checks.pose = visMin > 0.5;
@@ -431,7 +443,7 @@ function startRun() {
     if (runRunning && Date.now() - session.startAt >= session.duration) finishRun();
   }, 250);
 
-  const cal = getCalibration();
+  const cal = getCalibrationForCamera(getCameraState());
   if (cal?.calAmp) counter.setCalibration(cal.calAmp);
 
   // Mode Magique : activable en Challenge (défaut OFF, bouton live visible)
@@ -441,6 +453,7 @@ function startRun() {
   updateMagicSurface();
 
   startRec();
+  session.audioIncluded = false;
   runRunning = true;      // P1.D : cycle de vie boucle run
   runFinishing = false;
   startRunLoop();
@@ -508,6 +521,10 @@ function tickRun(t) {
   let p2p = 0;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks);
+    if (!sig) {
+      drawOverlay();
+      return;
+    }
     const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
     hit = out.hit;
     p2p = out.p2p;
@@ -576,12 +593,16 @@ function finishRun() {
     speed: session.speed,
     metric: tempos[session.tempo].metric
   });
-  if (magic.enabled && window.__lastLm) {
-    const score = tempos[session.tempo].metric === 'peak' ? Math.round(m.peak * 10) / 10 : m.count;
-    const rec0 = getRecord('challenge', runKey);
-    const finalIntensity = rec0 > 0 ? Math.min(1, score / rec0) : 1;
-    magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
-    setTimeout(() => magic.setEnabled(false), 800);
+  if (magic.enabled) {
+    if (window.__lastLm) {
+      const score = tempos[session.tempo].metric === 'peak' ? Math.round(m.peak * 10) / 10 : m.count;
+      const rec0 = getRecord('challenge', runKey);
+      const finalIntensity = rec0 > 0 ? Math.min(1, score / rec0) : 1;
+      magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
+      setTimeout(() => magic.setEnabled(false), 800);
+    } else {
+      magic.setEnabled(false);
+    }
   }
   $('#magic-live')?.classList.add('hidden');
 
@@ -599,6 +620,7 @@ function finishRun() {
     tempo: session.tempo,
     speed: session.speed,
     metricKey: runKey,
+    audioIncluded: false,
     blob
   };
   showResult();
@@ -619,6 +641,7 @@ function showResult() {
   $('#result-regularite').textContent = `Régularité : ${Math.round(r.reg * 100)}%`;
   $('#result-mode').textContent = `Ori Challenge · ${tempos[r.tempo].label} · ${speedProfiles[r.speed]?.label ?? 'Standard'}`;
   $('#result-tempo').textContent = `${Math.round(r.duration / 1000)}s`;
+  $('#result-audio').textContent = r.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');
   if (r.blob) {
@@ -651,7 +674,8 @@ function showResult() {
     recordBreak: isRecord,
     tempo: r.tempo,
     speed: r.speed,
-    metric: r.metric
+    metric: r.metric,
+    audioIncluded: r.audioIncluded
   });
 
   router.show('result', { transition: 'forward', replace: true });
@@ -659,8 +683,11 @@ function showResult() {
 
 /* ---------- Actions ---------- */
 
-function onLancer() {
-  const cal = getCalibration();
+function onLancer(event) {
+  const launchButton = event?.currentTarget;
+  if (launchButton?.disabled) return;
+  if (launchButton) { launchButton.disabled = true; launchButton.setAttribute('aria-busy', 'true'); }
+  const cal = getCalibrationForCamera(getCameraState());
   if (cal && !needsRecalibration(cal, getCameraState())) {
     // Déjà calibré et valide pour la caméra courante → proposer le choix (CDC §3.4)
     openLaunchSheet();
@@ -679,6 +706,8 @@ function openLaunchSheet() {
 function closeLaunchSheet() {
   $('#sheet-overlay').classList.remove('open');
   $('#launch-sheet').classList.remove('open');
+  const launchButton = $('#config-cta');
+  if (launchButton) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
 }
 
 function onBackFromCal() {
@@ -692,8 +721,28 @@ function onStopRun() {
   finishRun();
 }
 
-function onFlipCamera() {
-  nextCamera();
+async function onFlipCamera() {
+  try {
+    await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
+  } catch (e) {
+    const err = cameraError(e);
+    setStatus(`${err.title} — ${err.text}`, true);
+    return;
+  }
+
+  // Une caméra différente invalide la calibration en cours et le compteur du
+  // run. On redémarre proprement la calibration au lieu de scorer avec un
+  // mouvement calibré sur une autre optique.
+  if (router.current === 'run') {
+    stopRunLoop();
+    void stopRec().catch(() => {});
+    closeCamera();
+    showToast('Caméra changée — recalibration nécessaire.');
+    enterCalibration(true);
+  } else if (router.current === 'calibration') {
+    closeCamera();
+    enterCalibration(true);
+  }
 }
 
 function onRetry() {
@@ -747,10 +796,13 @@ function initChallenge() {
   }));
 
   // Launch sheet
-  $('#launch-direct')?.addEventListener('click', guarded(async () => {
+  $('#launch-direct')?.addEventListener('click', guarded(async (event) => {
+    const launchButton = event.currentTarget;
     if (launching) return;
+    launchButton.disabled = true;
+    launchButton.setAttribute('aria-busy', 'true');
     // P0-3 : garde défensive — si la caméra courante invalide la calib → recalibrer
-    const calNow = getCalibration();
+    const calNow = getCalibrationForCamera(getCameraState());
     if (needsRecalibration(calNow, getCameraState())) {
       closeLaunchSheet();
       showToast('Caméra changée — recalibration nécessaire.');
@@ -762,6 +814,8 @@ function initChallenge() {
     // Déjà calibré : on ouvre quand même caméra + modèle avant le départ direct
     const errMsg = await startCameraAndModel();
     launching = false;
+    launchButton.disabled = false;
+    launchButton.removeAttribute('aria-busy');
     if (errMsg) {
       showToast(errMsg);
       return;
@@ -778,7 +832,7 @@ function initChallenge() {
   $('#cal-retry')?.addEventListener('click', guarded(onRetry));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
     // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
-    const cal = getCalibration();
+    const cal = getCalibrationForCamera(getCameraState());
     if (cal && !needsRecalibration(cal, getCameraState())) {
       stopCalLoop();
       startCountdown();
@@ -829,13 +883,19 @@ function initChallenge() {
   $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
   $('#share-card')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;
-    const res = await shareCard(session.result);
-    if (res?.ok) updateSession(session.result.id, { shared: true });
+    try {
+      const res = await shareCard(session.result);
+      if (res?.ok) updateSession(session.result.id, { shared: true });
+      else showToast('Partage annulé ou indisponible. Tu peux télécharger la carte depuis ton navigateur.');
+    } catch { showToast('Impossible de préparer la carte de partage.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;
-    const res = await shareVideo(session.result.blob);
-    if (res?.ok) updateSession(session.result.id, { shared: true });
+    try {
+      const res = await shareVideo(session.result.blob);
+      if (res?.ok) updateSession(session.result.id, { shared: true });
+      else showToast('Aucun replay vidéo disponible à partager.');
+    } catch { showToast('Impossible de partager ce replay vidéo.'); }
   }));
 
   // P1-5 : recalcule la surface magique quand le layout change (rotation, barre d'adresse)

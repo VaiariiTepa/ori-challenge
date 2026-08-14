@@ -12,12 +12,13 @@ import {
   getSettings, saveSettings,
   getCalibration, clearCalibration,
   getName, setName,
-  isOnboardingDone, markOnboardingDone,
-  clearHistory, clearVideos, purgeAllData
+  clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
+  exportStatsPayload, importStatsPayload, purgeAllData
 } from './storage.js';
 import { updatePackTriggers } from './packs.js';
 import { showOnboarding } from './onboarding.js';
 import { showToast } from './toast.js';
+import { setMusicVolume, setEffectsVolume } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -33,6 +34,8 @@ function renderSettings() {
   setToggle('set-loop', s.loopVideo);
   setToggle('set-motion', s.reducedMotion);
   setToggle('set-dark', s.darkMode !== false);
+  setRange('set-music-volume', Number(s.musicVolume ?? 0.9) * 100);
+  setRange('set-effects-volume', Number(s.effectsVolume ?? 1) * 100);
   $('#set-name').value = getName();
   $('#set-version').textContent = `v${VERSION}`;
 
@@ -46,6 +49,7 @@ function renderSettings() {
 
   renderHttpsGuide();
   updatePackTriggers();
+  renderStorageUsage();
 }
 
 function setToggle(id, on) {
@@ -56,6 +60,34 @@ function setToggle(id, on) {
 function getToggle(id) {
   const el = $(`#${id}`);
   return el ? el.getAttribute('aria-checked') === 'true' : false;
+}
+
+function setRange(id, value) {
+  const input = $(`#${id}`);
+  const display = $(`#${id}-value`);
+  if (input) input.value = String(Math.round(value));
+  if (display) display.textContent = `${Math.round(value)}%`;
+}
+
+async function renderStorageUsage() {
+  const el = $('#set-storage-usage');
+  if (!el) return;
+  try {
+    const usage = await getVideoStorageUsage();
+    el.textContent = `Vidéos : ${usage.count} · ${formatBytes(usage.bytes)} utilisés (limite automatique : 5 vidéos)`;
+  } catch {
+    el.textContent = 'Vidéos : stockage indisponible sur ce navigateur.';
+  }
+}
+
+function downloadStats() {
+  const blob = new Blob([JSON.stringify(exportStatsPayload(), null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ori-challenge-stats-${new Date().toISOString().slice(0, 10)}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
 }
 
 function bindToggle(id, apply) {
@@ -99,6 +131,19 @@ function initSettings() {
   bindToggle('set-dark', (v) => {
     saveSettings({ darkMode: v });
     document.documentElement.dataset.theme = v ? 'dark' : 'light';
+  });
+
+  $('#set-music-volume')?.addEventListener('input', (e) => {
+    const value = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+    setMusicVolume(value / 100);
+    saveSettings({ musicVolume: value / 100 });
+    setRange('set-music-volume', value);
+  });
+  $('#set-effects-volume')?.addEventListener('input', (e) => {
+    const value = Math.max(0, Math.min(100, Number(e.target.value) || 0));
+    setEffectsVolume(value / 100);
+    saveSettings({ effectsVolume: value / 100 });
+    setRange('set-effects-volume', value);
   });
 
   // Nom du danseur
@@ -146,6 +191,41 @@ function initSettings() {
     showToast(res.videosCleared
       ? 'Toutes tes données ont été effacées'
       : 'Données locales effacées ; vidéos non supprimées (stockage indisponible)');
+  });
+
+  $('#set-clear-videos')?.addEventListener('click', async (event) => {
+    if (!confirm('Supprimer uniquement les vidéos enregistrées ? Les statistiques resteront intactes.')) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      await clearVideos();
+      showToast('Vidéos supprimées ; statistiques conservées');
+    } catch {
+      showToast('Impossible de supprimer les vidéos : stockage indisponible');
+    } finally {
+      button.disabled = false;
+      renderStorageUsage();
+    }
+  });
+
+  $('#set-export-stats')?.addEventListener('click', downloadStats);
+  $('#set-import-stats')?.addEventListener('click', () => $('#set-import-stats-file')?.click());
+  $('#set-import-stats-file')?.addEventListener('change', async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const button = $('#set-import-stats');
+    if (button) button.disabled = true;
+    try {
+      const payload = JSON.parse(await file.text());
+      if (!importStatsPayload(payload)) throw new Error('Le stockage est plein ou indisponible.');
+      showToast('Statistiques importées');
+      renderSettings();
+    } catch (error) {
+      showToast(error?.message || 'Import impossible : fichier invalide.');
+    } finally {
+      if (button) button.disabled = false;
+      event.target.value = '';
+    }
   });
 }
 

@@ -27,10 +27,20 @@ with sync_playwright() as p:
 
     page.set_default_timeout(5000)
     page.goto(BASE, wait_until='domcontentloaded')
-    page.wait_for_timeout(3200)  # splash 2400 ms -> home
+    page.wait_for_timeout(1200)  # splash 800 ms -> home, marge de démarrage
 
     steps = []
-    def step(name, target):
+    def step(name, target, timeout=2000):
+        # Les transitions CSS (morphing compris) peuvent durer plus longtemps
+        # sous charge. Attendre l'état rendu évite un faux négatif à la frontière
+        # entre 400 ms de test et 420 ms d'animation.
+        try:
+            page.wait_for_function('''target => {
+              const el = document.querySelector('.screen.active');
+              return el && el.id === `screen-${target}`;
+            }''', arg=target, timeout=timeout)
+        except Exception:
+            pass
         screen = active_screen(page)
         steps.append(f'{name}:{screen}')
         ok = screen == target
@@ -43,27 +53,21 @@ with sync_playwright() as p:
     print('  --- navigation ---')
 
     page.click('[data-action="settings"]')
-    page.wait_for_timeout(400)
     all_ok &= step('settings', 'settings')
 
     page.click('#settings-back')
-    page.wait_for_timeout(400)
     all_ok &= step('back->home', 'home')
 
     page.click('[data-action="nav-stats"]')
-    page.wait_for_timeout(400)
     all_ok &= step('stats', 'stats')
 
     page.click('#stats-back')
-    page.wait_for_timeout(400)
     all_ok &= step('back->home', 'home')
 
     page.click('[data-action="nav-history"]')
-    page.wait_for_timeout(400)
     all_ok &= step('history', 'history')
 
     page.click('#history-back')
-    page.wait_for_timeout(400)
     all_ok &= step('back->home', 'home')
 
     print(f'CONSOLE_ERRORS: {len(errors)}')

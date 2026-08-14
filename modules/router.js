@@ -5,6 +5,7 @@
    ============================================================ */
 
 import { state } from './state.js';
+import { confirmDialog } from './confirm.js';
 
 // Ordre de navigation du stack (TRANSITIONS §2.1)
 const STACK_ORDER = ['splash', 'home', 'config', 'calibration', 'run', 'result'];
@@ -12,13 +13,15 @@ const STACK_ORDER = ['splash', 'home', 'config', 'calibration', 'run', 'result']
 // Écrans transitoires : on n'y "retourne" jamais via back
 const TRANSIENT = new Set(['countdown', 'run']);
 // Écrans actifs/terminaux : le back abandonne la session → retour accueil
-const TERMINAL = new Set(['countdown', 'run', 'result']);
+const ACTIVE_SESSION = new Set(['countdown', 'run']);
+const TERMINAL = new Set(['countdown', 'run']);
 
 class Router {
   constructor() {
     this._history = []; // pile des écrans visités
     this._current = null;
     this._cleanups = new Map(); // id écran -> [fn, ...] (nettoyage au back)
+    this._confirmingAbandon = false;
 
     // Bouton back matériel / geste navigateur (Android, iOS) → back() interne.
     // Sans URL : on interprète le retour navigateur comme un back d'écran.
@@ -134,12 +137,25 @@ class Router {
     }
   }
 
+  async _confirmAbandon() {
+    if (this._confirmingAbandon) return;
+    this._confirmingAbandon = true;
+    const leave = await confirmDialog({
+      title: 'Abandonner la session ?',
+      text: 'Ta session en cours et son replay ne seront pas conservés.',
+      confirmLabel: 'Abandonner'
+    });
+    this._confirmingAbandon = false;
+    if (!leave || !ACTIVE_SESSION.has(this._current)) return;
+    this._cleanup(this._current);
+    this.show('home', { transition: 'back' });
+  }
+
   back() {
     const isSettings = this._current === 'settings';
 
     if (TERMINAL.has(this._current)) {
-      this._cleanup(this._current);
-      this.show('home', { transition: 'back' });
+      void this._confirmAbandon();
       return;
     }
 

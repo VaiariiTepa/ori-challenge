@@ -31,9 +31,16 @@ for f in CSS_FILES:
 # --- Corps des sources (HTML + JS) ---
 body = '\n'.join(Path(s).read_text(encoding='utf-8') for s in SOURCES)
 
+# Classes dont le suffixe est choisi à l'exécution, par exemple
+# "glow-" + packId dans packs.js. Elles sont bien consommées, même si le nom
+# complet n'existe jamais littéralement dans les sources analysées.
+dynamic_prefixes = set(re.findall(r"([a-zA-Z_][\w-]*-)\s*['\"]?\s*\+", body))
+
 def used_in_sources(cls):
     """Mot entier délimité (pas de préfixe/suffixe \w ou -) dans HTML/JS."""
-    return re.search(r'(?<![\w-])' + re.escape(cls) + r'(?![\w-])', body) is not None
+    if re.search(r'(?<![\w-])' + re.escape(cls) + r'(?![\w-])', body):
+        return True
+    return any(cls.startswith(prefix) for prefix in dynamic_prefixes)
 
 # --- Classes mortes (définies, jamais utilisées hors CSS) ---
 print('=== CLASSES CSS JAMAIS UTILISÉES (candidats morts) ===')
@@ -57,7 +64,9 @@ for cls in sorted(defined_all):
 # Approche : classes « ressemblant à des classes » dans les chaînes HTML/JS
 # (filtre les tokens invalides : templates JS ${...}, chiffres, symboles)
 def valid_class(tok):
-    return bool(re.fullmatch(r'[a-zA-Z_][\w-]*', tok))
+    # Les concaténations JS comme "glow-" + packId produisent un préfixe,
+    # pas une classe complète. Ne pas le signaler comme style manquant.
+    return bool(re.fullmatch(r'[a-zA-Z_](?:[\w-]*[a-zA-Z0-9_])?', tok))
 
 html_class_attrs = set()
 for m in re.finditer(r'class=["\']([^"\']+)["\']', body):

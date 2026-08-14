@@ -8,6 +8,8 @@
 
 let ctx = null;
 let masterGain = null;
+let musicVolume = 0.9;
+let effectsVolume = 1;
 
 /* ---------- Context (lazy, user gesture requis) ---------- */
 
@@ -16,8 +18,13 @@ function ensureCtx() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return null;
     ctx = new AC();
+    try {
+      const saved = JSON.parse(localStorage.getItem('ori-settings') || '{}');
+      musicVolume = Math.max(0, Math.min(1, Number(saved.musicVolume ?? musicVolume)));
+      effectsVolume = Math.max(0, Math.min(1, Number(saved.effectsVolume ?? effectsVolume)));
+    } catch { /* réglages absents ou corrompus : valeurs sûres */ }
     masterGain = ctx.createGain();
-    masterGain.gain.value = 0.9;
+  masterGain.gain.value = 1;
     masterGain.connect(ctx.destination);
   }
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
@@ -277,7 +284,7 @@ function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
   playback.source.stop(c.currentTime + 9999); // garde en vie
 
   // fade in 300ms
-  playback.gain.gain.linearRampToValueAtTime(0.8, c.currentTime + 0.3);
+  playback.gain.gain.linearRampToValueAtTime(0.8 * musicVolume, c.currentTime + 0.3);
   playback.playing = true;
   return true;
 }
@@ -350,6 +357,19 @@ function resumeAudioFromMovement() {
   masterGain.gain.linearRampToValueAtTime(0.9, t + FADE_IN_S);
 }
 
+function setMusicVolume(value) {
+  musicVolume = Math.max(0, Math.min(1, Number(value) || 0));
+  if (playback.gain && ctx) {
+    playback.gain.gain.setTargetAtTime(0.8 * musicVolume, ctx.currentTime, 0.04);
+  }
+  return musicVolume;
+}
+
+function setEffectsVolume(value) {
+  effectsVolume = Math.max(0, Math.min(1, Number(value) || 0));
+  return effectsVolume;
+}
+
 /* ---------- Import utilisateur ---------- */
 
 /** Taille max d'un import audio : 50 Mo (P0 audit §13 / §18-9). */
@@ -358,10 +378,11 @@ const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
 /** Types MIME audio acceptés (P0 audit §13). */
 const ALLOWED_AUDIO_MIME = new Set([
   'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav',
-  'audio/ogg', 'audio/webm', 'audio/mp4', 'audio/x-m4a'
+  'audio/ogg', 'audio/webm', 'audio/mp4', 'audio/x-m4a',
+  'audio/aac', 'audio/flac', 'audio/x-flac'
 ]);
 
-const ALLOWED_AUDIO_EXT = /\.(mp3|wav|ogg|webm|m4a|mp4)$/i;
+const ALLOWED_AUDIO_EXT = /\.(mp3|wav|ogg|webm|m4a|mp4|aac|flac)$/i;
 
 /**
  * P0 audit §18-9 : valide un fichier audio AVANT import (taille, MIME,
@@ -377,7 +398,7 @@ function validateAudioFile(file) {
     throw new Error('Format audio non supporté');
   }
   if (!ALLOWED_AUDIO_EXT.test(file.name)) {
-    throw new Error('Extension audio non reconnue (.mp3, .wav, .ogg, .webm, .m4a)');
+    throw new Error('Extension audio non reconnue (.mp3, .wav, .ogg, .webm, .m4a, .aac, .flac)');
   }
   return true;
 }
@@ -387,9 +408,17 @@ async function importUserTrack(file) {
   const c = ensureCtx();
   if (!c) return null;
   const arrayBuffer = await file.arrayBuffer();
-  const buffer = await c.decodeAudioData(arrayBuffer);
+  let buffer;
+  try {
+    buffer = await c.decodeAudioData(arrayBuffer);
+  } catch (cause) {
+    const error = new Error('Le fichier est reconnu, mais sa piste audio ne peut pas être décodée sur cet appareil. Essaie un MP3 ou WAV standard, notamment sur Safari/iOS.');
+    error.code = 'ERR_AUDIO_DECODE';
+    error.cause = cause;
+    throw error;
+  }
   playback.userTrack = {
-    name: file.name.replace(/\.(mp3|wav|ogg|m4a|webm|mp4)$/i, ''),
+    name: file.name.replace(/\.(mp3|wav|ogg|m4a|webm|mp4|aac|flac)$/i, ''),
     buffer,
     bpm: 100, // §8 : étiquette honnête « BPM estimé » — pas d'analyse réelle en v1
     bpmEstimated: true
@@ -408,7 +437,7 @@ let captureDest = null; // MediaStreamAudioDestinationNode (audio du replay)
  */
 function createAudioCapture() {
   const c = ensureCtx();
-  if (!c || !window.MediaStreamAudioDestinationNode) return null;
+  if (!c || typeof c.createMediaStreamDestination !== 'function') return null;
   try {
     if (!captureDest) {
       captureDest = c.createMediaStreamDestination();
@@ -443,7 +472,7 @@ function earcon(kind) {
   if (!c) return;
   const t0 = c.currentTime;
   const g = c.createGain();
-  g.gain.value = 0.5;
+  g.gain.value = 0.5 * effectsVolume;
   g.connect(masterGain);
 
   switch (kind) {
@@ -492,6 +521,7 @@ function earcon(kind) {
 export {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon,
-  validateAudioFile, createAudioCapture, stopAudioCapture,
+  createAudioCapture,
+  setMusicVolume, setEffectsVolume,
   markMovement, updateSilenceFade, resumeAudioFromMovement
 };

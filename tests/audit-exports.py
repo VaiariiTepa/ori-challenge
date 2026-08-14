@@ -44,7 +44,9 @@ for f in MODS:
             if not item:
                 continue
             if ' as ' in item:
-                imp.add(item.split(' as ')[1].strip())
+                # Pour vérifier l'export source, on compare le nom importé,
+                # pas l'alias local (ex. { open as openCamera }).
+                imp.add(item.split(' as ')[0].strip())
             else:
                 imp.add(item)
     for m in re.finditer(r"\bimport\s+([A-Za-z_$][\w$]*)\s+from", src):

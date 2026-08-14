@@ -9,13 +9,14 @@
 import { router } from './router.js';
 import { state } from './state.js';
 import {
-  getCalibration, saveCalibration, saveSession, updateSession, getRecord,
+  getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord,
   get, set, saveVideo, trimVideos, metricKeyOf
 } from './storage.js';
 import {
-  video, overlay, openCamera, closeCamera, nextCamera, cameraError,
+  video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
 } from './video.js';
+import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import { loadModel, detect, buildSignal, counter, OneEuro } from './modes.js';
 import { magic } from './magic.js';
 import { earcon } from './audio.js';
@@ -90,6 +91,8 @@ const $ = (s) => document.querySelector(s);
 /* ---------- Config Fun ---------- */
 
 function renderFunConfig() {
+  const launchButton = $('#fun-cta');
+  if (launchButton) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
   const total = get(KEYS_FUN_TOTAL, 0);
   fun.totalCumul = total;
   const boost = currentBoost(total);
@@ -175,12 +178,13 @@ function enterFunCalibration(replace = false) {
 /** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCamera() {
   try {
-    await openCamera({ facing: 'environment' });
+    await openCamera({ facing: getCameraState().facing || 'environment' });
     attachVideo();
     await loadModel((msg) => setCalStatus(msg));
     return null;
   } catch (e) {
     const err = cameraError(e);
+    closeCamera();
     setCalStatus(`${err.title} — ${err.text}`, true);
     calPhase = 'failed';
     return `${err.title} — ${err.text}`;
@@ -255,6 +259,7 @@ function setCalStatus(msg, isErr = false) {
   if (!el) return;
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
+  $('#cal-retry')?.classList.toggle('hidden', !isErr);
 }
 
 function startCalLoop() {
@@ -289,11 +294,16 @@ function tickCal(t) {
     return;
   }
   const sig = buildSignal(lm, res.worldLandmarks);
+  if (!sig) {
+    calValidFrames = 0;
+    return;
+  }
   const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
 
   // --- Validation de pose (P0.C) : checks UI = vraies conditions de comptage ---
   const checks = {
     pose: visMin > 0.5,
+    angle: deg <= 35,
     frame: inFrame,
     light: true
   };
@@ -446,6 +456,7 @@ function startFunRun() {
   applyMirror(); // P0-4 : le canvas magique hérite du miroir front
 
   startRec();
+  fun.audioIncluded = false;
   startFunLoop();
   // P2-3 : watchdog de fin de run — le timer ne doit PAS dépendre des frames
   // vidéo (si le flux se fige, la session se termine quand même).
@@ -559,9 +570,17 @@ function tickFun(t) {
   setLastLandmarks(lm);
   window.__lastLm = lm;
   if (lm) {
+    const funRequired = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+    if (funRequired.some((i) => !lm[i] || !Number.isFinite(lm[i].x) || !Number.isFinite(lm[i].y))) {
+      fun.prevLm = null;
+      fun.prevT = null;
+      drawOverlay();
+      return;
+    }
     // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
     const slm = smoothForDetection(lm, t);
     const sig = buildSignal(slm, res.worldLandmarks);
+    if (!sig) return;
     // torso approximatif pour normaliser les vélocités
     const torso = Math.hypot(
       (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,
@@ -742,6 +761,7 @@ function finishFun() {
     duration: fun.duration,
     date: new Date().toISOString(),
     metricKey: metricKeyOf({ mode: 'fun', duration: fun.duration }),
+    audioIncluded: false,
     blob
   };
   fun.result = result;
@@ -753,6 +773,7 @@ function finishFun() {
   $('#result-regularite').textContent = `Boost : ×${currentBoost(newCumul)?.mult ?? 1}`;
   $('#result-mode').textContent = 'Fun · Danse libre';
   $('#result-tempo').textContent = `${Math.round(fun.duration / 1000)}s`;
+  $('#result-audio').textContent = fun.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');
   if (blob) {
@@ -780,7 +801,8 @@ function finishFun() {
     regularity: 0,
     duration: fun.duration,
     date: result.date,
-    recordBreak: isRecord
+    recordBreak: isRecord,
+    audioIncluded: result.audioIncluded
   });
 
   router.show('result', { transition: 'forward', replace: true });
@@ -811,10 +833,13 @@ function initFun() {
 
   fun.duration = 30000;
   $('#fun-back')?.addEventListener('click', guarded(() => router.back()));
-  $('#fun-cta')?.addEventListener('click', guarded(async () => {
+  $('#fun-cta')?.addEventListener('click', guarded(async (event) => {
+    const launchButton = event.currentTarget;
     if (launching) return;
+    launchButton.disabled = true;
+    launchButton.setAttribute('aria-busy', 'true');
     // P0-3 : calibration absente OU invalide pour la caméra courante → calibrer
-    const cal = getCalibration();
+    const cal = getCalibrationForCamera(getCameraState());
     if (needsRecalibration(cal, getCameraState())) {
       if (cal) showToast('Caméra changée — recalibration nécessaire.');
       enterFunCalibration();
@@ -824,12 +849,34 @@ function initFun() {
     launching = true;
     const errMsg = await startCamera();
     launching = false;
+    if (errMsg) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
     if (errMsg) {
       showToast(errMsg);
       return;
     }
     startFunCountdown();
   }));
+
+  async function onFlipCamera() {
+    try {
+      await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
+    } catch (e) {
+      const err = cameraError(e);
+      setCalStatus(`${err.title} — ${err.text}`, true);
+      return;
+    }
+    if (router.current === 'run') {
+      stopFunLoop();
+      void stopRec().catch(() => {});
+      magic.setEnabled(false);
+      closeCamera();
+      showToast('Caméra changée — recalibration nécessaire.');
+      enterFunCalibration(true);
+    } else if (router.current === 'calibration') {
+      closeCamera();
+      enterFunCalibration(true);
+    }
+  }
 
   // Boutons partagés
   $('#cal-retry')?.addEventListener('click', guarded(() => {
@@ -838,7 +885,7 @@ function initFun() {
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
     // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
-    const cal = getCalibration();
+    const cal = getCalibrationForCamera(getCameraState());
     if (cal && !needsRecalibration(cal, getCameraState())) {
       stopCalLoop();
       startFunCountdown();
@@ -846,7 +893,7 @@ function initFun() {
       setCalStatus('Calibration requise au premier lancement.', true);
     }
   }));
-  $('#cal-flip')?.addEventListener('click', guarded(() => nextCamera()));
+  $('#cal-flip')?.addEventListener('click', guarded(onFlipCamera));
   $('#cal-back')?.addEventListener('click', guarded(() => {
     stopCalLoop();
     closeCamera();
@@ -884,7 +931,7 @@ function initFun() {
     closeCamera();
     enterFunCalibration(true); // remplace le résultat : la pile reste bornée
   }));
-  $('#run-flip')?.addEventListener('click', guarded(() => nextCamera()));
+  $('#run-flip')?.addEventListener('click', guarded(onFlipCamera));
   $('#result-home')?.addEventListener('click', guarded(() => {
     releaseFunReplay(); // critère 12 : zéro URL orpheline (show() direct ≠ onBack)
     closeCamera();
@@ -893,13 +940,19 @@ function initFun() {
   }));
   $('#share-card')?.addEventListener('click', guarded(async () => {
     if (!fun.result) return;
-    const res = await shareCard(fun.result);
-    if (res?.ok) updateSession(fun.result.id, { shared: true });
+    try {
+      const res = await shareCard(fun.result);
+      if (res?.ok) updateSession(fun.result.id, { shared: true });
+      else showToast('Partage annulé ou indisponible.');
+    } catch { showToast('Impossible de préparer la carte de partage.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!fun.result) return;
-    const res = await shareVideo(fun.result.blob);
-    if (res?.ok) updateSession(fun.result.id, { shared: true });
+    try {
+      const res = await shareVideo(fun.result.blob);
+      if (res?.ok) updateSession(fun.result.id, { shared: true });
+      else showToast('Aucun replay vidéo disponible à partager.');
+    } catch { showToast('Impossible de partager ce replay vidéo.'); }
   }));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');

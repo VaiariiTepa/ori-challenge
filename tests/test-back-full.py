@@ -136,6 +136,7 @@ def run():
         # État initial : onboarding fait, calibration enregistrée, historique 2 sessions
         page.add_init_script("""
           localStorage.setItem('ori-onboarding', 'true');
+          localStorage.setItem('ori-camera-intro-seen', '1');
           localStorage.setItem('faarapu-calibration',
             JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
           localStorage.setItem('faarapu-history', JSON.stringify([
@@ -278,6 +279,8 @@ def run():
             page.click('#launch-direct')
             assert wait_screen(page, 'run', 35000)
             page.go_back()  # geste/back matériel pendant le run
+            page.wait_for_selector('#confirm-overlay:not(.hidden)', timeout=3000)
+            page.click('#confirm-accept')
             ok = wait_screen(page, 'home', 8000)
             step('back matériel pendant run -> accueil', ok,
                  f'écran={active_screen(page)}')

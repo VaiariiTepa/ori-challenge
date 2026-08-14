@@ -134,17 +134,24 @@
   min-width: 0;
 }
 
+.mode-card-title,
+.mode-card-sub {
+  display: block;
+}
+
 .mode-card-title {
   font-weight: 700;
   font-size: 16px;
   letter-spacing: 0.02em;
   text-transform: uppercase;
+  line-height: 1.15;
 }
 
 .mode-card-sub {
   font-size: 13px;
   color: var(--text-muted);
   margin-top: 2px;
+  line-height: 1.35;
 }
 
 .mode-card-chevron {
