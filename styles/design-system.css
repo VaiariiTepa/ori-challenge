@@ -4,6 +4,17 @@
    Palette unifiée : mode sombre par défaut, clair pour accueil/stats
    ============================================================ */
 
+/* Enregistrement de la variable d'angle spectral : sans @property, une
+   animation de keyframes ne peut PAS interpoler une custom property (elle
+   n'est pas animable) → spectralRotate était un no-op silencieux. Avec syntax
+   '<angle>' enregistrée, la rotation lente du reflet conic fonctionne
+   (Chrome 85+, Safari 16.4+, Firefox 128+). */
+@property --spectral-angle {
+  syntax: '<angle>';
+  inherits: true;
+  initial-value: 0deg;
+}
+
 :root {
   /* --- Couleurs mode sombre (par défaut — sessions) --- */
   --bg: #0A0A0A;
@@ -23,7 +34,17 @@
   --text-muted: #A3A3A3;
   --success: #22C55E;
   --warning: #F59E0B;
+  /* Variantes TEXTE de success/warning : le token brut sert de FOND (toggle,
+     barres) et reste identique en clair ; ces variantes sont assombries en
+     mode clair pour rester ≥ 4.5:1 sur fond #FAFAFA (les couleurs brutes ne
+     font que ~2:1). Timer sur chip sombre → garde la version claire. */
+  --success-text: #22C55E;
+  --warning-text: #F59E0B;
   --border: rgba(255, 255, 255, 0.1);
+
+  /* Toast : fond sombre fixe par défaut (mode sombre). */
+  --toast-bg: rgba(25, 20, 35, 0.85);
+  --toast-border: rgba(255, 255, 255, 0.25);
 
   /* --- Typographie --- */
   --font-display: 'Archivo', sans-serif;
@@ -70,6 +91,11 @@
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --header-h: 56px;
+  /* Largeur max du contenu sur tablette/desktop : sans elle, les cartes
+     s'étirent pleine largeur au-delà de la zone de lecture confortable.
+     Appliqué via le breakpoint desktop (screens.css) à tous les écrans
+     scrollables. */
+  --content-max: 560px;
 
   /* ============================================================
      LIQUID GLASS (iOS 26) — mode sombre
@@ -121,8 +147,15 @@
   --text: #0A0A0A;
   --text-muted: #525252;
   /* Mode clair : rose plus foncé pour rester ≥ 4.5:1 sur #FAFAFA */
+  --secondary: #BE123C;
   --accent-text: #BE123C;
+  --success-text: #15803D; /* 4.81:1 sur #FAFAFA */
+  --warning-text: #92400E; /* 6.79:1 sur #FAFAFA */
   --border: rgba(0, 0, 0, 0.1);
+
+  /* Toast clair : fond blanc translucide (texte = var(--text) = #0A0A0A). */
+  --toast-bg: rgba(255, 255, 255, 0.92);
+  --toast-border: rgba(0, 0, 0, 0.12);
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.12);
 

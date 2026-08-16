@@ -32,9 +32,13 @@ def main():
         page.evaluate("localStorage.setItem('faarapu-history', JSON.stringify([{id:'h1', mode:'challenge', score:12, duration:15000, date:new Date().toISOString()}])); window.__router.show('home', {replace:true})")
         page.click('[data-action="nav-history"]')
         page.wait_for_selector('.history-item')
-        item = page.locator('.history-item').first
-        check('session historique clavier', item.get_attribute('role') == 'button' and item.get_attribute('tabindex') == '0')
-        item.focus(); page.keyboard.press('Enter')
+        # Bouton natif .history-main (structure sans imbrication interactive) :
+        # focus clavier natif + Enter déclenchent le clic → détail.
+        main = page.locator('.history-item .history-main').first
+        check('session historique bouton natif',
+              main.evaluate('el => el.tagName === "BUTTON"')
+              and main.get_attribute('aria-label') is not None)
+        main.focus(); page.keyboard.press('Enter')
         check('Entrée ouvre détail', page.locator('#screen-history-detail.active').is_visible())
         check('replay absent expliqué', page.locator('#detail-video-empty').is_visible())
         browser.close()

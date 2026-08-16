@@ -321,10 +321,12 @@
   top: calc(var(--safe-top) + var(--space-lg));
   left: 50%;
   transform: translateX(-50%) translateY(-100px);
-  background: rgba(25, 20, 35, 0.85);
+  /* Tokens thème-conscients : fond sombre en mode sombre, blanc translucide
+     en mode clair (texte = var(--text), 19.8:1 sur blanc). */
+  background: var(--toast-bg);
   backdrop-filter: blur(25px) saturate(200%);
   -webkit-backdrop-filter: blur(25px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.25);
+  border: 1px solid var(--toast-border);
   color: var(--text);
   padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-full);
@@ -341,8 +343,13 @@
 }
 
 /* --- Pack sheet (ROADMAP §4.4 : 9 packs d'effets) --- */
+/* touch-action: none bloquait le scroll VERTICAL de la grille 9 packs sur
+   petits écrans (le navigateur n'autorisait aucun geste tactile). pan-y
+   ré-autorise le scroll natif de .sheet (overflow-y: auto) tout en laissant
+   le swipe-down de fermeture (enableSwipeDown) fonctionner : celui-ci ne
+   capture le geste que quand sheet.scrollTop === 0. */
 #pack-sheet {
-  touch-action: none;
+  touch-action: pan-y;
 }
 
 .pack-grid {

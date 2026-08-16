@@ -271,15 +271,17 @@
   background: rgba(225, 29, 72, 0.08);
 }
 
-/* Guide HTTPS */
+/* Guide HTTPS — tokens texte thème-conscients : #22C55E/#F59E0B ne font que
+   ~2:1 sur #FAFAFA ; en mode clair --success-text/--warning-text sont
+   assombris (4.81:1 / 6.79:1) sans toucher au timer sur chip sombre. */
 .https-ok {
-  color: var(--success);
+  color: var(--success-text);
   font-weight: 600;
   font-size: 14px;
 }
 
 .https-warn {
-  color: var(--warning);
+  color: var(--warning-text);
   font-weight: 600;
   font-size: 14px;
 }

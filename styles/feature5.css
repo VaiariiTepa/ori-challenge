@@ -152,20 +152,37 @@
   margin-top: var(--space-md);
 }
 
+/* Wrapper non-interactif (axe-core nested-interactive) : le clic détail vit
+   dans le bouton natif .history-main, le swipe/suppression dans le wrapper. */
 .history-item {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
-  padding: var(--space-sm) var(--space-sm);
+  gap: var(--space-xs);
+  padding: var(--space-xs);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  cursor: pointer;
   transition: transform var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
   touch-action: pan-y;
 }
 
-.history-item:active {
+.history-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+  /* Focus visible : outline global :focus-visible du design system. */
+}
+
+.history-main:active {
   transform: scale(0.98);
 }
 
@@ -210,8 +227,10 @@
 }
 
 .history-delete {
-  width: 40px;
-  height: 40px;
+  /* Cible tactile ≥ 44px (WCAG 2.5.5, HIG iOS) — action destructive, l'erreur
+     de tap ne doit pas être triviale. */
+  width: 44px;
+  height: 44px;
   display: grid;
   place-items: center;
   border-radius: var(--radius-full);

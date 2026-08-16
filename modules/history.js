@@ -81,20 +81,23 @@ async function renderHistory() {
     const item = document.createElement('div');
     item.className = 'history-item';
     item.dataset.id = s.id;
-    item.tabIndex = 0;
-    item.setAttribute('role', 'button');
-    item.setAttribute('aria-label', `Ouvrir ${MODE_LABELS[s.mode] || s.mode}, score ${fmtScore(s)}, ${fmtDate(s.date)}`);
+    // Structure sans imbrication interactive (WCAG nested-interactive) : un
+    // bouton natif .history-main pour ouvrir le détail + .history-delete côte
+    // à côte dans un wrapper non-interactif. Le div role=button imbriquant un
+    // <button> violait axe-core.
     // P1 audit §13 : données stockées rendues via textContent (jamais innerHTML
     // — un localStorage altéré ne peut pas injecter de HTML).
     item.innerHTML = `
-      <div class="history-thumb">
-        ${modeIcon(s.mode)}
-        ${s.recordBreak ? '<span class="history-record">🏆</span>' : ''}
-      </div>
-      <div class="history-body">
-        <div class="history-title"></div>
-        <div class="history-sub"></div>
-      </div>
+      <button class="history-main" aria-label="Ouvrir ${MODE_LABELS[s.mode] || s.mode}, score ${fmtScore(s)}, ${fmtDate(s.date)}">
+        <span class="history-thumb">
+          ${modeIcon(s.mode)}
+          ${s.recordBreak ? '<span class="history-record">🏆</span>' : ''}
+        </span>
+        <span class="history-body">
+          <span class="history-title"></span>
+          <span class="history-sub"></span>
+        </span>
+      </button>
       <button class="history-delete" aria-label="Supprimer">🗑️</button>
     `;
     item.querySelector('.history-title').textContent =
@@ -102,24 +105,27 @@ async function renderHistory() {
     item.querySelector('.history-sub').textContent =
       `${fmtDate(s.date)} · ${Math.round((s.duration || 0) / 1000)}s`;
 
-    // Tap → détail
-    item.addEventListener('click', (e) => {
-      if (e.target.closest('.history-delete')) return;
-      openDetail(s);
-    });
-    item.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      e.preventDefault();
+    // Tap → détail (bouton natif : Enter/Espace gérés par le navigateur)
+    item.querySelector('.history-main').addEventListener('click', () => {
       openDetail(s);
     });
 
     // Swipe gauche → confirmer puis supprimer
-    let startX = 0, dx = 0;
+    // La capture de pointeur n'est prise qu'au PREMIER mouvement (drag) :
+    // capturer dès pointerdown redirige le click vers le wrapper (ancêtre
+    // commun pointerdown/pointerup) et le bouton .history-main ne le reçoit
+    // jamais. Un simple clic reste donc ciblé sur le bouton.
+    let startX = 0, dx = 0, capturing = false;
     item.addEventListener('pointerdown', (e) => {
       startX = e.clientX;
-      item.setPointerCapture(e.pointerId);
+      dx = 0;
+      capturing = false;
     });
     item.addEventListener('pointermove', (e) => {
+      if (!capturing && (e.pointerType !== 'mouse' || e.buttons & 1)) {
+        item.setPointerCapture(e.pointerId);
+        capturing = true;
+      }
       dx = e.clientX - startX;
       if (dx < 0) item.style.transform = `translateX(${Math.max(dx, -72)}px)`;
     });

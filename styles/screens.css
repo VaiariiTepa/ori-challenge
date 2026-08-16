@@ -628,6 +628,45 @@
 }
 
 /* ============================================================
+   BREAKPOINT DESKTOP / TABLETTE
+   Sans borne, les cartes s'étirent pleine largeur de l'écran au-delà de la
+   zone de lecture confortable (~560px). On centre tout le contenu scrollable
+   + les headers + la pilule footer dans une colonne de --content-max. Les
+   fonds pleine largeur (glass header) suivent la colonne — cohérent avec la
+   pilule footer déjà détachée.
+   ============================================================ */
+
+@media (min-width: 640px) {
+  .home-scroll,
+  .config-scroll,
+  .result-scroll,
+  .stats-scroll,
+  .history-scroll,
+  .history-detail-scroll,
+  .settings-scroll {
+    width: 100%;
+    max-width: var(--content-max);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Headers alignés sur la colonne de contenu (même largeur bornée). */
+  .home-header,
+  .config-header {
+    width: 100%;
+    max-width: var(--content-max);
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  /* Pilule footer centrée sur la même colonne. */
+  #screen-home .home-footer {
+    width: min(calc(100% - 24px), var(--content-max));
+    margin: 0 auto;
+  }
+}
+
+/* ============================================================
    TRANSITIONS ENTRE ÉCRANS (TRANSITIONS §2.2)
    ============================================================ */
 
@@ -677,9 +716,4 @@
 @keyframes crossFade {
   from { opacity: 0; }
   to   { opacity: 1; }
-}
-
-@keyframes timerPulse {
-  0%, 100% { transform: scale(1); }
-  50%      { transform: scale(1.05); }
 }

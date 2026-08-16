@@ -292,6 +292,22 @@ function enableSwipeDown(sheetId) {
     window.addEventListener('pointercancel', onEnd);
   });
 
+  // Avec touch-action: pan-y (nécessaire au scroll de la grille), le navigateur
+  // « claim » tout geste vertical en scroll natif (slop ~5px) et envoie
+  // pointercancel — le drag de fermeture ne démarrait jamais. Ce listener
+  // NON-passif preventDefault dès le PREMIER mouvement vers le bas (dy > 0,
+  // pour battre le slop) quand la sheet est en haut : le navigateur renonce au
+  // scroll natif et le drag JS reprend la main (son seuil interne > 8 évite
+  // qu'un tap déclenche le drag). Un geste vers le haut (scroll de la grille)
+  // ou un geste avec sheet scrollée reste natif. Pattern des bottom sheets iOS.
+  sheet.addEventListener('touchmove', (e) => {
+    // TouchEvent : la position vit dans e.touches[0], pas e.clientY.
+    const touchY = e.touches?.[0]?.clientY;
+    if (sheet.scrollTop === 0 && startY !== 0 && touchY != null && touchY - startY > 0) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
   // Après un vrai drag, on neutralise le clic de l'élément sous le doigt.
   // En phase CAPTURE : exécuté AVANT le handler du pack-item (sinon inopérant).
   sheet.addEventListener('click', (e) => {

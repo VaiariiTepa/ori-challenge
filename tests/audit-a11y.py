@@ -167,7 +167,15 @@ SCREENS = [
     ('rythme-config', 'rythme-config'),
     ('settings', 'settings'),
     ('stats', 'stats'),
+    ('history', 'history'),
+    ('history-detail', 'history-detail'),
 ]
+
+# Seed d'historique pour rendre history/history-detail scrutables sans session
+# réelle (sinon axe ne verrait que l'état vide). Identique à test-history-ux.
+SEED_HISTORY = ("localStorage.setItem('faarapu-history', JSON.stringify(["
+                "{id:'h1', mode:'challenge', score:12, duration:15000, "
+                "date:new Date().toISOString()}]));")
 
 # axe-core vendored (offline, version pinée — sha256 dans vendor/README)
 AXE_SRC = Path('tests/vendor/axe-core/axe.min.js').read_text(encoding='utf-8')
@@ -203,7 +211,7 @@ with sync_playwright() as p:
     ctx = browser.new_context(viewport={'width': 390, 'height': 844})
     page = ctx.new_page()
     page.set_default_timeout(5000)
-    page.add_init_script("localStorage.setItem('ori-onboarding', 'true')")
+    page.add_init_script("localStorage.setItem('ori-onboarding', 'true');" + SEED_HISTORY)
     errors = []
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.on('pageerror', lambda e: errors.append(str(e)))
@@ -231,7 +239,18 @@ with sync_playwright() as p:
                'fun-config': '.mode-card[data-mode="fun"]',
                'rythme-config': '.mode-card[data-mode="rythme"]',
                'settings': '[data-action="settings"]',
-               'stats': '[data-action="nav-stats"]'}.get(target)
+               'stats': '[data-action="nav-stats"]',
+               'history': '[data-action="nav-history"]',
+               'history-detail': '[data-action="nav-history"]'}.get(target)
+        if sel:
+            click_robust(page, sel)
+            page.wait_for_timeout(800)
+        # history-detail : navigation history puis clic sur la 1re session.
+        if target == 'history-detail':
+            page.wait_for_selector('.history-item', timeout=5000)
+            page.locator('.history-item').first.click()
+            page.wait_for_timeout(800)
+        return active_screen(page) == target
         if sel:
             click_robust(page, sel)
             page.wait_for_timeout(800)
