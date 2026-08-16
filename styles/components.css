@@ -3,9 +3,16 @@
    Source : DESIGN-SYSTEM.md §4 + MOTION-DESIGN.md §2
    ============================================================ */
 
-/* --- Bouton principal (CTA) --- */
+/* --- Bouton principal (CTA) — TAPA GRAVÉ (2026-08-16) ---
+   Relief sculpté : lumière rasante en haut (radial), épaisseur physique
+   (bande 3px = --carve-edge) sous le bouton, motif gravé subtil.
+   Pressé = le bouton S'ENFONCE de 3px dans son socle (translateY +
+   inversion des inset : l'ombre interne prend le dessus). */
 .btn-primary {
-  background: var(--primary-grad);
+  position: relative;
+  background:
+    radial-gradient(120% 160% at 20% 0%, rgba(255, 255, 255, 0.16), transparent 45%),
+    var(--primary-grad);
   color: #fff;
   padding: 16px 32px;
   border-radius: var(--radius-lg);
@@ -16,18 +23,50 @@
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  transition: transform var(--dur-fast) var(--ease-spring-standard),
-    box-shadow var(--dur-fast) var(--ease-out);
-  box-shadow: var(--shadow-md);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.45),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.10),
+    0 1px 0 rgba(255, 255, 255, 0.08),
+    0 3px 0 var(--carve-edge),
+    0 6px 14px rgba(0, 0, 0, 0.45);
+  /* NN/g : l'état pressé doit être visible < 100-150ms → 120ms max. */
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out;
+  overflow: hidden;
+}
+
+/* Motif gravé tapa (très subtil, masqué vers le bas) */
+.btn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: calc(var(--radius-lg) - 4px);
+  opacity: 0.45;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px);
+  -webkit-mask-image: radial-gradient(120% 120% at 50% 0%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(120% 120% at 50% 0%, #000 30%, transparent 75%);
 }
 
 .btn-primary:hover {
-  transform: scale(1.02);
-  box-shadow: var(--shadow-lg);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 0 var(--carve-edge),
+    0 9px 20px rgba(0, 0, 0, 0.5);
 }
 
 .btn-primary:active {
-  transform: scale(0.97);
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 4px 10px rgba(0, 0, 0, 0.6),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 0 var(--carve-edge);
 }
 
 .btn-primary:disabled {
@@ -35,73 +74,97 @@
   pointer-events: none;
 }
 
-/* --- Bouton secondaire (contour) --- */
+/* --- Bouton secondaire — pierre gravée neutre --- */
 .btn-secondary {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
+  background: var(--carve-grad);
+  color: var(--carve-text);
   padding: 14px 24px;
   border-radius: var(--radius-lg);
-  font-weight: 600;
+  font-weight: 650;
   font-size: 15px;
   min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  transition: transform var(--dur-fast) var(--ease-spring-standard),
-    background var(--dur-fast) var(--ease-out);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    0 2px 0 var(--carve-edge),
+    0 5px 12px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out;
 }
 
 .btn-secondary:active {
-  transform: scale(0.97);
-  background: var(--surface-solid);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 4px 9px rgba(0, 0, 0, 0.6),
+    0 1px 0 var(--carve-edge);
 }
 
-/* --- Bouton icône flottant --- */
+/* --- Bouton icône — tuile gravée --- */
 .btn-icon {
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-radius: 13px;
+  background: var(--carve-grad);
+  color: var(--carve-text);
   display: grid;
   place-items: center;
   font-size: 20px;
-  transition: transform var(--dur-fast) var(--ease-spring-standard),
-    background var(--dur-fast) var(--ease-out);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    0 2px 0 var(--carve-edge),
+    0 4px 10px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out;
 }
 
 .btn-icon:active {
-  transform: scale(0.9);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 4px 8px rgba(0, 0, 0, 0.6),
+    0 1px 0 var(--carve-edge);
 }
 
-/* --- Carte mode (Home) --- */
+/* --- Carte mode (Home) — planche gravée --- */
 .mode-card {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-md);
   border-radius: var(--radius-xl);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background:
+    radial-gradient(130% 150% at 18% 0%, rgba(255, 255, 255, 0.07), transparent 42%),
+    var(--carve-grad);
+  color: var(--carve-text);
   min-height: 72px;
   cursor: pointer;
-  transition: transform var(--dur-normal) var(--ease-spring-standard),
-    box-shadow var(--dur-normal) var(--ease-out),
-    background var(--dur-normal) var(--ease-out);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.35),
+    0 3px 0 var(--carve-edge),
+    0 7px 16px rgba(0, 0, 0, 0.4);
+  transition: transform 130ms var(--ease-out),
+    box-shadow 110ms ease-out,
+    background var(--dur-fast) var(--ease-out);
   text-align: left;
   width: 100%;
 }
 
 .mode-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.3),
+    0 4px 0 var(--carve-edge),
+    0 10px 22px rgba(0, 0, 0, 0.45);
 }
 
 .mode-card:active {
-  transform: scale(0.98);
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 5px 12px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .mode-card.selected {
@@ -164,8 +227,8 @@
   font-size: 11px;
   font-weight: 700;
   color: var(--secondary);
-  background: rgba(251, 113, 133, 0.12);
-  border: 1px solid rgba(251, 113, 133, 0.25);
+  background: color-mix(in srgb, var(--secondary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--secondary) 25%, transparent);
   padding: 3px 8px;
   border-radius: var(--radius-full);
   white-space: nowrap;
@@ -407,13 +470,16 @@
 }
 
 .pack-item:active {
-  transform: scale(0.94);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 9px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .pack-item.selected {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.9) 0%, rgba(251, 113, 133, 0.9) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 90%, transparent) 0%, color-mix(in srgb, var(--secondary) 90%, transparent) 100%);
   border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   transform: scale(1.04);
 }
 
@@ -431,15 +497,28 @@
 .pill {
   padding: 10px 20px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--carve-grad);
+  color: var(--carve-text);
   font-weight: 600;
   font-size: 14px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--dur-fast) var(--ease-spring-standard);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 2px 0 var(--carve-edge),
+    0 3px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out,
+    background var(--dur-fast) var(--ease-out);
+}
+
+.pill:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .pill.selected {
@@ -447,10 +526,6 @@
   color: #fff;
   border-color: transparent;
   transform: scale(1.02);
-}
-
-.pill:active {
-  transform: scale(0.96);
 }
 
 /* ============================================================
@@ -491,13 +566,14 @@
 }
 
 .pack-item:active {
-  transform: scale(0.94);
+  transform: translateY(2px);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), var(--glass-inner-glow);
 }
 
 .pack-item.selected {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.4), rgba(251, 113, 133, 0.32));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--secondary) 32%, transparent));
   border: var(--glass-border-strong);
-  box-shadow: 0 0 20px rgba(225, 29, 72, 0.4), var(--glass-inner-glow);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 40%, transparent), var(--glass-inner-glow);
 }
 
 .pack-item.selected::after {
@@ -573,4 +649,68 @@
   padding: 1px 4px;
   border-radius: 4px;
   color: var(--text);
+}
+
+/* ============================================================
+   PALETTES — sélecteur Réglages → Apparence (2026-08-16)
+   Pastilles gravées ; l'active porte l'anneau de la couleur
+   choisie (var(--primary) de la NOUVELLE palette).
+   ============================================================ */
+.palette-group {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.palette-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 4px 10px;
+  border-radius: var(--radius-md);
+  background: var(--carve-grad);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    0 2px 0 var(--carve-edge),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out,
+    outline-color var(--dur-fast) var(--ease-out);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  min-height: 44px; /* zone tactile */
+}
+
+.palette-swatch:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
+}
+
+.palette-swatch.active {
+  outline-color: var(--primary);
+}
+
+.swatch-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--dot, var(--primary));
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.35),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.palette-swatch-name {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--carve-text);
+}
+
+@media (max-width: 360px) {
+  .palette-group { grid-template-columns: repeat(2, 1fr); }
 }

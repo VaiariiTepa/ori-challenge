@@ -83,3 +83,9 @@ mais ne définit pas une calibration fa’arapu prête à l’emploi : la stabil
 les mouvements, la médiane et le rejet des outliers sont donc une couche métier
 Ori Challenge. La validation finale de précision reste à réaliser sur iPhone
 Safari et Android Chrome avec plusieurs distances, lumières et caméras.
+
+## 2026-08-16 — Tapa gravé + palettes
+
+- [x] Direction tactile « tapa gravé » : boutons/cartes/pills/nav sculptés (enfoncement 2-3px, bande d'épaisseur 3px, motif gravé CTA), haptique 8ms au pointerdown, grain de fond 4%.
+- [x] 4 palettes (Hibiscus/Moana/'Afi/Fetia) : tokens [data-palette] sombre+clair, 43 usages rose migrés vers color-mix, sélecteur Réglages→Apparence, persistance + assainissement storage.
+- [x] Tests : audit-a11y A5b (contrastes par palette), test-settings-effects 16/16 (palettes), seed-once du localStorage.

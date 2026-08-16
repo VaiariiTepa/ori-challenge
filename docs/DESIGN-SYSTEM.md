@@ -512,3 +512,64 @@
 ---
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+
+## 8. TAPA GRAVÉ & PALETTES (2026-08-16)
+
+### 8.1 Direction « Tapa gravé » — composants
+
+Les boutons/cartes/pills/nav ont un **relief sculpté** (étude tactile 2026-08-16,
+direction C retenue) :
+
+- **Repos** : lumière rasante en haut (`radial-gradient` + `inset` sombre),
+  **épaisseur physique** = bande dure de 3px sous l'élément (`0 3px 0
+  var(--carve-edge)`), motif gravé diagonal très subtil sur le CTA
+  (`.btn-primary::before`, masqué vers le bas).
+- **Pressé** (règle NN/g < 100-150 ms → transitions 100-120 ms) :
+  `translateY(2-3px)` — le bouton S'ENFONCE dans son socle — inversion des
+  inset (l'ombre interne prend le dessus) et la bande d'épaisseur passe de 3px
+  à 1px. Plus aucun `scale()` seul.
+- **Haptique synchronisée** : `main.js` émet `navigator.vibrate(8)` sur
+  `pointerdown` de tout élément interactif (respecte le toggle « Retour
+  haptique » ; les bursts de packs gardent leur motif propre).
+- **Grain de fond** : `body::before` — tuile SVG `feTurbulence` statique,
+  opacité 4 %, `z-index: -1`, **sans** mix-blend-mode (aucun coût pendant le
+  run caméra).
+- `prefers-reduced-motion` / `data-motion="reduced"` : le kill-switch global
+  neutralise les transitions (changement d'état instantané conservé).
+
+### 8.2 Palettes de couleurs
+
+4 ambiances sélectionnables dans **Réglages → Apparence** (radiogroup
+`.palette-swatch`). Mécanisme : `<html data-palette="…">` surcharge les tokens
+(comme `data-theme` pour sombre/clair). Persistée dans `ori-settings.palette`,
+assainie à la lecture (`storage.js` — valeur inconnue → `hibiscus`).
+
+| Palette | `--primary` | `--accent-text` (sombre) | `--accent-text` (clair) | Ambiance |
+|---|---|---|---|---|
+| **Hibiscus** (défaut) | `#E11D48` | `#FB7185` | `#BE123C` | rose 'ōhi'a, nuit prune |
+| **Moana** (océan) | `#0F766E` | `#2DD4BF` | `#0F766E` | lagon turquoise, nuit bleu-vert |
+| **'Afi** (feu) | `#C2410C` | `#FDBA74` | `#C2410C` | coucher de soleil, nuit ambrée |
+| **Fetia** (étoile) | `#6D28D9` | `#C4B5FD` | `#6D28D9` | ciel étoilé, nuit violette |
+
+Chaque palette redéfinit : `--primary`, `--primary-grad`, `--secondary`,
+`--accent-text`, `--bg-grad` (teinte de fond), `--shadow-glow`,
+`--glass-spectral` (2 arrêts teintés) et les tokens gravés
+`--carve-grad` / `--carve-edge` / `--carve-text` / `--carve-glow`
+(déclinaison claire incluse via `[data-theme="light"][data-palette=…]`).
+
+**Contrastes — vérifiés par math WCAG réelle ET en CI** (`audit-a11y.py`
+étape A5b) :
+
+| Contrainte | Hibiscus | Moana | 'Afi | Fetia |
+|---|---|---|---|---|
+| blanc sur `--primary` (CTA) | 4.70:1 | 5.47:1 | 5.18:1 | 7.10:1 |
+| `--accent-text` sur `#0A0A0A` | 7.36:1 | 10.64:1 | 11.74:1 | 10.72:1 |
+| `--accent-text` clair sur `#FAFAFA` | 6.02:1 | 5.24:1 | 4.96:1 | 6.81:1 |
+| `--carve-text` sur carve sombre | 13.63:1 | 12.09:1 | 13.03:1 | 12.58:1 |
+
+### 8.3 Couleurs teintées : `color-mix`
+
+Les usages décoratifs (lueurs, fonds teintés, bordures) ne codent plus le
+rose en dur : `color-mix(in srgb, var(--primary) X%, transparent)` suit la
+palette active (43 usages migrés dans screens/feature2/feature6/components).
+Baseline navigateur identique à `@property` déjà requis (Safari 16.4+).

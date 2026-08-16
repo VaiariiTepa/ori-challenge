@@ -189,13 +189,18 @@ const DEFAULT_SETTINGS = {
   recordReplay: true,
   reducedMotion: false,
   musicVolume: 0.9,
-  effectsVolume: 1
+  effectsVolume: 1,
+  palette: 'hibiscus' // 2026-08-16 : hibiscus|moana|afi|fetia (cf. settings.js)
 };
+
+const KNOWN_PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
 
 function getSettings() {
   const merged = { ...DEFAULT_SETTINGS, ...(get(KEYS.settings, {})) };
   // §5.9 : durationRecord était un réglage fantôme (aucune UI ne le consomme) — purge.
   delete merged.durationRecord;
+  // Palette inconnue (storage altéré / ancienne version) → défaut, jamais d'état cassé.
+  if (!KNOWN_PALETTES.includes(merged.palette)) merged.palette = 'hibiscus';
   return merged;
 }
 

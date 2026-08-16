@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr" data-theme="dark">
+<html lang="fr" data-theme="dark" data-palette="hibiscus">
 <head>
   <meta charset="UTF-8">
   <!-- user-scalable=no supprimé : axe (meta-viewport, critical) + WCAG 1.4.4
@@ -589,6 +589,34 @@
       <button class="settings-advanced-toggle" id="settings-advanced-toggle" type="button" aria-expanded="false" aria-controls="settings-advanced">
         Afficher les réglages avancés <span aria-hidden="true">⌄</span>
       </button>
+
+      <div class="config-section">
+        <label class="config-label">Apparence</label>
+        <div class="settings-row">
+          <div class="config-row-text">
+            <span class="config-row-title">Palette de couleurs</span>
+            <span class="config-row-sub">Teinte des boutons et de l'ambiance</span>
+          </div>
+        </div>
+        <div class="palette-group" id="set-palettes" role="radiogroup" aria-label="Palette de couleurs">
+          <button type="button" class="palette-swatch active" data-palette="hibiscus" role="radio" aria-checked="true">
+            <span class="swatch-dot" style="--dot:#E11D48" aria-hidden="true"></span>
+            <span class="palette-swatch-name">Hibiscus</span>
+          </button>
+          <button type="button" class="palette-swatch" data-palette="moana" role="radio" aria-checked="false">
+            <span class="swatch-dot" style="--dot:#14B8A6" aria-hidden="true"></span>
+            <span class="palette-swatch-name">Moana</span>
+          </button>
+          <button type="button" class="palette-swatch" data-palette="afi" role="radio" aria-checked="false">
+            <span class="swatch-dot" style="--dot:#EA580C" aria-hidden="true"></span>
+            <span class="palette-swatch-name">'Afi</span>
+          </button>
+          <button type="button" class="palette-swatch" data-palette="fetia" role="radio" aria-checked="false">
+            <span class="swatch-dot" style="--dot:#8B5CF6" aria-hidden="true"></span>
+            <span class="palette-swatch-name">Fetia</span>
+          </button>
+        </div>
+      </div>
 
       <div id="settings-advanced" hidden>
 

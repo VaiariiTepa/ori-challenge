@@ -260,7 +260,7 @@
 }
 
 .cal-engine-status.is-ready { color: #86efac; border-color: rgba(34, 197, 94, .55); }
-.cal-engine-status.is-error { color: #fda4af; border-color: rgba(225, 29, 72, .7); }
+.cal-engine-status.is-error { color: #fda4af; border-color: color-mix(in srgb, var(--primary) 70%, transparent); }
 .run-engine-status { position: absolute; top: calc(var(--safe-top) + var(--space-sm)); left: var(--space-md); z-index: 5; }
 
 .run-camera-state {
@@ -510,7 +510,10 @@
 }
 
 .run-ctl:active {
-  transform: scale(0.9);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .run-controls-divider {
@@ -521,14 +524,14 @@
 }
 
 .run-stop {
-  background: rgba(225, 29, 72, 0.3);
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
   border: 2px solid var(--primary);
   color: #fff;
-  box-shadow: 0 0 18px rgba(225, 29, 72, 0.22);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 .run-stop:hover {
-  background: rgba(225, 29, 72, 0.5);
+  background: color-mix(in srgb, var(--primary) 50%, transparent);
   border-color: #fb7185;
 }
 

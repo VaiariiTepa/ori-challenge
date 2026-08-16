@@ -25,6 +25,11 @@ import { confirmDialog } from './confirm.js';
 
 const $ = (s) => document.querySelector(s);
 
+/* Palettes de couleurs (2026-08-16) — cf. design-system.css [data-palette].
+   Hibiscus = défaut. L'identifiant sert de clé de stockage ET d'attribut
+   data-palette sur <html>. */
+const PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
+
 // Source de vérité : package.json (build.js l'injecte aussi dans index.html via __APP_VERSION__).
 const VERSION = '0.3.0';
 
@@ -40,6 +45,11 @@ function renderSettings() {
   setToggle('set-motion', s.reducedMotion);
   setToggle('set-dark', s.darkMode !== false);
   setToggle('set-ghost', s.ghostMode !== false);
+  document.querySelectorAll('.palette-swatch').forEach((btn) => {
+    const active = (PALETTES.includes(s.palette) ? s.palette : 'hibiscus') === btn.dataset.palette;
+    btn.setAttribute('aria-checked', String(active));
+    btn.classList.toggle('active', active);
+  });
   setRange('set-music-volume', Number(s.musicVolume ?? 0.9) * 100);
   setRange('set-effects-volume', Number(s.effectsVolume ?? 1) * 100);
   $('#set-name').value = getName();
@@ -90,6 +100,9 @@ function setRange(id, value) {
 function applySettingsEffects(settings = getSettings()) {
   document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'full';
   document.documentElement.dataset.theme = settings.darkMode === false ? 'light' : 'dark';
+  document.documentElement.dataset.palette = PALETTES.includes(settings.palette)
+    ? settings.palette
+    : 'hibiscus';
   document.querySelectorAll('#replay-video, #detail-video-el').forEach((video) => {
     video.loop = settings.loopVideo !== false;
   });
@@ -171,6 +184,18 @@ function initSettings() {
   bindToggle('set-dark', (on) => {
     saveSettings({ darkMode: on });
     document.documentElement.dataset.theme = on ? 'dark' : 'light';
+  });
+
+  $('#set-palettes')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.palette-swatch');
+    if (!btn || !PALETTES.includes(btn.dataset.palette)) return;
+    const s = saveSettings({ palette: btn.dataset.palette });
+    applySettingsEffects(s);
+    document.querySelectorAll('.palette-swatch').forEach((b) => {
+      const active = b === btn;
+      b.setAttribute('aria-checked', String(active));
+      b.classList.toggle('active', active);
+    });
   });
 
   $('#set-music-volume')?.addEventListener('input', (e) => {

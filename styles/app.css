@@ -133,6 +133,96 @@
     rgba(255, 255, 255, 0.0) 360deg
   );
   --spectral-angle: 0deg;
+
+  /* ============================================================
+     TAPA GRAVÉ (2026-08-16) — surfaces sculptées boutons/cartes.
+     Chaque palette redéfinit ces tokens : dégradé de surface,
+     « épaisseur » (bande dure sous l'élément), texte gravé et
+     lueur teintée. Contrastes vérifiés AA (audit-a11y A5).
+     ============================================================ */
+  --carve-grad: linear-gradient(180deg, #2A1020 0%, #1C0A16 100%);
+  --carve-edge: #12060E;
+  --carve-text: #FFD9E1;
+  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.35);
+}
+
+/* ============================================================
+   PALETTES (2026-08-16) — 4 ambiances sélectionnables (Réglages →
+   Apparence). <html data-palette="hibiscus|moana|afi|fetia">.
+   Hibiscus (défaut) = valeurs :root ci-dessus.
+   Contraintes vérifiées (audit-a11y.py A5, math WCAG réelle) :
+   - texte blanc ≥ 4.5:1 sur les DEUX bornes de --primary-grad ;
+   - --accent-text ≥ 4.5:1 sur --bg sombre ET #FAFAFA clair ;
+   - --carve-text ≥ 4.5:1 sur --carve-grad.
+   ============================================================ */
+
+[data-palette="moana"] {
+  --primary: #0F766E; /* 5.5:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
+  --secondary: #2DD4BF;
+  --accent-text: #2DD4BF; /* 10.6:1 sur #0A0A0A */
+  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #08161A 100%);
+  --shadow-glow: 0 0 30px rgba(13, 148, 136, 0.4);
+  --carve-grad: linear-gradient(180deg, #0E2A28 0%, #0A1D1B 100%);
+  --carve-edge: #051412;
+  --carve-text: #B8F0EA;
+  --carve-glow: 0 6px 18px rgba(13, 148, 136, 0.35);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(13, 148, 136, 0.35) 60deg,
+    rgba(45, 212, 191, 0.3) 120deg,
+    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(34, 197, 94, 0.28) 240deg,
+    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+}
+
+[data-palette="afi"] {
+  --primary: #C2410C; /* 5.2:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #9A3412 0%, #C2410C 100%);
+  --secondary: #FDBA74;
+  --accent-text: #FDBA74; /* 11.7:1 sur #0A0A0A */
+  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #180E06 100%);
+  --shadow-glow: 0 0 30px rgba(194, 65, 12, 0.4);
+  --carve-grad: linear-gradient(180deg, #2A160A 0%, #1D0F07 100%);
+  --carve-edge: #130802;
+  --carve-text: #FFD9B8;
+  --carve-glow: 0 6px 18px rgba(194, 65, 12, 0.35);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(194, 65, 12, 0.35) 60deg,
+    rgba(253, 186, 116, 0.3) 120deg,
+    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(34, 197, 94, 0.28) 240deg,
+    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+}
+
+[data-palette="fetia"] {
+  --primary: #6D28D9; /* 7.1:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%);
+  --secondary: #C4B5FD;
+  --accent-text: #C4B5FD; /* 10.7:1 sur #0A0A0A */
+  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #100A1C 100%);
+  --shadow-glow: 0 0 30px rgba(124, 58, 237, 0.4);
+  --carve-grad: linear-gradient(180deg, #221338 0%, #170E28 100%);
+  --carve-edge: #0D0718;
+  --carve-text: #E3D6FF;
+  --carve-glow: 0 6px 18px rgba(124, 58, 237, 0.35);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(124, 58, 237, 0.35) 60deg,
+    rgba(196, 181, 253, 0.3) 120deg,
+    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(34, 197, 94, 0.28) 240deg,
+    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
 }
 
 /* --- Mode clair (accueil, stats) --- */
@@ -179,6 +269,44 @@
     rgba(251, 191, 36, 0.18) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
+
+  /* Tapa gravé clair (hibiscus par défaut — voir déclinaisons ci-dessous) :
+     pierre claire, bande d'épaisseur rosée, texte profond AA. */
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FDF0F2 100%);
+  --carve-edge: #F0A9BB;
+  --carve-text: #4C0519;
+  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.22);
+}
+
+/* --- Variantes claires des palettes (accent ≥ 4.5:1 sur #FAFAFA) --- */
+[data-theme="light"][data-palette="moana"] {
+  --secondary: #0F766E; /* 5.2:1 */
+  --accent-text: #0F766E;
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EDFAF7 100%);
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #EAF8F5 100%);
+  --carve-edge: #7ED4C8;
+  --carve-text: #134E4A;
+  --carve-glow: 0 6px 18px rgba(13, 148, 136, 0.25);
+}
+
+[data-theme="light"][data-palette="afi"] {
+  --secondary: #C2410C; /* 5.0:1 */
+  --accent-text: #C2410C;
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF4EC 100%);
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FFF3EA 100%);
+  --carve-edge: #F5B47E;
+  --carve-text: #7C2D12;
+  --carve-glow: 0 6px 18px rgba(194, 65, 12, 0.25);
+}
+
+[data-theme="light"][data-palette="fetia"] {
+  --secondary: #6D28D9; /* 6.8:1 */
+  --accent-text: #6D28D9;
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #F5F1FD 100%);
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #F5F1FD 100%);
+  --carve-edge: #BFA9F5;
+  --carve-text: #4C1D95;
+  --carve-glow: 0 6px 18px rgba(124, 58, 237, 0.25);
 }
 
 /* ============================================================
@@ -293,6 +421,23 @@ html[data-motion="reduced"] *::after {
   scroll-behavior: auto !important;
 }
 
+/* ============================================================
+   GRAIN DE FOND (2026-08-16) — matière tapa subtile
+   Tuile SVG feTurbulence statique sous le contenu (z-index:-1),
+   SANS mix-blend-mode ni animation : aucun coût pendant le run
+   caméra. Opacité 4% : tue le « plastique plat » sans toucher aux
+   contrastes (les surfaces restent au-dessus).
+   ============================================================ */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  opacity: 0.04;
+}
+
 /* ===== components.css (source) ===== */
 
 /* ============================================================
@@ -300,9 +445,16 @@ html[data-motion="reduced"] *::after {
    Source : DESIGN-SYSTEM.md §4 + MOTION-DESIGN.md §2
    ============================================================ */
 
-/* --- Bouton principal (CTA) --- */
+/* --- Bouton principal (CTA) — TAPA GRAVÉ (2026-08-16) ---
+   Relief sculpté : lumière rasante en haut (radial), épaisseur physique
+   (bande 3px = --carve-edge) sous le bouton, motif gravé subtil.
+   Pressé = le bouton S'ENFONCE de 3px dans son socle (translateY +
+   inversion des inset : l'ombre interne prend le dessus). */
 .btn-primary {
-  background: var(--primary-grad);
+  position: relative;
+  background:
+    radial-gradient(120% 160% at 20% 0%, rgba(255, 255, 255, 0.16), transparent 45%),
+    var(--primary-grad);
   color: #fff;
   padding: 16px 32px;
   border-radius: var(--radius-lg);
@@ -313,18 +465,50 @@ html[data-motion="reduced"] *::after {
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  transition: transform var(--dur-fast) var(--ease-spring-standard),
-    box-shadow var(--dur-fast) var(--ease-out);
-  box-shadow: var(--shadow-md);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.45),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.10),
+    0 1px 0 rgba(255, 255, 255, 0.08),
+    0 3px 0 var(--carve-edge),
+    0 6px 14px rgba(0, 0, 0, 0.45);
+  /* NN/g : l'état pressé doit être visible < 100-150ms → 120ms max. */
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out;
+  overflow: hidden;
+}
+
+/* Motif gravé tapa (très subtil, masqué vers le bas) */
+.btn-primary::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: calc(var(--radius-lg) - 4px);
+  opacity: 0.45;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 2px, transparent 2px 9px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 9px);
+  -webkit-mask-image: radial-gradient(120% 120% at 50% 0%, #000 30%, transparent 75%);
+  mask-image: radial-gradient(120% 120% at 50% 0%, #000 30%, transparent 75%);
 }
 
 .btn-primary:hover {
-  transform: scale(1.02);
-  box-shadow: var(--shadow-lg);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    inset 0 -2px 3px rgba(255, 255, 255, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.1),
+    0 4px 0 var(--carve-edge),
+    0 9px 20px rgba(0, 0, 0, 0.5);
 }
 
 .btn-primary:active {
-  transform: scale(0.97);
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 4px 10px rgba(0, 0, 0, 0.6),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.06),
+    0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 0 var(--carve-edge);
 }
 
 .btn-primary:disabled {
@@ -332,73 +516,97 @@ html[data-motion="reduced"] *::after {
   pointer-events: none;
 }
 
-/* --- Bouton secondaire (contour) --- */
+/* --- Bouton secondaire — pierre gravée neutre --- */
 .btn-secondary {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
+  background: var(--carve-grad);
+  color: var(--carve-text);
   padding: 14px 24px;
   border-radius: var(--radius-lg);
-  font-weight: 600;
+  font-weight: 650;
   font-size: 15px;
   min-height: 48px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-sm);
-  transition: transform var(--dur-fast) var(--ease-spring-standard),
-    background var(--dur-fast) var(--ease-out);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    0 2px 0 var(--carve-edge),
+    0 5px 12px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out;
 }
 
 .btn-secondary:active {
-  transform: scale(0.97);
-  background: var(--surface-solid);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 4px 9px rgba(0, 0, 0, 0.6),
+    0 1px 0 var(--carve-edge);
 }
 
-/* --- Bouton icône flottant --- */
+/* --- Bouton icône — tuile gravée --- */
 .btn-icon {
   width: 48px;
   height: 48px;
-  border-radius: var(--radius-full);
-  background: rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
+  border-radius: 13px;
+  background: var(--carve-grad);
+  color: var(--carve-text);
   display: grid;
   place-items: center;
   font-size: 20px;
-  transition: transform var(--dur-fast) var(--ease-spring-standard),
-    background var(--dur-fast) var(--ease-out);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    0 2px 0 var(--carve-edge),
+    0 4px 10px rgba(0, 0, 0, 0.4);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out;
 }
 
 .btn-icon:active {
-  transform: scale(0.9);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 4px 8px rgba(0, 0, 0, 0.6),
+    0 1px 0 var(--carve-edge);
 }
 
-/* --- Carte mode (Home) --- */
+/* --- Carte mode (Home) — planche gravée --- */
 .mode-card {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-md);
   border-radius: var(--radius-xl);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background:
+    radial-gradient(130% 150% at 18% 0%, rgba(255, 255, 255, 0.07), transparent 42%),
+    var(--carve-grad);
+  color: var(--carve-text);
   min-height: 72px;
   cursor: pointer;
-  transition: transform var(--dur-normal) var(--ease-spring-standard),
-    box-shadow var(--dur-normal) var(--ease-out),
-    background var(--dur-normal) var(--ease-out);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.35),
+    0 3px 0 var(--carve-edge),
+    0 7px 16px rgba(0, 0, 0, 0.4);
+  transition: transform 130ms var(--ease-out),
+    box-shadow 110ms ease-out,
+    background var(--dur-fast) var(--ease-out);
   text-align: left;
   width: 100%;
 }
 
 .mode-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 2px 4px rgba(0, 0, 0, 0.3),
+    0 4px 0 var(--carve-edge),
+    0 10px 22px rgba(0, 0, 0, 0.45);
 }
 
 .mode-card:active {
-  transform: scale(0.98);
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 5px 12px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .mode-card.selected {
@@ -461,8 +669,8 @@ html[data-motion="reduced"] *::after {
   font-size: 11px;
   font-weight: 700;
   color: var(--secondary);
-  background: rgba(251, 113, 133, 0.12);
-  border: 1px solid rgba(251, 113, 133, 0.25);
+  background: color-mix(in srgb, var(--secondary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--secondary) 25%, transparent);
   padding: 3px 8px;
   border-radius: var(--radius-full);
   white-space: nowrap;
@@ -704,13 +912,16 @@ html[data-motion="reduced"] *::after {
 }
 
 .pack-item:active {
-  transform: scale(0.94);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 9px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3);
 }
 
 .pack-item.selected {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.9) 0%, rgba(251, 113, 133, 0.9) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 90%, transparent) 0%, color-mix(in srgb, var(--secondary) 90%, transparent) 100%);
   border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: 0 8px 24px rgba(225, 29, 72, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   transform: scale(1.04);
 }
 
@@ -728,15 +939,28 @@ html[data-motion="reduced"] *::after {
 .pill {
   padding: 10px 20px;
   border-radius: var(--radius-pill);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  background: var(--carve-grad);
+  color: var(--carve-text);
   font-weight: 600;
   font-size: 14px;
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all var(--dur-fast) var(--ease-spring-standard);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.35),
+    0 2px 0 var(--carve-edge),
+    0 3px 8px rgba(0, 0, 0, 0.3);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out,
+    background var(--dur-fast) var(--ease-out);
+}
+
+.pill:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 7px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .pill.selected {
@@ -744,10 +968,6 @@ html[data-motion="reduced"] *::after {
   color: #fff;
   border-color: transparent;
   transform: scale(1.02);
-}
-
-.pill:active {
-  transform: scale(0.96);
 }
 
 /* ============================================================
@@ -788,13 +1008,14 @@ html[data-motion="reduced"] *::after {
 }
 
 .pack-item:active {
-  transform: scale(0.94);
+  transform: translateY(2px);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), var(--glass-inner-glow);
 }
 
 .pack-item.selected {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.4), rgba(251, 113, 133, 0.32));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--secondary) 32%, transparent));
   border: var(--glass-border-strong);
-  box-shadow: 0 0 20px rgba(225, 29, 72, 0.4), var(--glass-inner-glow);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 40%, transparent), var(--glass-inner-glow);
 }
 
 .pack-item.selected::after {
@@ -872,6 +1093,70 @@ html[data-motion="reduced"] *::after {
   color: var(--text);
 }
 
+/* ============================================================
+   PALETTES — sélecteur Réglages → Apparence (2026-08-16)
+   Pastilles gravées ; l'active porte l'anneau de la couleur
+   choisie (var(--primary) de la NOUVELLE palette).
+   ============================================================ */
+.palette-group {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+.palette-swatch {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 4px 10px;
+  border-radius: var(--radius-md);
+  background: var(--carve-grad);
+  box-shadow:
+    inset 0 2px 3px rgba(0, 0, 0, 0.4),
+    0 2px 0 var(--carve-edge),
+    0 4px 10px rgba(0, 0, 0, 0.35);
+  transition: transform 120ms var(--ease-out),
+    box-shadow 100ms ease-out,
+    outline-color var(--dur-fast) var(--ease-out);
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  min-height: 44px; /* zone tactile */
+}
+
+.palette-swatch:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
+}
+
+.palette-swatch.active {
+  outline-color: var(--primary);
+}
+
+.swatch-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--dot, var(--primary));
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.35),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.35),
+    0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.palette-swatch-name {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--carve-text);
+}
+
+@media (max-width: 360px) {
+  .palette-group { grid-template-columns: repeat(2, 1fr); }
+}
+
 /* ===== screens.css (source) ===== */
 
 /* ============================================================
@@ -901,7 +1186,7 @@ html[data-motion="reduced"] *::after {
 .splash-logo svg {
   width: 120px;
   height: 120px;
-  filter: drop-shadow(0 0 30px rgba(225, 29, 72, 0.4));
+  filter: drop-shadow(0 0 30px color-mix(in srgb, var(--primary) 40%, transparent));
 }
 
 .splash-title {
@@ -1057,11 +1342,11 @@ html[data-motion="reduced"] *::after {
   gap: var(--space-md);
   min-height: 104px;
   padding: var(--space-md) var(--space-lg);
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.28) 0%, rgba(251, 113, 133, 0.12) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 28%, transparent) 0%, color-mix(in srgb, var(--secondary) 12%, transparent) 100%);
   border: 1px solid rgba(255, 255, 255, 0.25);
   backdrop-filter: blur(30px) saturate(210%);
   -webkit-backdrop-filter: blur(30px) saturate(210%);
-  box-shadow: 0 12px 40px rgba(225, 29, 72, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--primary) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   border-radius: 26px;
   position: relative;
   overflow: hidden;
@@ -1091,9 +1376,9 @@ html[data-motion="reduced"] *::after {
   width: 58px;
   height: 58px;
   font-size: 32px;
-  background: rgba(225, 29, 72, 0.35);
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.3);
-  box-shadow: 0 4px 20px rgba(225, 29, 72, 0.35);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--primary) 35%, transparent);
   border-radius: 18px;
   display: grid;
   place-items: center;
@@ -1190,9 +1475,9 @@ html[data-motion="reduced"] *::after {
 
 /* Mode "Pour toi" (recommandation) */
 .for-you {
-  border: 1px solid rgba(225, 29, 72, 0.4);
-  background: rgba(225, 29, 72, 0.1);
-  box-shadow: 0 4px 20px rgba(225, 29, 72, 0.15);
+  border: 1px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  box-shadow: 0 4px 20px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
 .for-you .for-you-icon {
@@ -1235,7 +1520,7 @@ html[data-motion="reduced"] *::after {
   flex-direction: column;
   gap: var(--space-xs);
   cursor: pointer;
-  box-shadow: var(--shadow-md), 0 8px 30px rgba(225, 29, 72, 0.3);
+  box-shadow: var(--shadow-md), 0 8px 30px color-mix(in srgb, var(--primary) 30%, transparent);
   transition: transform var(--dur-normal) var(--ease-spring-standard),
     box-shadow var(--dur-normal) var(--ease-out);
   border: 1px solid rgba(255, 255, 255, 0.3);
@@ -1264,7 +1549,10 @@ html[data-motion="reduced"] *::after {
 }
 
 .daily-challenge:active {
-  transform: scale(0.98);
+  transform: translateY(3px);
+  box-shadow:
+    inset 0 4px 12px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .daily-label {
@@ -1340,8 +1628,11 @@ html[data-motion="reduced"] *::after {
 }
 
 .nav-item:active {
-  transform: scale(0.95);
-  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(2px);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.5),
+    0 1px 0 var(--carve-edge);
 }
 
 /* ============================================================
@@ -1358,9 +1649,9 @@ html[data-motion="reduced"] *::after {
   pointer-events: none;
   filter: url(#liquid-glitch);
   background:
-    radial-gradient(120% 60% at 20% 0%, rgba(225, 29, 72, 0.14), transparent 60%),
+    radial-gradient(120% 60% at 20% 0%, color-mix(in srgb, var(--primary) 14%, transparent), transparent 60%),
     radial-gradient(120% 60% at 85% 20%, rgba(0, 163, 255, 0.1), transparent 60%),
-    radial-gradient(120% 80% at 50% 110%, rgba(251, 113, 133, 0.10), transparent 60%);
+    radial-gradient(120% 80% at 50% 110%, color-mix(in srgb, var(--secondary) 10%, transparent), transparent 60%);
 }
 
 #screen-home > *:not(.home-refraction) {
@@ -1411,7 +1702,7 @@ html[data-motion="reduced"] *::after {
 }
 
 #screen-home .mode-card.selected {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.35), rgba(251, 113, 133, 0.28));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 35%, transparent), color-mix(in srgb, var(--secondary) 28%, transparent));
   border: var(--glass-border-strong);
 }
 
@@ -1424,11 +1715,11 @@ html[data-motion="reduced"] *::after {
 
 /* Carte "Pour toi" — verre teinté rose */
 #screen-home .for-you {
-  background: rgba(225, 29, 72, 0.16);
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
-  border: 1px solid rgba(225, 29, 72, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 20px rgba(225, 29, 72, 0.18);
+  border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 20px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 /* Défi du jour — conserve le gradient rose, couche glass par-dessus + reflet spectral.
@@ -1739,10 +2030,10 @@ html[data-motion="reduced"] *::after {
 
 @keyframes heroBreathing {
   0%, 100% {
-    box-shadow: 0 0 15px rgba(225, 29, 72, 0.4), var(--shadow-md);
+    box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 40%, transparent), var(--shadow-md);
   }
   50% {
-    box-shadow: 0 0 28px rgba(225, 29, 72, 0.75), var(--shadow-lg);
+    box-shadow: 0 0 28px color-mix(in srgb, var(--primary) 75%, transparent), var(--shadow-lg);
     transform: scale(1.02);
   }
 }
@@ -1836,10 +2127,10 @@ html[data-motion="reduced"] *::after {
   gap: var(--space-md);
   padding: var(--space-md);
   margin-bottom: var(--space-md);
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.25), rgba(139, 92, 246, 0.25));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 25%, transparent), rgba(139, 92, 246, 0.25));
   border: 1.5px solid var(--primary);
   border-radius: var(--radius-lg);
-  box-shadow: 0 0 20px rgba(225, 29, 72, 0.3);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 30%, transparent);
   animation: pulse 2s infinite ease-in-out;
 }
 
@@ -1895,7 +2186,7 @@ html[data-motion="reduced"] *::after {
   background: var(--primary);
   color: #FFF;
   border-color: var(--primary);
-  box-shadow: 0 0 10px rgba(225, 29, 72, 0.5);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--primary) 50%, transparent);
 }
 
 /* ============================================================
@@ -2587,7 +2878,7 @@ html[data-motion="reduced"] *::after {
 }
 
 .cal-engine-status.is-ready { color: #86efac; border-color: rgba(34, 197, 94, .55); }
-.cal-engine-status.is-error { color: #fda4af; border-color: rgba(225, 29, 72, .7); }
+.cal-engine-status.is-error { color: #fda4af; border-color: color-mix(in srgb, var(--primary) 70%, transparent); }
 .run-engine-status { position: absolute; top: calc(var(--safe-top) + var(--space-sm)); left: var(--space-md); z-index: 5; }
 
 .run-camera-state {
@@ -2837,7 +3128,10 @@ html[data-motion="reduced"] *::after {
 }
 
 .run-ctl:active {
-  transform: scale(0.9);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 3px 8px rgba(0, 0, 0, 0.55),
+    0 1px 0 var(--carve-edge);
 }
 
 .run-controls-divider {
@@ -2848,14 +3142,14 @@ html[data-motion="reduced"] *::after {
 }
 
 .run-stop {
-  background: rgba(225, 29, 72, 0.3);
+  background: color-mix(in srgb, var(--primary) 30%, transparent);
   border: 2px solid var(--primary);
   color: #fff;
-  box-shadow: 0 0 18px rgba(225, 29, 72, 0.22);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--primary) 22%, transparent);
 }
 
 .run-stop:hover {
-  background: rgba(225, 29, 72, 0.5);
+  background: color-mix(in srgb, var(--primary) 50%, transparent);
   border-color: #fb7185;
 }
 
@@ -3444,7 +3738,7 @@ html[data-motion="reduced"] *::after {
 
 /* --- PARAMÈTRES --- */
 #screen-settings {
-  background: radial-gradient(circle at 80% 10%, rgba(225, 29, 72, 0.15) 0%, transparent 50%),
+  background: radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--primary) 15%, transparent) 0%, transparent 50%),
               radial-gradient(circle at 20% 80%, rgba(139, 92, 246, 0.15) 0%, transparent 50%),
               var(--bg);
 }
@@ -3534,7 +3828,7 @@ html[data-motion="reduced"] *::after {
 
 /* Accueil : un seul départ dominant, inspiré de la vague plutôt que d'un
    dashboard générique. Les modes restent calmes et disponibles ensuite. */
-.home-start { position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 132px; padding: var(--space-lg); overflow: hidden; color: #fff; text-align: left; background: linear-gradient(135deg, #9F1239 0%, #E11D48 58%, #BE123C 100%); border: 0; border-radius: 28px; box-shadow: 0 16px 36px rgba(225, 29, 72, .28); cursor: pointer; }
+.home-start { position: relative; display: flex; flex-direction: column; gap: 4px; width: 100%; min-height: 132px; padding: var(--space-lg); overflow: hidden; color: #fff; text-align: left; background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 70%, #000) 0%, var(--primary) 58%, color-mix(in srgb, var(--primary) 82%, #000) 100%); border: 0; border-radius: 28px; box-shadow: 0 16px 36px color-mix(in srgb, var(--primary) 28%, transparent); cursor: pointer; }
 .home-start::after { content: '🌊'; position: absolute; right: -12px; bottom: -26px; font-size: 110px; opacity: .18; transform: rotate(-12deg); }
 .home-start-kicker { font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .86; }
 .home-start-title { font-size: 25px; font-weight: 900; letter-spacing: -.04em; }
@@ -3547,7 +3841,7 @@ html[data-motion="reduced"] *::after {
 .result-coach strong { color: var(--text); }
 .result-coach-text { margin-top: 3px; color: var(--text-muted); font-size: 13px; line-height: 1.4; }
 
-.stats-progress-hero { margin: var(--space-sm) var(--space-md) 0; padding: var(--space-lg); border-radius: var(--radius-xl); background: linear-gradient(135deg, rgba(225, 29, 72, .22), var(--glass-bg)); border: var(--glass-border); }
+.stats-progress-hero { margin: var(--space-sm) var(--space-md) 0; padding: var(--space-lg); border-radius: var(--radius-xl); background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 22%, transparent), var(--glass-bg)); border: var(--glass-border); }
 .stats-progress-eyebrow { display: block; color: var(--accent-text); font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
 .stats-progress-hero h2 { margin: 6px 0; font-size: clamp(24px, 7vw, 34px); letter-spacing: -.04em; }
 .stats-progress-hero p { margin: 0; color: var(--text-muted); line-height: 1.45; }
@@ -3572,7 +3866,7 @@ html[data-motion="reduced"] *::after {
 .settings-input:focus {
   outline: none;
   border-color: var(--primary);
-  box-shadow: 0 0 15px rgba(225, 29, 72, 0.3), inset 0 1px 2px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 30%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 .settings-input::placeholder {
@@ -3708,7 +4002,7 @@ html[data-motion="reduced"] *::after {
 }
 
 @supports not (background: color-mix(in srgb, red 10%, transparent)) {
-  .camera-choice-option.is-selected { background: rgba(225, 29, 72, 0.18); }
+  .camera-choice-option.is-selected { background: color-mix(in srgb, var(--primary) 18%, transparent); }
 }
 
 @media (max-height: 720px) {
@@ -3757,7 +4051,7 @@ html[data-motion="reduced"] *::after {
 .config-danger .btn-secondary.danger {
   border-color: var(--primary);
   color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */
-  background: rgba(225, 29, 72, 0.08);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
 }
 
 /* Guide HTTPS — tokens texte thème-conscients : #22C55E/#F59E0B ne font que

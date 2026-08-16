@@ -233,6 +233,10 @@
 | DE-04 | Bouton retour universel | ✅ (automatisé : `python tests/test-back-full.py` — 24 étapes : tous les boutons, back partout, back non-stop → home, back matériel pendant le run, parcours complet caméra simulée, partage carte/vidéo, result-retry, toggles réglages, suppression détail) |
 | DE-05 | Bouton Stop unique | ✅ |
 | DE-06 | Réglages enrichis | ✅ |
+| PA-01 | Sélecteur de palette (4 pastilles, radiogroup ARIA) | ✅ |
+| PA-02 | Palette persistée + appliquée au rechargement | ✅ |
+| PA-03 | Contrastes AA des 4 palettes (audit A5b, sombre + clair) | ✅ |
+| PA-04 | Boutons tapa gravés : enfoncement < 150 ms, état visible | 🔲 device |
 | DE-07 | Sélection caméra | ✅ |
 | DE-08 | Mode "Pour toi" | ⚠️ v2 |
 | DE-09 | Calibration persistée | ✅ |

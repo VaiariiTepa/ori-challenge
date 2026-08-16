@@ -145,6 +145,45 @@ for theme, tokens in (('sombre', dark), ('clair', light)):
 step('A5 : contrastes des tokens ≥ 4.5:1 (AA) dans les 2 thèmes',
      not a11y_fail, '; '.join(a11y_fail) if a11y_fail else '')
 
+# --- A5b (2026-08-16) : contrastes PAR PALETTE (hibiscus défaut dans :root,
+#     moana/afi/fetia dans [data-palette=…], variantes claires dans
+#     [data-theme=light][data-palette=…]). Vérifié pour chaque palette :
+#     - texte blanc (boutons) sur --primary (les dégradés CTA partent de
+#       --primary vers une borne plus sombre : si le clair passe, tout passe) ;
+#     - --accent-text sur le fond sombre #0A0A0A ;
+#     - --accent-text clair sur #FAFAFA ;
+#     - --carve-text sur la borne SOMBRE de --carve-grad (worst case).
+palette_fail = []
+for pal in ['moana', 'afi', 'fetia']:
+    m = re.search(r'\[data-palette="' + pal + r'"\]\s*\{([^}]*)\}', all_css)
+    if not m:
+        palette_fail.append(f'{pal}: bloc [data-palette] introuvable')
+        continue
+    toks = tokens_of(m.group(1))
+    m_light = re.search(
+        r'\[data-theme="light"\]\[data-palette="' + pal + r'"\]\s*\{([^}]*)\}', all_css)
+    toks_light = tokens_of(m_light.group(1)) if m_light else {}
+
+    def carve_dark_stop(block):
+        g = re.search(r'--carve-grad:\s*linear-gradient\(180deg,\s*(#[0-9a-fA-F]{6})[^#]*(#[0-9a-fA-F]{6})', block)
+        return g.group(2) if g else None
+
+    checks = [
+        ('FFFFFF', toks.get('--primary'), f'{pal}: blanc/--primary'),
+        (toks.get('--accent-text'), '0A0A0A', f'{pal}: accent-text/sombre'),
+        (toks_light.get('--accent-text'), 'FAFAFA', f'{pal}: accent-text clair/#FAFAFA'),
+        (toks.get('--carve-text'), carve_dark_stop(m.group(1)), f'{pal}: carve-text/carve-sombre'),
+    ]
+    for fg, bg, label in checks:
+        if not fg or not bg:
+            palette_fail.append(f'{label}: token manquant')
+            continue
+        r = contrast(hex_to_rgb(fg), hex_to_rgb(bg))
+        if r < 4.5:
+            palette_fail.append(f'{label} = {r:.1f}:1')
+step('A5b : contrastes ≥ 4.5:1 (AA) pour les 4 palettes (sombre + clair)',
+     not palette_fail, '; '.join(palette_fail) if palette_fail else '')
+
 stat_ok = all(ok for _, ok in results)
 print(f'Statique : {sum(1 for _, ok in results if ok)}/{len(results)} OK')
 

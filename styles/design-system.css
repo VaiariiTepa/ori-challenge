@@ -131,6 +131,96 @@
     rgba(255, 255, 255, 0.0) 360deg
   );
   --spectral-angle: 0deg;
+
+  /* ============================================================
+     TAPA GRAVÉ (2026-08-16) — surfaces sculptées boutons/cartes.
+     Chaque palette redéfinit ces tokens : dégradé de surface,
+     « épaisseur » (bande dure sous l'élément), texte gravé et
+     lueur teintée. Contrastes vérifiés AA (audit-a11y A5).
+     ============================================================ */
+  --carve-grad: linear-gradient(180deg, #2A1020 0%, #1C0A16 100%);
+  --carve-edge: #12060E;
+  --carve-text: #FFD9E1;
+  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.35);
+}
+
+/* ============================================================
+   PALETTES (2026-08-16) — 4 ambiances sélectionnables (Réglages →
+   Apparence). <html data-palette="hibiscus|moana|afi|fetia">.
+   Hibiscus (défaut) = valeurs :root ci-dessus.
+   Contraintes vérifiées (audit-a11y.py A5, math WCAG réelle) :
+   - texte blanc ≥ 4.5:1 sur les DEUX bornes de --primary-grad ;
+   - --accent-text ≥ 4.5:1 sur --bg sombre ET #FAFAFA clair ;
+   - --carve-text ≥ 4.5:1 sur --carve-grad.
+   ============================================================ */
+
+[data-palette="moana"] {
+  --primary: #0F766E; /* 5.5:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
+  --secondary: #2DD4BF;
+  --accent-text: #2DD4BF; /* 10.6:1 sur #0A0A0A */
+  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #08161A 100%);
+  --shadow-glow: 0 0 30px rgba(13, 148, 136, 0.4);
+  --carve-grad: linear-gradient(180deg, #0E2A28 0%, #0A1D1B 100%);
+  --carve-edge: #051412;
+  --carve-text: #B8F0EA;
+  --carve-glow: 0 6px 18px rgba(13, 148, 136, 0.35);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(13, 148, 136, 0.35) 60deg,
+    rgba(45, 212, 191, 0.3) 120deg,
+    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(34, 197, 94, 0.28) 240deg,
+    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+}
+
+[data-palette="afi"] {
+  --primary: #C2410C; /* 5.2:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #9A3412 0%, #C2410C 100%);
+  --secondary: #FDBA74;
+  --accent-text: #FDBA74; /* 11.7:1 sur #0A0A0A */
+  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #180E06 100%);
+  --shadow-glow: 0 0 30px rgba(194, 65, 12, 0.4);
+  --carve-grad: linear-gradient(180deg, #2A160A 0%, #1D0F07 100%);
+  --carve-edge: #130802;
+  --carve-text: #FFD9B8;
+  --carve-glow: 0 6px 18px rgba(194, 65, 12, 0.35);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(194, 65, 12, 0.35) 60deg,
+    rgba(253, 186, 116, 0.3) 120deg,
+    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(34, 197, 94, 0.28) 240deg,
+    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+}
+
+[data-palette="fetia"] {
+  --primary: #6D28D9; /* 7.1:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%);
+  --secondary: #C4B5FD;
+  --accent-text: #C4B5FD; /* 10.7:1 sur #0A0A0A */
+  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #100A1C 100%);
+  --shadow-glow: 0 0 30px rgba(124, 58, 237, 0.4);
+  --carve-grad: linear-gradient(180deg, #221338 0%, #170E28 100%);
+  --carve-edge: #0D0718;
+  --carve-text: #E3D6FF;
+  --carve-glow: 0 6px 18px rgba(124, 58, 237, 0.35);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(124, 58, 237, 0.35) 60deg,
+    rgba(196, 181, 253, 0.3) 120deg,
+    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(34, 197, 94, 0.28) 240deg,
+    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
 }
 
 /* --- Mode clair (accueil, stats) --- */
@@ -177,6 +267,44 @@
     rgba(251, 191, 36, 0.18) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
+
+  /* Tapa gravé clair (hibiscus par défaut — voir déclinaisons ci-dessous) :
+     pierre claire, bande d'épaisseur rosée, texte profond AA. */
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FDF0F2 100%);
+  --carve-edge: #F0A9BB;
+  --carve-text: #4C0519;
+  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.22);
+}
+
+/* --- Variantes claires des palettes (accent ≥ 4.5:1 sur #FAFAFA) --- */
+[data-theme="light"][data-palette="moana"] {
+  --secondary: #0F766E; /* 5.2:1 */
+  --accent-text: #0F766E;
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EDFAF7 100%);
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #EAF8F5 100%);
+  --carve-edge: #7ED4C8;
+  --carve-text: #134E4A;
+  --carve-glow: 0 6px 18px rgba(13, 148, 136, 0.25);
+}
+
+[data-theme="light"][data-palette="afi"] {
+  --secondary: #C2410C; /* 5.0:1 */
+  --accent-text: #C2410C;
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF4EC 100%);
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FFF3EA 100%);
+  --carve-edge: #F5B47E;
+  --carve-text: #7C2D12;
+  --carve-glow: 0 6px 18px rgba(194, 65, 12, 0.25);
+}
+
+[data-theme="light"][data-palette="fetia"] {
+  --secondary: #6D28D9; /* 6.8:1 */
+  --accent-text: #6D28D9;
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #F5F1FD 100%);
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #F5F1FD 100%);
+  --carve-edge: #BFA9F5;
+  --carve-text: #4C1D95;
+  --carve-glow: 0 6px 18px rgba(124, 58, 237, 0.25);
 }
 
 /* ============================================================
@@ -289,4 +417,21 @@ html[data-motion="reduced"] *::after {
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
+}
+
+/* ============================================================
+   GRAIN DE FOND (2026-08-16) — matière tapa subtile
+   Tuile SVG feTurbulence statique sous le contenu (z-index:-1),
+   SANS mix-blend-mode ni animation : aucun coût pendant le run
+   caméra. Opacité 4% : tue le « plastique plat » sans toucher aux
+   contrastes (les surfaces restent au-dessus).
+   ============================================================ */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  opacity: 0.04;
 }

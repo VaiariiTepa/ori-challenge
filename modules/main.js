@@ -317,6 +317,16 @@ function init() {
   initPackSheet();
   initOnboarding();
 
+  // Haptique de pression (2026-08-16) : 8ms au toucher de tout élément
+  // interactif, synchronisée avec l'état pressé CSS (règle NN/g < 100ms).
+  // Respecte le toggle « Retour haptique » des Réglages. Les bursts de
+  // packs (packs.js) gardent leur motif propre, plus long.
+  document.addEventListener('pointerdown', (e) => {
+    if (getSettings().haptics === false) return;
+    const target = e.target.closest('button, [role="radio"], [role="switch"]');
+    if (target && typeof navigator.vibrate === 'function') navigator.vibrate(8);
+  }, { passive: true });
+
   document.addEventListener('ori-storage-error', (event) => {
     if (event.detail?.kind === 'history') showToast('Score non sauvegardé : stockage local indisponible.');
   });
