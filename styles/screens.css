@@ -672,20 +672,20 @@
 
 /* Forward : slide depuis la droite */
 .screen-enter-forward {
-  animation: slideInFromRight var(--dur-default) var(--ease-out);
+  animation: slideInFromRight var(--dur-normal) var(--ease-out);
 }
 
 .screen-exit-forward {
-  animation: slideOutToRight var(--dur-default) var(--ease-in);
+  animation: slideOutToRight var(--dur-normal) var(--ease-in);
 }
 
 /* Back : slide depuis la gauche */
 .screen-enter-back {
-  animation: slideInFromLeft var(--dur-default) var(--ease-out);
+  animation: slideInFromLeft var(--dur-normal) var(--ease-out);
 }
 
 .screen-exit-back {
-  animation: slideOutToLeft var(--dur-default) var(--ease-in);
+  animation: slideOutToLeft var(--dur-normal) var(--ease-in);
 }
 
 /* Fade : splash → home */

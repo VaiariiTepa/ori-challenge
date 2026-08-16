@@ -21,7 +21,7 @@
 // modification d'un module/CSS/HTML change ce hash → nouveau cache →
 // les caches obsolètes sont purgés à l'activation. Plus jamais de
 // bump manuel « v25 ».
-const CACHE = 'ori-challenge-vd0e614ab33';
+const CACHE = 'ori-challenge-v21c30c64eb';
 const SHELL = [
   './',
   './index.html',

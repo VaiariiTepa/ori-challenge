@@ -60,7 +60,6 @@
   --space-2xl: 48px;
 
   /* --- Bordures (PLAN-REFONTE §7) --- */
-  --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 14px;   /* boutons */
   --radius-xl: 24px;
@@ -75,14 +74,11 @@
   /* --- Durées (PLAN-REFONTE §9.6, DESIGN-SYSTEM §1.3) --- */
   --dur-fast: 150ms;
   --dur-normal: 300ms;
-  --dur-default: 300ms;
   --dur-slow: 500ms;
-  --dur-hero: 700ms;
 
   /* --- Easings (springs M3 approximés CSS) --- */
   --ease-spring-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-spring-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-spring-fast: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
@@ -90,7 +86,6 @@
   /* --- Layout --- */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --header-h: 56px;
   /* Largeur max du contenu sur tablette/desktop : sans elle, les cartes
      s'étirent pleine largeur au-delà de la zone de lecture confortable.
      Appliqué via le breakpoint desktop (screens.css) à tous les écrans

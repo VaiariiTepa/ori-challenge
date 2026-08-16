@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)));
+
 const CHECK = process.argv.includes('--check');
 
 /* ---------- 1. Découverte des sources ---------- */
@@ -57,11 +58,13 @@ function readdirSafe(p) {
 // Hash du contenu (pas des noms) : toute modification d'un fichier source
 // change le hash → nouveau cache → purge des anciens à l'activation.
 // On hash aussi le template SW : une logique modifiée invalide le cache.
-function contentHash() {
+// `indexHtmlFinal` (optionnel) = index.html APRÈS injection modulepreload :
+// le hash doit refléter le fichier réellement servi, pas l'état pré-injection.
+function contentHash(indexHtmlFinal) {
   const hash = createHash('sha256');
   const files = [];
   for (const css of CSS_ORDER) files.push(`styles/${css}`);
-  files.push('index.html', 'manifest.json', 'sw.template.js');
+  files.push('manifest.json', 'sw.template.js', 'index.template.html');
   for (const f of readdirSafe(join(ROOT, 'modules')).filter((f) => f.endsWith('.js')).sort()) {
     files.push(`modules/${f}`);
   }
@@ -81,6 +84,10 @@ function contentHash() {
     hash.update(rel);
     hash.update(readFileSync(p));
   }
+  // index.html : on hache le contenu FINAL (avec modulepreload injecté) si
+  // fourni, sinon celui sur disque — garantit l'idempotence du --check.
+  hash.update('index.html');
+  hash.update(indexHtmlFinal ?? readFileSync(join(ROOT, 'index.html')));
   return hash.digest('hex').slice(0, 10);
 }
 
@@ -111,7 +118,43 @@ function buildCssBundle() {
   return parts.join('\n\n') + '\n';
 }
 
-/* ---------- 5. Génération sw.js ---------- */
+/* ---------- 5. Fermeture transitive des imports (modulepreload) ---------- */
+
+// Résout la fermeture transitive des imports relatifs depuis main.js : le
+// navigateur télécharge les modules ESM en cascade (chaque module découvre
+// ses imports APRÈS son propre fetch). <link rel="modulepreload"> au parse
+// de l'HTML lance TOUS les fetch en parallèle dès le début → boot plus rapide
+// sans bundler (P4 — alternative esbuild). Retourne les chemins './modules/x.js'.
+function resolveModuleGraph() {
+  const seen = new Set();
+  const visit = (modPath) => {
+    const src = readFileSync(modPath, 'utf8');
+    for (const m of src.matchAll(/from '(\.\/[^']+)'/g)) {
+      const imp = m[1].replace(/^\/\//, '/');
+      const p = join(dirname(modPath), imp);
+      if (p.endsWith('.js') && !seen.has(p)) {
+        seen.add(p);
+        visit(p);
+      }
+    }
+  };
+  visit(join(ROOT, 'modules', 'main.js'));
+  // Chemins relatifs pour le <link> (normalisés '/').
+  return [...seen]
+    .filter((p) => p.startsWith(join(ROOT, 'modules')))
+    .map((p) => './' + p.slice(ROOT.length + 1).replace(/\\/g, '/'))
+    .sort();
+}
+
+// Bloc <link rel="modulepreload"> inséré dans index.html juste avant le
+// <script type="module">. Idempotent : dépend uniquement des sources.
+function buildModulePreloadBlock() {
+  const mods = resolveModuleGraph();
+  const links = mods.map((m) => `  <link rel="modulepreload" href="${m}">`).join('\n');
+  return `  <!-- Préchargement parallèle des modules ESM (généré par build.js) :\n       sans bundler, le navigateur découvrirait la cascade d'imports en\n       séquence ; modulepreload lance tous les fetch dès le parse de l'HTML. -->\n${links}`;
+}
+
+/* ---------- 6. Génération sw.js ---------- */
 
 function buildSw(version, shell) {
   const tmpl = readFileSync(join(ROOT, 'sw.template.js'), 'utf8');
@@ -123,14 +166,31 @@ function buildSw(version, shell) {
 
 /* ---------- Exécution ---------- */
 
-const version = contentHash();
+// index.html est généré depuis index.template.html (placeholder
+// __MODULE_PRELOAD__) : aucune manipulation regex fragile, le résultat ne
+// dépend que des sources → strictement idempotent.
+const INDEX_PLACEHOLDER = '__MODULE_PRELOAD__';
+function buildIndexHtml() {
+  const preloadBlock = buildModulePreloadBlock();
+  const tmpl = readFileSync(join(ROOT, 'index.template.html'), 'utf8');
+  if (!tmpl.includes(INDEX_PLACEHOLDER)) {
+    throw new Error('[build] index.template.html : placeholder __MODULE_PRELOAD__ introuvable');
+  }
+  return tmpl.replace(INDEX_PLACEHOLDER, preloadBlock);
+}
+const indexHtml = buildIndexHtml();
+
+// Le hash est calculé sur l'index.html FINAL (modulepreload inclus) — sinon
+// l'ordre build→hash→écriture rendrait le --check non idempotent.
+const version = contentHash(indexHtml);
 const shell = buildShell();
 const sw = buildSw(version, shell);
 const cssBundle = buildCssBundle();
 
 const artifacts = {
   'sw.js': sw,
-  'styles/app.css': cssBundle
+  'styles/app.css': cssBundle,
+  'index.html': indexHtml
 };
 
 if (CHECK) {
@@ -143,7 +203,11 @@ if (CHECK) {
       continue;
     }
     const current = readFileSync(p, 'utf8');
-    if (current !== expected) {
+    // Comparaison insensible aux fins de ligne (CRLF/LF) : un checkout git
+    // avec autocrlf=true ne doit pas casser l'idempotence du check. Le build
+    // écrit en LF, mais le diff git peut avoir introduit des CRLF.
+    const norm = (s) => s.replace(/\r\n/g, '\n');
+    if (norm(current) !== norm(expected)) {
       console.error(`[build:check] PÉRIMÉ : ${rel} — lance « npm run build »`);
       ok = false;
     }

@@ -661,6 +661,39 @@
 
   <div class="toast" id="toast" role="status"></div>
 
+    <!-- Préchargement parallèle des modules ESM (généré par build.js) :
+       sans bundler, le navigateur découvrirait la cascade d'imports en
+       séquence ; modulepreload lance tous les fetch dès le parse de l'HTML. -->
+  <link rel="modulepreload" href="./modules/audio.js">
+  <link rel="modulepreload" href="./modules/calibration.js">
+  <link rel="modulepreload" href="./modules/camera-controller.js">
+  <link rel="modulepreload" href="./modules/challenge.js">
+  <link rel="modulepreload" href="./modules/confirm.js">
+  <link rel="modulepreload" href="./modules/fun.js">
+  <link rel="modulepreload" href="./modules/history.js">
+  <link rel="modulepreload" href="./modules/magic.js">
+  <link rel="modulepreload" href="./modules/modal.js">
+  <link rel="modulepreload" href="./modules/modes.js">
+  <link rel="modulepreload" href="./modules/move-types.js">
+  <link rel="modulepreload" href="./modules/onboarding.js">
+  <link rel="modulepreload" href="./modules/packs.js">
+  <link rel="modulepreload" href="./modules/pose-scheduler.js">
+  <link rel="modulepreload" href="./modules/pose-state.js">
+  <link rel="modulepreload" href="./modules/pose-worker-client.js">
+  <link rel="modulepreload" href="./modules/pwa.js">
+  <link rel="modulepreload" href="./modules/router.js">
+  <link rel="modulepreload" href="./modules/rythme.js">
+  <link rel="modulepreload" href="./modules/session-core.js">
+  <link rel="modulepreload" href="./modules/settings.js">
+  <link rel="modulepreload" href="./modules/share.js">
+  <link rel="modulepreload" href="./modules/state.js">
+  <link rel="modulepreload" href="./modules/stats.js">
+  <link rel="modulepreload" href="./modules/storage.js">
+  <link rel="modulepreload" href="./modules/toast.js">
+  <link rel="modulepreload" href="./modules/transform.js">
+  <link rel="modulepreload" href="./modules/video.js">
+  <link rel="modulepreload" href="./modules/views.js">
+  <link rel="modulepreload" href="./modules/visibility-pause.js">
   <script type="module" src="modules/main.js"></script>
 </body>
 </html>

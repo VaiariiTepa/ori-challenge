@@ -62,7 +62,6 @@
   --space-2xl: 48px;
 
   /* --- Bordures (PLAN-REFONTE §7) --- */
-  --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 14px;   /* boutons */
   --radius-xl: 24px;
@@ -77,14 +76,11 @@
   /* --- Durées (PLAN-REFONTE §9.6, DESIGN-SYSTEM §1.3) --- */
   --dur-fast: 150ms;
   --dur-normal: 300ms;
-  --dur-default: 300ms;
   --dur-slow: 500ms;
-  --dur-hero: 700ms;
 
   /* --- Easings (springs M3 approximés CSS) --- */
   --ease-spring-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-spring-standard: cubic-bezier(0.2, 0, 0, 1);
-  --ease-spring-fast: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
@@ -92,7 +88,6 @@
   /* --- Layout --- */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --header-h: 56px;
   /* Largeur max du contenu sur tablette/desktop : sans elle, les cartes
      s'étirent pleine largeur au-delà de la zone de lecture confortable.
      Appliqué via le breakpoint desktop (screens.css) à tous les écrans
@@ -833,6 +828,12 @@ html[data-motion="reduced"] *::after {
   box-shadow: 0 0 14px rgba(34, 197, 94, 0.4), var(--glass-inner-glow);
 }
 
+/* Utilité globale (utilisée par tous les écrans : overlay, résultats, …) —
+   déplacée depuis feature2.css (P4 : cohérence de placement). */
+.hidden {
+  display: none !important;
+}
+
 /* ===== screens.css (source) ===== */
 
 /* ============================================================
@@ -1509,20 +1510,20 @@ html[data-motion="reduced"] *::after {
 
 /* Forward : slide depuis la droite */
 .screen-enter-forward {
-  animation: slideInFromRight var(--dur-default) var(--ease-out);
+  animation: slideInFromRight var(--dur-normal) var(--ease-out);
 }
 
 .screen-exit-forward {
-  animation: slideOutToRight var(--dur-default) var(--ease-in);
+  animation: slideOutToRight var(--dur-normal) var(--ease-in);
 }
 
 /* Back : slide depuis la gauche */
 .screen-enter-back {
-  animation: slideInFromLeft var(--dur-default) var(--ease-out);
+  animation: slideInFromLeft var(--dur-normal) var(--ease-out);
 }
 
 .screen-exit-back {
-  animation: slideOutToLeft var(--dur-default) var(--ease-in);
+  animation: slideOutToLeft var(--dur-normal) var(--ease-in);
 }
 
 /* Fade : splash → home */
@@ -1606,7 +1607,7 @@ html[data-motion="reduced"] *::after {
 }
 
 #screen-home.active .home-footer {
-  animation: modeIn var(--dur-default) var(--ease-smooth) both;
+  animation: modeIn var(--dur-normal) var(--ease-smooth) both;
   animation-delay: 0.55s;
 }
 
@@ -2672,10 +2673,6 @@ html[data-motion="reduced"] *::after {
   color: var(--text-muted);
 }
 
-.hidden {
-  display: none !important;
-}
-
 /* ===== feature5.css (source) ===== */
 
 /* ============================================================
@@ -3284,7 +3281,7 @@ html[data-motion="reduced"] *::after {
   z-index: 500;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-default) var(--ease-out);
+  transition: opacity var(--dur-normal) var(--ease-out);
 }
 
 .onboarding-overlay.open {

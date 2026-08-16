@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <!-- user-scalable=no supprimé : axe (meta-viewport, critical) + WCAG 1.4.4
+       exigent le zoom 200 %. Le layout reste "viewport-fit=cover" (iPhone). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0A0A">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ori Challenge">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
+  <title>Ori Challenge</title>
+
+  <!--
+    Content-Security-Policy (§14) — recensement exhaustif 2026-08-07 :
+      default-src 'self'          → tout vient de l'origine par défaut
+      script-src 'self' 'wasm-unsafe-eval'
+        → modules ESM locaux + WASM MediaPipe instancié depuis vendor/ (local,
+          pas de CDN). 'wasm-unsafe-eval' ≠ 'unsafe-eval' (pas d'eval/Function).
+      style-src 'self' https://fonts.googleapis.com ; style-src-attr 'unsafe-inline'
+        → CSS locaux + Google Fonts. 'unsafe-inline' limité AUX ATTRIBUTS style
+        (style-src-attr : attributs statiques d'index.html + cssText de packs.js),
+        jamais aux feuilles de style ni aux scripts — le CSSOM (el.style.x = …)
+        n'est pas soumis à la CSP.
+      font-src 'self' data: https://fonts.gstatic.com → woff2 Google Fonts
+      img-src 'self' data: blob:   → canvas/partage (pas d'img externe)
+      media-src 'self' blob:        → replays vidéo via ObjectURL (blob:)
+      connect-src 'self'            → fetch WASM + .task MediaPipe (local)
+      worker-src 'self'             → service worker sw.js
+      manifest-src 'self'           → manifest.json
+      object-src 'none' base-uri 'self' form-action 'self' → durcissement
+    Aucun CDN runtime : MediaPipe est vendored (vendor/mediapipe/0.10.14/).
+    Seule dépendance réseau : Google Fonts (non bloquante, fallback système).
+  -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+
+  <!-- PWA : source unique du manifest (PW-01) -->
+  <link rel="manifest" href="manifest.json">
+  <!-- Icône d'écran d'accueil iOS (plein-bord 180×180, iOS applique son masque) -->
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
+  <link rel="icon" href="favicon.ico" sizes="any">
+
+  <!-- 7 feuilles CSS bundlées par build.js → styles/app.css (P4) -->
+  <link rel="stylesheet" href="styles/app.css">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Affecte le filter de réfraction liquide (fond subtil, refonte iOS 26) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <filter id="liquid-glitch" x="0%" y="0%" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.006 0.01" numOctaves="2"
+          seed="7" result="noise" />
+        <feDisplacementMap in="SourceGraphic" in2="noise" scale="14"
+          xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <!-- ==================== SPLASH ==================== -->
+  <section id="screen-splash" class="screen active">
+    <div class="splash-inner">
+      <div class="splash-logo" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+          <defs>
+            <linearGradient id="wave-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#E11D48"/>
+              <stop offset="100%" stop-color="#FB7185"/>
+            </linearGradient>
+          </defs>
+          <path class="logo-path" d="M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"
+                fill="none" stroke="url(#wave-grad)" stroke-width="8" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <h1 class="splash-title">Fa'arapu</h1>
+      <p class="splash-tagline">Compte ton fa'arapu.</p>
+      <div class="splash-loader" role="progressbar" aria-label="Chargement">
+        <div class="splash-loader-fill"></div>
+      </div>
+    </div>
+    <!-- Fallback statique : main.js surcharge avec VERSION (source unique settings.js) -->
+    <div class="splash-version">v0.3.0</div>
+  </section>
+
+  <!-- ==================== HOME ==================== -->
+  <section id="screen-home" class="screen">
+    <div class="home-refraction" aria-hidden="true"></div>
+    <header class="home-header">
+      <div class="home-brand">
+        <span class="home-brand-title">Fa'arapu</span>
+        <span class="home-brand-sub">Ori Challenge</span>
+      </div>
+      <button class="btn-icon" data-action="settings" aria-label="Réglages">⚙️</button>
+    </header>
+
+    <div class="home-scroll">
+      <!-- Zone Hero : Défi du jour & Recommandation -->
+      <div class="home-hero">
+        <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
+          <div class="daily-header-row">
+            <span class="daily-label">🌺 Défi du jour</span>
+            <span class="daily-badge">Sprint</span>
+          </div>
+          <span class="daily-title" id="daily-title">—</span>
+          <span class="daily-hint" id="daily-hint">Ta dose d'ori du jour 🌺</span>
+        </button>
+
+        <!-- Mode "Pour toi" (recommandation dynamique) -->
+        <button class="mode-card for-you hidden" id="for-you" aria-label="Mode recommandé"></button>
+      </div>
+
+      <!-- Titre de section -->
+      <div class="home-section-head">
+        <h2 class="home-section-title">Modes de jeu</h2>
+      </div>
+
+      <!-- Liste des modes (verticale, sans scroll horizontal) -->
+      <div class="mode-strip" id="mode-strip"></div>
+    </div>
+
+    <nav class="home-footer glass-spectral-anim" aria-label="Navigation">
+      <span class="glass-shimmer" aria-hidden="true"></span>
+      <button class="nav-item" data-action="nav-stats" aria-label="Stats">
+        <span class="nav-icon">📊</span>
+        <span>Stats</span>
+      </button>
+      <button class="nav-item" data-action="nav-history" aria-label="Historique">
+        <span class="nav-icon">🕘</span>
+        <span>Historique</span>
+      </button>
+      <button class="nav-item" data-action="nav-magic" aria-label="Magique">
+        <span class="nav-icon">✨</span>
+        <span>Magique</span>
+      </button>
+    </nav>
+  </section>
+
+  <!-- ==================== CONFIG CHALLENGE ==================== -->
+  <section id="screen-config" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="config-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title" id="config-mode-title">Ori Challenge</span>
+        <span class="config-record" id="config-record">—</span>
+      </div>
+    </header>
+
+    <div class="config-scroll">
+      <div class="config-section">
+        <label class="config-label">Type de tempo</label>
+        <div class="pill-group" id="config-tempo"></div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Durée</label>
+        <div class="pill-group" id="config-duration"></div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Vitesse</label>
+        <div class="pill-group" id="config-speed"></div>
+      </div>
+
+      <div class="config-row">
+        <div class="config-row-text">
+          <span class="config-row-title">Mode Magique</span>
+          <span class="config-row-sub">Effets visuels pendant le run</span>
+        </div>
+        <button class="toggle" id="config-magic" role="switch" aria-checked="false" aria-label="Mode Magique"></button>
+      </div>
+    </div>
+
+    <div class="config-footer">
+      <button class="btn-primary" id="config-cta">Lancer</button>
+    </div>
+  </section>
+
+  <!-- ==================== CONFIG RYTHMÉ ==================== -->
+  <section id="screen-rythme-config" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="rythme-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title" id="rythme-mode-title">Rythmé</span>
+        <span class="config-record" id="rythme-record">—</span>
+      </div>
+    </header>
+
+    <div class="config-scroll">
+      <div class="config-section">
+        <label class="config-label">Piste</label>
+        <div class="pill-group" id="rythme-track"></div>
+        <input type="file" id="rythme-file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm,audio/aac,audio/flac,.m4a,.mp3,.wav,.ogg" style="display:none" aria-label="Importer une musique">
+        <p class="config-hint" id="rythme-file-msg">3 pistes par défaut ou importe ta propre musique.</p>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Passage</label>
+        <div class="config-loop" id="rythme-loop"></div>
+        <p class="config-hint" id="rythme-loop-info">Lecture de la piste en entier.</p>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Durée</label>
+        <div class="pill-group" id="rythme-duration"></div>
+      </div>
+
+      <div class="config-row">
+        <div class="config-row-text">
+          <span class="config-row-title">Mode Magique</span>
+          <span class="config-row-sub">Effets visuels pendant le run</span>
+        </div>
+        <button class="toggle" id="rythme-magic" role="switch" aria-checked="true" aria-label="Mode Magique"></button>
+      </div>
+    </div>
+
+    <div class="config-footer">
+      <button class="btn-primary" id="rythme-cta">Lancer</button>
+    </div>
+  </section>
+
+  <!-- ==================== CONFIG FUN ==================== -->
+  <section id="screen-fun-config" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="fun-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title" id="fun-mode-title">Fun</span>
+        <span class="config-record" id="fun-record">—</span>
+      </div>
+    </header>
+
+    <div class="config-scroll">
+      <div class="config-section">
+        <label class="config-label">Durée</label>
+        <div class="pill-group" id="fun-duration"></div>
+      </div>
+
+      <div class="config-note">
+        <p>🎭 <strong>Danse libre</strong> — pas de comptage de fa’arapu.</p>
+        <p>✨ Mode Magique <strong>toujours actif</strong> (effets ×2).</p>
+        <p>🏆 Accumule des <strong>points Fun</strong> : complexité × vitesse × variété.</p>
+      </div>
+    </div>
+
+    <div class="config-footer">
+      <button class="btn-primary" id="fun-cta">Lancer</button>
+    </div>
+  </section>
+
+  <!-- ==================== CALIBRATION ==================== -->
+  <section id="screen-calibration" class="screen">
+    <div class="portrait-camera-frame" id="cal-frame">
+      <div class="cal-host" id="cal-video-host"></div>
+      <div class="cal-topbar">
+        <button class="btn-icon" id="cal-back" aria-label="Retour">←</button>
+        <div class="cal-camera-control" role="group" aria-label="Caméra utilisée">
+          <span class="cal-camera-state" id="cal-camera-state" aria-live="polite">Frontale</span>
+          <button class="btn-icon" id="cal-flip" aria-label="Changer de caméra">🔄</button>
+        </div>
+      </div>
+      <div class="cal-hud">
+        <div class="cal-progress" id="cal-progress">0/3</div>
+        <div class="cal-checks">
+          <span class="cal-check" data-check="pose" role="img" aria-label="Posture détectée">🧍</span>
+          <span class="cal-check" data-check="angle" role="img" aria-label="Angle vérifié">📐</span>
+          <span class="cal-check" data-check="frame" role="img" aria-label="Cadrage vérifié">🖼️</span>
+          <span class="cal-check" data-check="light" role="img" aria-label="Lumière vérifiée">💡</span>
+          <span class="cal-check" data-check="still" role="img" aria-label="Stabilité vérifiée">🧘</span>
+        </div>
+        <div class="cal-engine-status" id="cal-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
+        <div class="cal-guide" id="cal-guide">
+          <strong>Calibration en 4 repères</strong>
+          <ol id="cal-guide-list"></ol>
+        </div>
+        <p class="cal-status" id="cal-status" role="status" aria-live="polite" aria-atomic="true">Préparation…</p>
+        <div class="cal-actions">
+          <button class="btn-secondary" id="cal-skip" disabled aria-disabled="true">Utiliser la calibration existante</button>
+          <button class="btn-secondary hidden" id="cal-retry">Réessayer</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== COUNTDOWN ==================== -->
+  <section id="screen-countdown" class="screen">
+    <div class="countdown-num" id="countdown-num">3</div>
+  </section>
+
+  <!-- ==================== RUN ==================== -->
+  <section id="screen-run" class="screen">
+      <div class="run-stage" id="run-stage">
+        <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
+        <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
+        <div class="run-wave hidden" id="run-wave" aria-hidden="true">
+          <canvas id="run-wave-canvas"></canvas>
+        </div>
+        <div class="run-score-panel" aria-label="Score en direct">
+          <div class="run-score" id="run-score">0</div>
+          <div class="run-label" id="run-label">FA'ARAPU</div>
+        </div>
+        <div class="run-timer" id="run-timer">15.0s</div>
+        <div class="run-controls" role="group" aria-label="Commandes du live">
+          <div class="run-controls-glass">
+            <button class="magic-live hidden run-ctl" id="magic-live" role="switch" aria-checked="false" aria-label="Mode Magique">✨</button>
+            <button class="btn-icon run-ctl" id="magic-packs" data-pack-open aria-label="Choisir le pack d'effets">🎨</button>
+            <span class="run-camera-state" id="run-camera-state" aria-live="polite">Frontale</span>
+            <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra">🔄</button>
+            <span class="run-controls-divider" aria-hidden="true"></span>
+            <button class="btn-icon run-ctl run-stop" id="run-stop" aria-label="Arrêter">■</button>
+          </div>
+        </div>
+      </div>
+  </section>
+
+  <!-- ==================== RÉSULTAT ==================== -->
+  <section id="screen-result" class="screen">
+    <div class="result-scroll">
+      <div class="result-mode" id="result-mode">—</div>
+      <div class="result-score-wrap">
+        <div class="result-score" id="result-score">0</div>
+        <div class="result-label" id="result-label">fa'arapu</div>
+      </div>
+      <div class="result-record hidden" id="result-record">🏆 Nouveau record !</div>
+
+      <div class="result-replay hidden" id="result-replay">
+        <video id="replay-video" playsinline muted loop></video>
+        <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+      </div>
+      <p class="result-replay-empty hidden" id="result-replay-empty">Replay indisponible. Ton score est conservé.</p>
+
+      <div class="result-stats">
+        <div class="stat-row"><span>Cadence</span><span id="result-cadence">—</span></div>
+        <div class="stat-row"><span>Régularité</span><span id="result-regularite">—</span></div>
+        <div class="stat-row"><span>Session</span><span id="result-tempo">—</span></div>
+        <div class="stat-row"><span>Replay audio</span><span id="result-audio">—</span></div>
+      </div>
+
+      <div class="result-actions">
+        <button class="btn-primary" id="result-retry">Rejouer</button>
+        <button class="btn-secondary" id="result-home">Accueil</button>
+      </div>
+
+      <div class="result-share">
+        <button class="btn-secondary" id="share-card">🖼️ Partager carte</button>
+        <button class="btn-secondary" id="share-video">📤 Partager vidéo</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== STATS ==================== -->
+  <section id="screen-stats" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="stats-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title">Stats</span>
+        <span class="config-record">Ta progression</span>
+      </div>
+    </header>
+
+    <div class="stats-scroll">
+      <div class="stats-overview" id="stats-overview"></div>
+      <div class="stats-empty-state hidden" id="stats-empty" role="status" aria-live="polite">
+        <span class="empty-icon" aria-hidden="true">🌺</span>
+        <p>Ta progression commencera ici.</p>
+        <p class="empty-hint">Lance une première session pour découvrir tes records et tes succès.</p>
+        <button class="btn-primary" id="stats-empty-start">Lancer mon premier Sprint</button>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Progression</label>
+        <div class="stats-chart" id="stats-chart">
+          <canvas id="stats-canvas"></canvas>
+        </div>
+        <div class="pill-group" id="stats-range"></div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Succès · <span id="stats-ach-pct">0%</span></label>
+        <div class="stats-achievements" id="stats-achievements"></div>
+      </div>
+
+      <div class="result-actions">
+        <button class="btn-secondary" id="stats-export">📥 Export CSV</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== HISTORIQUE ==================== -->
+  <section id="screen-history" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="history-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title">Historique</span>
+        <span class="config-record">Sessions passées</span>
+      </div>
+    </header>
+
+    <div class="history-scroll">
+      <div class="pill-group history-filters" id="history-filters"></div>
+      <div class="history-list" id="history-list"></div>
+    </div>
+  </section>
+
+  <!-- ==================== DÉTAIL SESSION ==================== -->
+  <section id="screen-history-detail" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="detail-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title" id="detail-mode">—</span>
+        <span class="config-record" id="detail-date">—</span>
+      </div>
+      <button class="btn-icon" id="detail-fullscreen" aria-label="Plein écran">⛶</button>
+    </header>
+
+    <div class="history-detail-scroll">
+      <div class="detail-video hidden" id="detail-video">
+        <video id="detail-video-el" controls playsinline></video>
+      </div>
+      <p class="detail-video-empty hidden" id="detail-video-empty">Replay vidéo indisponible : la session et le score sont conservés.</p>
+      <div class="result-stats">
+        <div class="stat-row"><span>Cadence</span><span id="detail-cadence">—</span></div>
+        <div class="stat-row"><span>Régularité</span><span id="detail-regularite">—</span></div>
+        <div class="stat-row"><span>Durée</span><span id="detail-duree">—</span></div>
+      </div>
+      <button class="btn-secondary" id="detail-delete">🗑️ Supprimer cette session</button>
+    </div>
+  </section>
+
+  <!-- ==================== PARAMÈTRES ==================== -->
+  <section id="screen-settings" class="screen">
+    <header class="config-header">
+      <button class="btn-icon" id="settings-back" aria-label="Retour">←</button>
+      <div class="config-title-wrap">
+        <span class="config-title">Réglages</span>
+        <span class="config-record" id="set-version">—</span>
+      </div>
+    </header>
+
+    <div class="settings-scroll">
+      <div class="config-section">
+        <label class="config-label">Calibration</label>
+        <div class="settings-row">
+          <div class="config-row-text">
+            <span class="config-row-title">État</span>
+            <span class="config-row-sub" id="set-cal-status">—</span>
+          </div>
+        </div>
+        <div class="settings-btns">
+          <button class="btn-secondary" id="set-recal">Re-calibrer</button>
+          <button class="btn-secondary" id="set-cal-reset">Réinitialiser</button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Mode Magique</label>
+        <button class="settings-row pack-row" data-pack-open aria-label="Choisir le pack d'effets">
+          <div class="config-row-text">
+            <span class="config-row-title">Pack d'effets</span>
+            <span class="config-row-sub" id="set-pack-label">Étoiles</span>
+          </div>
+          <span class="mode-card-chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Audio</label>
+        <div class="settings-row">
+          <span class="config-row-title">Sons et guidage</span>
+          <button class="toggle" id="set-sound" role="switch" aria-checked="true" aria-label="Sons et guidage"></button>
+        </div>
+        <div class="settings-row">
+          <span class="config-row-title">Vibrations</span>
+          <button class="toggle" id="set-haptics" role="switch" aria-checked="true" aria-label="Vibrations"></button>
+        </div>
+        <label class="settings-range-row" for="set-music-volume">
+          <span class="config-row-text"><span class="config-row-title">Volume musique</span><span class="config-row-sub" id="set-music-volume-value">90%</span></span>
+          <input id="set-music-volume" type="range" min="0" max="100" step="5" value="90" aria-label="Volume musique">
+        </label>
+        <label class="settings-range-row" for="set-effects-volume">
+          <span class="config-row-text"><span class="config-row-title">Volume effets</span><span class="config-row-sub" id="set-effects-volume-value">100%</span></span>
+          <input id="set-effects-volume" type="range" min="0" max="100" step="5" value="100" aria-label="Volume effets">
+        </label>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Vidéo</label>
+        <div class="settings-row">
+          <span class="config-row-title">Créer un replay vidéo</span>
+          <button class="toggle" id="set-record-replay" role="switch" aria-checked="true" aria-label="Créer un replay vidéo"></button>
+        </div>
+        <div class="settings-row">
+          <span class="config-row-title">Boucle replay</span>
+          <button class="toggle" id="set-loop" role="switch" aria-checked="true" aria-label="Boucle replay"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Accessibilité</label>
+        <div class="settings-row">
+          <span class="config-row-title">Réduire les animations</span>
+          <button class="toggle" id="set-motion" role="switch" aria-checked="false" aria-label="Réduire les animations"></button>
+        </div>
+        <div class="settings-row">
+          <span class="config-row-title">Mode sombre</span>
+          <button class="toggle" id="set-dark" role="switch" aria-checked="true" aria-label="Mode sombre"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Danseur</label>
+        <input class="settings-input" id="set-name" type="text" placeholder="Le danseur" maxlength="24">
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Connexion</label>
+        <div class="settings-row" id="set-https">—</div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Onboarding</label>
+        <button class="btn-secondary" id="set-onboarding">Revoir le tutoriel</button>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Application</label>
+        <button class="btn-secondary hidden" id="set-install">📲 Installer l’application</button>
+        <p class="config-row-sub" id="set-install-help">Sur iPhone : Partager → Sur l’écran d’accueil.</p>
+      </div>
+
+      <div class="config-section config-danger">
+        <label class="config-label">Données</label>
+        <div class="storage-usage" id="set-storage-usage" role="status">Vidéos : calcul…</div>
+        <div class="settings-btns">
+          <button class="btn-secondary" id="set-export-stats">📤 Exporter mes stats</button>
+          <button class="btn-secondary" id="set-import-stats">📥 Importer mes stats</button>
+          <input id="set-import-stats-file" type="file" accept="application/json,.json" hidden>
+        </div>
+        <button class="btn-secondary" id="set-clear-videos">🗑️ Supprimer uniquement les vidéos</button>
+        <button class="btn-secondary danger" id="set-clear-history">🗑️ Vider l'historique</button>
+        <button class="btn-secondary danger" id="set-purge-all">🗑️ Vider mes données</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Launch sheet (choix Départ direct / Re-calibrer quand déjà calibré) -->
+  <div class="sheet-overlay" id="sheet-overlay"></div>
+  <div class="sheet" id="launch-sheet" role="dialog" aria-modal="true" aria-labelledby="launch-sheet-title" aria-describedby="launch-sheet-note">
+    <div class="sheet-handle"></div>
+    <div class="sheet-content">
+      <h3 class="sheet-title" id="launch-sheet-title">Prêt à danser ? 🏆</h3>
+      <p class="sheet-note" id="launch-sheet-note">Ta calibration est enregistrée.</p>
+      <button class="btn-primary sheet-btn" id="launch-direct">Départ direct</button>
+      <button class="btn-secondary sheet-btn" id="launch-recal">Re-calibrer</button>
+    </div>
+  </div>
+
+  <!-- Pack sheet (9 packs d'effets du Mode Magique — ROADMAP §4.4) -->
+  <div class="sheet-overlay" id="pack-overlay"></div>
+  <div class="sheet" id="pack-sheet" role="dialog" aria-modal="true" aria-labelledby="pack-sheet-title" aria-describedby="pack-sheet-note">
+    <div class="sheet-handle"></div>
+    <div class="sheet-content">
+      <h3 class="sheet-title" id="pack-sheet-title">Packs d'effets ✨</h3>
+      <p class="sheet-note" id="pack-sheet-note">Le style des particules du Mode Magique.</p>
+      <div class="pack-grid" id="pack-grid"></div>
+    </div>
+  </div>
+
+  <!-- Explication affichée juste avant la première demande caméra. -->
+  <div class="camera-intro-overlay hidden" id="camera-intro" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title" aria-hidden="true">
+    <div class="camera-intro-card" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title">
+      <div class="camera-intro-icon" aria-hidden="true">📷</div>
+      <h2 id="camera-intro-title">Prépare ta caméra</h2>
+      <p>La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct. Un replay vidéo local peut être créé à la fin de la session et se désactive dans les réglages.</p>
+      <fieldset class="camera-choice">
+        <legend>Caméra de départ</legend>
+        <div class="camera-choice-options">
+          <button class="camera-choice-option is-selected" type="button" data-camera-preference="auto" aria-pressed="true">
+            <span class="camera-choice-name">✨ Automatique</span>
+            <span class="camera-choice-description">Privilégie la caméra frontale pour te voir à l’écran.</span>
+          </button>
+          <button class="camera-choice-option" type="button" data-camera-preference="user" aria-pressed="false">
+            <span class="camera-choice-name">🪞 Frontale</span>
+            <span class="camera-choice-description">Le choix le plus naturel pour danser face à l’écran.</span>
+          </button>
+          <button class="camera-choice-option" type="button" data-camera-preference="environment" aria-pressed="false">
+            <span class="camera-choice-name">📷 Arrière</span>
+            <span class="camera-choice-description">Utile si quelqu’un te filme ou si tu filmes devant toi.</span>
+          </button>
+        </div>
+        <p class="camera-choice-status" id="camera-choice-status" role="status" aria-live="polite">Automatique : caméra frontale privilégiée.</p>
+      </fieldset>
+      <ul>
+        <li>Place-toi à 2–3 m, pieds et tête visibles.</li>
+        <li>Choisis une lumière régulière, sans contre-jour.</li>
+        <li>Tu peux changer de caméra à tout moment pendant la calibration.</li>
+      </ul>
+      <div class="camera-intro-actions">
+        <button class="btn-secondary" id="camera-intro-cancel">Pas maintenant</button>
+        <button class="btn-primary" id="camera-intro-accept">Continuer vers la caméra</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confirm-overlay hidden" id="visibility-pause" aria-hidden="true">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="visibility-pause-title">
+      <div class="camera-intro-icon" aria-hidden="true">⏸️</div>
+      <h2 id="visibility-pause-title">Session en pause</h2>
+      <p>L’analyse et la caméra sont en pause pendant que l’application était en arrière-plan.</p>
+      <div class="confirm-actions">
+        <button class="btn-secondary" id="visibility-abandon">Abandonner</button>
+        <button class="btn-primary" id="visibility-resume">Reprendre</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confirm-overlay hidden" id="camera-failure" aria-hidden="true">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="camera-failure-title" aria-describedby="camera-failure-text">
+      <div class="camera-intro-icon" aria-hidden="true">📷</div>
+      <h2 id="camera-failure-title">Caméra interrompue</h2>
+      <p id="camera-failure-text">La caméra s’est arrêtée. Réessaie quand tu es prêt ou abandonne la session.</p>
+      <div class="confirm-actions">
+        <button class="btn-secondary" id="camera-abandon">Abandonner</button>
+        <button class="btn-primary" id="camera-retry">Réessayer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confirm-overlay hidden" id="confirm-overlay" aria-hidden="true">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+      <h2 id="confirm-title">Confirmer ?</h2>
+      <p id="confirm-text"></p>
+      <div class="confirm-actions">
+        <button class="btn-secondary" id="confirm-cancel">Annuler</button>
+        <button class="btn-primary" id="confirm-accept">Confirmer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="pwa-update hidden" id="pwa-update" role="status" aria-live="polite">
+    <span>Une nouvelle version est prête.</span>
+    <button class="btn-primary" id="pwa-update-action">Mettre à jour</button>
+  </div>
+
+  <!-- Onboarding (premier lancement) -->
+  <div class="onboarding-overlay" id="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="onb-title" aria-describedby="onb-text" aria-hidden="true">
+    <div class="onboarding-card">
+      <div class="onb-icon" id="onb-icon">🧍</div>
+      <div class="onb-count" id="onb-count">1/3</div>
+      <h2 class="onb-title" id="onb-title">Bienvenue !</h2>
+      <p class="onb-text" id="onb-text">—</p>
+      <div class="onb-dots" id="onb-dots"></div>
+      <button class="btn-primary onb-next" id="onb-next">Suivant</button>
+      <button class="onb-skip" id="onb-skip">Passer</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+
+  __MODULE_PRELOAD__
+  <script type="module" src="modules/main.js"></script>
+</body>
+</html>

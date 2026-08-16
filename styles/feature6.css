@@ -302,7 +302,7 @@
   z-index: 500;
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--dur-default) var(--ease-out);
+  transition: opacity var(--dur-normal) var(--ease-out);
 }
 
 .onboarding-overlay.open {

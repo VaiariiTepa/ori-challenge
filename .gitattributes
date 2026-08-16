@@ -1,0 +1,4 @@
+# Les artefacts générés par build.js (sw.js, styles/app.css, index.html avec
+# modulepreload) doivent rester en LF : le --check compare octet à octet et
+# un checkout avec autocrlf=true (CRLF) casserait l'idempotence sur Windows.
+* text=auto eol=lf

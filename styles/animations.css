@@ -47,7 +47,7 @@
 }
 
 #screen-home.active .home-footer {
-  animation: modeIn var(--dur-default) var(--ease-smooth) both;
+  animation: modeIn var(--dur-normal) var(--ease-smooth) both;
   animation-delay: 0.55s;
 }
 
