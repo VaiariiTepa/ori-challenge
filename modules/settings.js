@@ -175,7 +175,15 @@ function initSettings() {
     state.selectMode('challenge'); // l'écran config affiché est celui du Challenge
     router.show('config', { transition: 'forward' });
   });
-  $('#set-cal-reset')?.addEventListener('click', () => {
+  // P3c : politique de confirmation unifiée — le reset calibration est une
+  // action destructive comme « Vider l'historique »/« Vider mes données »,
+  // il confirme donc lui aussi avant d'effacer la calibration.
+  $('#set-cal-reset')?.addEventListener('click', async () => {
+    if (!await confirmDialog({
+      title: 'Réinitialiser la calibration ?',
+      text: 'Ta calibration sera supprimée et tu devras recalibrer avant ta prochaine session.',
+      confirmLabel: 'Réinitialiser'
+    })) return;
     clearCalibration();
     state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
     renderSettings();

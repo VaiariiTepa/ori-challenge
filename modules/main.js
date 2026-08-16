@@ -54,14 +54,24 @@ function renderHome() {
   }
 }
 
+/* Seed déterministe par date (UTC) : le même défi toute la journée, stable
+   entre sessions/rechargements — pas un random re-généré à chaque rendu. */
+function dailySeed() {
+  const now = new Date();
+  const ymd = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}`;
+  let h = 0;
+  for (const ch of ymd) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.abs(h);
+}
+
 function renderDaily() {
   const title = document.getElementById('daily-title');
   const hint = document.getElementById('daily-hint');
   if (!title || !hint) return;
 
-  const n = 20 + Math.floor(Math.random() * 41); // 20-60
+  const n = 20 + (dailySeed() % 41); // 20-60, stable par jour
   title.textContent = `${n} en 15s`;
-  hint.textContent = 'Pure suggestion — danse comme tu veux 🌺';
+  hint.textContent = 'Ta dose d’ori du jour 🌺';
 }
 
 /* ---------- Mode "Pour toi" (DE-08) ---------- */
@@ -159,8 +169,11 @@ function bindActions() {
           break;
         }
         case 'daily':
+          // Défi du jour lançable : le CTA lance réellement le mode Challenge
+          // (config par défaut sprint/15s, cohérente avec « N en 15s ») au
+          // lieu de se contenter de re-randomiser un label + toast.
           renderDaily();
-          showToast('Nouveau défi du jour ! 🌺');
+          onSelectMode('challenge');
           break;
         case 'nav-stats':
           openStats();

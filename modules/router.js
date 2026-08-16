@@ -6,9 +6,27 @@
 
 import { state } from './state.js';
 import { confirmDialog, cancelPendingConfirmation } from './confirm.js';
+import { hasActiveModal, closeActiveModal } from './modal.js';
 
 // Ordre de navigation du stack (TRANSITIONS §2.1)
 const STACK_ORDER = ['splash', 'home', 'config', 'calibration', 'run', 'result'];
+
+// Libellés d'écran annoncés aux lecteurs d'écran à chaque navigation (P3d).
+const SCREEN_LABELS = {
+  splash: 'Écran d’accueil',
+  home: 'Accueil',
+  config: 'Configuration du Challenge',
+  'rythme-config': 'Configuration du Rythme',
+  'fun-config': 'Configuration du Fun',
+  calibration: 'Calibration',
+  countdown: 'Compte à rebours',
+  run: 'Session en cours',
+  result: 'Résultat',
+  stats: 'Statistiques',
+  history: 'Historique',
+  'history-detail': 'Détail de la session',
+  settings: 'Réglages'
+};
 
 // Écrans transitoires : on n'y "retourne" jamais via back
 const TRANSIENT = new Set(['countdown', 'run']);
@@ -23,12 +41,43 @@ class Router {
     this._cleanups = new Map(); // id écran -> [fn, ...] (nettoyage au back)
     this._confirmingAbandon = false;
 
-    // Bouton back matériel / geste navigateur (Android, iOS) → back() interne.
-    // Sans URL : on interprète le retour navigateur comme un back d'écran.
-    window.addEventListener('popstate', () => this.back());
-
     // État de base pour que le 1er back matériel soit intercepté
     try { history.replaceState({ screen: null }, ''); } catch { /* ignore */ }
+
+    // P3b : entrée « absorbante » au démarrage. Sans elle, le back matériel
+    // pendant l'onboarding/splash (une seule entrée d'historique) ferait
+    // quitter la page (vraie navigation) au lieu d'être intercepté.
+    try { history.pushState({ screen: null, absorb: true }, ''); } catch { /* ignore */ }
+
+    // Bouton back matériel / geste navigateur (Android, iOS) → back() interne.
+    // Sans URL : on interprète le retour navigateur comme un back d'écran.
+    // NB : popstate livre l'état de l'entrée ATTEINTE (pas celle quittée).
+    window.addEventListener('popstate', (e) => {
+      // 1) Un overlay est ouvert (onboarding, sheet packs, launch sheet) : le
+      //    back le ferme au lieu de naviguer derrière. On re-pousse l'état
+      //    courant pour que le prochain back matériel reste interceptable.
+      if (closeActiveModal()) {
+        this._pushState(this._current);
+        return;
+      }
+      // 2) Entrée « absorbante » en bas de la pile (aucun écran dans la pile
+      //    interne) : on reste dans l'app — le back à la racine ne quitte pas
+      //    la page (PWA) ni ne navigue derrière l'onboarding du 1er lancement.
+      if (e.state?.absorb && this._history.length === 0) {
+        try { history.pushState({ screen: null, absorb: true }, ''); } catch { /* ignore */ }
+        return;
+      }
+      this.back();
+    });
+
+    // Région live globale : annonce le changement d'écran aux lecteurs d'écran
+    // (P3d) — aucun écran ne peut être focus sans qu'on sache où on est.
+    this._live = document.createElement('div');
+    this._live.id = 'route-announcer';
+    this._live.setAttribute('aria-live', 'polite');
+    this._live.setAttribute('role', 'status');
+    this._live.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;';
+    (document.body || document.documentElement).appendChild(this._live);
 
     // Hook debug/tests (cohérent avec window.__lastLm)
     if (typeof window !== 'undefined') window.__router = this;
@@ -136,7 +185,32 @@ class Router {
       target.classList.add('active');
     }
 
+    // P3d : le focus suit la navigation (sinon il reste sur un bouton d'un
+    // écran caché) et le changement d'écran est annoncé. On ne vole pas le
+    // focus si un modal est ouvert par-dessus (onboarding, sheet, confirm).
+    if (!hasActiveModal()) {
+      this._focusScreen(target);
+    }
+    this._announce(id);
+
     document.dispatchEvent(new CustomEvent('ori-route-changed', { detail: { screen: id } }));
+  }
+
+  /** Déplace le focus vers l'écran cible (conteneur focusable, pas de scroll). */
+  _focusScreen(el) {
+    if (!el) return;
+    if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+    try { el.focus({ preventScroll: true }); } catch { /* ignore */ }
+  }
+
+  /** Annonce l'écran actif via la région live (double publication pour un
+   *  même écran revisité — le libellé seul serait ignoré s'il est identique). */
+  _announce(id) {
+    if (!this._live) return;
+    this._live.textContent = '';
+    requestAnimationFrame(() => {
+      this._live.textContent = SCREEN_LABELS[id] || `Écran ${id}`;
+    });
   }
 
   async _confirmAbandon() {
@@ -155,6 +229,9 @@ class Router {
 
   back() {
     if (cancelPendingConfirmation()) return;
+    // P3b : un overlay ouvert (onboarding, sheet packs, confirm déjà géré
+    // ci-dessus) doit se fermer au Back matériel — pas naviguer derrière.
+    if (closeActiveModal()) return;
     const isSettings = this._current === 'settings';
 
     if (TERMINAL.has(this._current)) {

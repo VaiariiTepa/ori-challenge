@@ -168,13 +168,15 @@ def run():
         click_robust(page, '#settings-back')
         step('réglages -> home (back)', wait_screen(page, 'home'))
 
+        # P3a : le CTA défi du jour LANCE réellement le mode Challenge (config
+        # sprint/15s) avec un seed déterministe par date — plus de simple toast.
         page.click('[data-action="daily"]')
-        toast = page.evaluate('''() => {
-          const t = document.getElementById('toast');
-          return t ? (t.textContent || '') : '';
-        }''')
-        step('défi du jour (toast)', 'Nouveau défi' in toast and active_screen(page) == 'home',
-             f'toast="{toast[:40]}"')
+        ok_daily = wait_screen(page, 'config')
+        title = page.evaluate("document.getElementById('daily-title')?.textContent || ''")
+        step('défi du jour → config Challenge', ok_daily, f'écran={active_screen(page)}')
+        step('défi du jour (titre seed stable)', 'en 15s' in title, f'title="{title}"')
+        page.click('#config-back')
+        step('config -> home (back)', wait_screen(page, 'home'))
 
         page.click('[data-action="nav-stats"]')
         step('home -> stats', wait_screen(page, 'stats'))

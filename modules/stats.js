@@ -139,7 +139,12 @@ const ACHIEVEMENTS = [
   { id: 'dimanche', icon: '☀️', label: 'Danseur du dimanche', desc: 'Session un dimanche', mode: 'all', test: (s) => s.date && new Date(s.date).getDay() === 0 },
   { id: 'matinal', icon: '🌙', label: 'Oiseau matinal', desc: 'Session avant 8h', mode: 'all', test: (s) => s.date && new Date(s.date).getHours() < 8 },
   { id: 'noceur', icon: '🌃', label: 'Noceur', desc: 'Session après minuit', mode: 'all', test: (s) => s.date && new Date(s.date).getHours() < 4 },
-  { id: 'perfectionniste', icon: '✨', label: 'Perfectionniste', desc: '3 sessions sans correction', mode: 'all', test: (s, all) => all.filter((x) => x.corrected).length === 0 && all.length >= 3 },
+  // NB : le champ `corrected` (correction manuelle du score) est mort — l'UI
+  // « Correction ± » a été retirée (CODE-DOCUMENTATION-DELTA) et aucun code ne
+  // pose corrected:true. L'ancien test était trivial (toujours vrai après
+  // 3 sessions) : le succès est redéfini sur une métrique réelle, battre son
+  // record — l'esprit « perfectionniste » (pousser sa perf) est conservé.
+  { id: 'perfectionniste', icon: '✨', label: 'Perfectionniste', desc: 'Battre ton record 3 fois', mode: 'all', test: (s, all) => all.filter((x) => x.recordBreak).length >= 3 },
   { id: 'exploreur', icon: '🗺️', label: 'Exploreur', desc: 'Essayer les 3 modes', mode: 'all', test: (s, all) => new Set(all.map((x) => x.mode)).size >= 3 },
   { id: 'partageur', icon: '📤', label: 'Partageur', desc: 'Partager 3 sessions', mode: 'all', test: (s, all) => all.filter((x) => x.shared).length >= 3 },
   { id: 'roiFun', icon: '👑', label: 'Roi du Fun', desc: '500 points Fun en une session', mode: 'fun', test: (s) => s.mode === 'fun' && s.score >= 500 },
@@ -187,15 +192,21 @@ const LEVELS = [
 function masteryLevel() {
   const all = allSessions();
   const sessions = all.length;
-  const avgReg = all.length
-    ? all.reduce((s, x) => s + (x.regularity || 0), 0) / all.length
+  // Régularité moyenne calculée UNIQUEMENT sur les sessions qui la mesurent
+  // réellement (Challenge/Rythmé). Fun stocke regularity: 0 (pas de métrique,
+  // fun.js) — inclure ces sessions dans la moyenne bloquerait un joueur Fun
+  // pur à « Confirmé » pour toujours (Expert exige ≥ 70%).
+  const regSessions = all.filter((x) => (x.regularity || 0) > 0);
+  const avgReg = regSessions.length
+    ? regSessions.reduce((s, x) => s + (x.regularity || 0), 0) / regSessions.length
     : 0;
   let level = LEVELS[0];
   for (const l of LEVELS) {
     if (sessions >= l.min) level = l;
   }
-  // Expert exige aussi une régularité moyenne ≥ 70%
-  if (level.id === 'expert' && avgReg < 0.7) level = LEVELS[1];
+  // Expert exige aussi une régularité moyenne ≥ 70% — mais uniquement si le
+  // joueur a des sessions qui la mesurent (pas de gate sur une métrique absente).
+  if (level.id === 'expert' && regSessions.length > 0 && avgReg < 0.7) level = LEVELS[1];
   // Progression vers le niveau suivant
   const next = LEVELS[LEVELS.indexOf(level) + 1] || null;
   const progress = next

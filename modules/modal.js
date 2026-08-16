@@ -76,4 +76,19 @@ function closeModal(root, { restore = true } = {}) {
   }
 }
 
-export { openModal, closeModal };
+/** Y a-t-il un modal ouvert ? (le router l'utilise pour ne pas voler le focus) */
+function hasActiveModal() {
+  return activeModal !== null;
+}
+
+/** Ferme le modal actif s'il y en a un. Renvoie true si un modal a été fermé.
+ *  Utilisé par le back matériel (Android/iOS) : Back doit fermer l'overlay
+ *  (onboarding, sheet packs, confirm) au lieu de naviguer derrière. */
+function closeActiveModal() {
+  if (!activeModal) return false;
+  if (activeModal.onEscape) activeModal.onEscape();
+  else closeModal(activeModal.root);
+  return true;
+}
+
+export { openModal, closeModal, hasActiveModal, closeActiveModal };
