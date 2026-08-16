@@ -95,7 +95,7 @@
 | AX-04 | Navigation clavier complète | ✅ |
 | AX-05 | prefers-reduced-motion | ✅ |
 | AX-06 | aria-label boutons icônes | ✅ |
-| AX-07 | Screen reader compatible | 🔲 device |
+| AX-07 | Screen reader compatible | ❌ non prévu — décision produit 2026-08-15 (app caméra de danse ; le socle automatisé AA reste en place) |
 | AX-08 | Indicateur FPS non-bloquant | ✅ |
 
 ### B.3 Historique (HT-01 → HT-10)

@@ -52,7 +52,7 @@ Première impression, navigation de base, fondations storage.
 - [ ] Splash s'affiche 2-3s puis transition vers Home
 - [ ] Navigation entre écrans fluide
 - [ ] Records sauvegardés en localStorage
-- [ ] Responsive 375px-414px
+- [x] Responsive 375px-414px
 
 ---
 
@@ -179,9 +179,9 @@ Rétention, progression, gamification.
 
 | # | Écran | Tâches |
 |---|-------|--------|
-| 5.1 | **Stats** | Records par mode, courbe progression (7j/30j/90j), streak jours, succès débloqués (16), export PDF/CSV |
+| 5.1 | **Stats** | Records par mode, courbe progression (7j/30j/90j), streak jours, succès débloqués (16 = 15 déblocables + 1 spécial « pluie », réservé météo), export PDF/CSV |
 | 5.2 | **Historique** | Liste chronologique, thumbnail vidéo, filtres par mode, swipe gauche supprimer, tap → détail + replay plein écran |
-| 5.3 | **Succès** | 16 succès originaux, animation déblocage, % progression |
+| 5.3 | **Succès** | 16 succès originaux (15 déblocables + 1 spécial « pluie »), animation déblocage, % progression |
 
 ### Critères de validation
 - [ ] Historique affiche toutes les sessions
@@ -216,8 +216,8 @@ Finalisation, installation, robustesse.
 
 ### Critères de validation
 - [ ] Paramètres sauvegardés et persistants
-- [ ] PWA installable sur mobile
-- [ ] Offline mode fonctionnel (cache)
+- [x] PWA installable sur mobile
+- [x] Offline mode fonctionnel (cache)
 - [ ] Onboarding affiché premier lancement uniquement
 - [x] Orientation portrait uniquement — jamais en paysage : manifest `orientation: portrait` + écran « Tourne ton téléphone » en paysage sur appareils tactiles (`pointer: coarse`) + `screen.orientation.lock('portrait')` pendant la fenêtre caméra
 
@@ -323,35 +323,35 @@ Maximiser l'engagement, la sensation de jeu (*game-feel*) et la rétention quoti
 
 
 ### Backend
-- [ ] Router fonctionnel (forward/back)
-- [ ] State Manager opérationnel
-- [ ] localStorage (records, calibration, paramètres)
-- [ ] IndexedDB (vidéos, sessions)
-- [ ] Camera + MediaRecorder
-- [ ] MediaPipe (détection, calibration, comptage)
-- [ ] Audio (pistes, import, BPM mapping)
-- [ ] Mode Magique (particules, packs)
-- [ ] Stats (records, progression, streak)
-- [ ] PWA (manifest, service worker)
+- [x] Router fonctionnel (forward/back)
+- [x] State Manager opérationnel
+- [x] localStorage (records, calibration, paramètres)
+- [x] IndexedDB (vidéos, sessions)
+- [x] Camera + MediaRecorder
+- [x] MediaPipe (détection, calibration, comptage)
+- [x] Audio (pistes, import, BPM mapping)
+- [x] Mode Magique (particules, packs)
+- [x] Stats (records, progression, streak)
+- [x] PWA (manifest, service worker)
 
 ### Frontend
-- [ ] Splashscreen animé
-- [ ] Home (cards modes, défi du jour)
-- [ ] Configuration (Challenge, Fun, Rythmé)
-- [ ] Calibration (5 checks, progression)
-- [ ] Countdown (3-2-1-GO!)
-- [ ] Run (score, timer, contrôles, Magique)
-- [ ] Résultat (replay, stats, partage)
-- [ ] Stats (records, courbe, succès)
-- [ ] Historique (liste, filtres, swipe)
-- [ ] Paramètres (audio, vidéo, accessibilité)
-- [ ] Onboarding (3 écrans, skip)
+- [x] Splashscreen animé
+- [x] Home (cards modes, défi du jour)
+- [x] Configuration (Challenge, Fun, Rythmé)
+- [x] Calibration (5 checks, progression)
+- [x] Countdown (3-2-1-GO!)
+- [x] Run (score, timer, contrôles, Magique)
+- [x] Résultat (replay, stats, partage)
+- [x] Stats (records, courbe, succès)
+- [x] Historique (liste, filtres, swipe)
+- [x] Paramètres (audio, vidéo, accessibilité)
+- [x] Onboarding (3 écrans, skip)
 
 ### Qualité
 - [ ] 60fps sur animations
-- [ ] Contraste ≥ 4.5:1 (texte), ≥ 3:1 (large)
-- [ ] Touch targets ≥ 44×44px
-- [ ] prefers-reduced-motion respecté
+- [x] Contraste ≥ 4.5:1 (texte), ≥ 3:1 (large)
+- [x] Touch targets ≥ 44×44px
+- [x] prefers-reduced-motion respecté
 - [ ] PWA installable
 - [ ] Offline mode fonctionnel
 - [ ] Responsive 375px-414px
