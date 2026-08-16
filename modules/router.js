@@ -5,7 +5,7 @@
    ============================================================ */
 
 import { state } from './state.js';
-import { confirmDialog } from './confirm.js';
+import { confirmDialog, cancelPendingConfirmation } from './confirm.js';
 
 // Ordre de navigation du stack (TRANSITIONS §2.1)
 const STACK_ORDER = ['splash', 'home', 'config', 'calibration', 'run', 'result'];
@@ -135,6 +135,8 @@ class Router {
     } else {
       target.classList.add('active');
     }
+
+    document.dispatchEvent(new CustomEvent('ori-route-changed', { detail: { screen: id } }));
   }
 
   async _confirmAbandon() {
@@ -152,6 +154,7 @@ class Router {
   }
 
   back() {
+    if (cancelPendingConfirmation()) return;
     const isSettings = this._current === 'settings';
 
     if (TERMINAL.has(this._current)) {

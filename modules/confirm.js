@@ -1,7 +1,9 @@
 /* Small accessible confirmation dialog shared by navigation and destructive actions. */
 
 let pending = null;
+let pendingCancel = null;
 const $ = (selector) => document.querySelector(selector);
+import { openModal, closeModal } from './modal.js';
 
 function confirmDialog({ title = 'Confirmer ?', text = '', confirmLabel = 'Confirmer' } = {}) {
   if (pending) return pending;
@@ -21,16 +23,25 @@ function confirmDialog({ title = 'Confirmer ?', text = '', confirmLabel = 'Confi
       cancel?.removeEventListener('click', onCancel);
       overlay.classList.add('hidden');
       overlay.setAttribute('aria-hidden', 'true');
+      closeModal(overlay);
       pending = null;
+      pendingCancel = null;
       resolve(value);
     };
     const onAccept = () => close(true);
     const onCancel = () => close(false);
+    pendingCancel = onCancel;
     accept?.addEventListener('click', onAccept, { once: true });
     cancel?.addEventListener('click', onCancel, { once: true });
-    accept?.focus();
+    openModal(overlay, { initialFocus: '#confirm-cancel', onEscape: onCancel });
   });
   return pending;
 }
 
-export { confirmDialog };
+function cancelPendingConfirmation() {
+  if (!pendingCancel) return false;
+  pendingCancel();
+  return true;
+}
+
+export { confirmDialog, cancelPendingConfirmation };

@@ -6,10 +6,17 @@
    (piecewise linear, 0.7×–1.5×), fade out, earcons.
    ============================================================ */
 
+import { getSettings } from './storage.js';
+
 let ctx = null;
 let masterGain = null;
 let musicVolume = 0.9;
 let effectsVolume = 1;
+
+function soundEnabled() {
+  if (typeof localStorage === 'undefined') return true;
+  try { return getSettings().sound !== false; } catch { return true; }
+}
 
 /* ---------- Context (lazy, user gesture requis) ---------- */
 
@@ -233,6 +240,7 @@ function getBufferForTrack(trackId) {
 }
 
 function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
+  if (!soundEnabled()) return false;
   const c = ensureCtx();
   if (!c) return false;
 
@@ -322,6 +330,14 @@ function stopPlayback() {
   void c;
 }
 
+function pauseAudio() {
+  try { if (ctx?.state === 'running') void ctx.suspend(); } catch { /* ignore */ }
+}
+
+function resumeAudio() {
+  try { if (ctx?.state === 'suspended') void ctx.resume(); } catch { /* ignore */ }
+}
+
 /* ---------- Fade de silence (P0 audit §9 / mode Rythmé) ---------- */
 
 let lastMovementAt = 0;
@@ -374,6 +390,7 @@ function setEffectsVolume(value) {
 
 /** Taille max d'un import audio : 50 Mo (P0 audit §13 / §18-9). */
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
+const MAX_AUDIO_DURATION_SECONDS = 10 * 60;
 
 /** Types MIME audio acceptés (P0 audit §13). */
 const ALLOWED_AUDIO_MIME = new Set([
@@ -403,8 +420,43 @@ function validateAudioFile(file) {
   return true;
 }
 
+async function probeAudioDuration(file) {
+  if (typeof Audio === 'undefined' || typeof URL?.createObjectURL !== 'function') return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const element = new Audio();
+    return await new Promise((resolve) => {
+      let settled = false;
+      const finish = (duration) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        element.removeAttribute('src');
+        element.load?.();
+        URL.revokeObjectURL(url);
+        resolve(Number.isFinite(duration) ? duration : null);
+      };
+      const timer = setTimeout(() => finish(null), 4000);
+      element.preload = 'metadata';
+      element.onloadedmetadata = () => finish(element.duration);
+      element.onerror = () => finish(null);
+      element.src = url;
+    });
+  } catch {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+}
+
+function validateAudioDuration(duration) {
+  if (Number.isFinite(duration) && duration > MAX_AUDIO_DURATION_SECONDS) {
+    throw new Error('La musique est trop longue (maximum 10 minutes)');
+  }
+}
+
 async function importUserTrack(file) {
   validateAudioFile(file);
+  validateAudioDuration(await probeAudioDuration(file));
   const c = ensureCtx();
   if (!c) return null;
   const arrayBuffer = await file.arrayBuffer();
@@ -417,6 +469,7 @@ async function importUserTrack(file) {
     error.cause = cause;
     throw error;
   }
+  validateAudioDuration(buffer.duration);
   playback.userTrack = {
     name: file.name.replace(/\.(mp3|wav|ogg|m4a|webm|mp4|aac|flac)$/i, ''),
     buffer,
@@ -468,6 +521,7 @@ function stopAudioCapture() {
 /* ---------- Earcons (sons d'interaction, CDC §11.2) ---------- */
 
 function earcon(kind) {
+  if (!soundEnabled()) return;
   const c = ensureCtx();
   if (!c) return;
   const t0 = c.currentTime;
@@ -519,8 +573,9 @@ function earcon(kind) {
 }
 
 export {
-  ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
-  cadenceToRate, rateToBpm, importUserTrack, earcon,
+  ensureCtx, TRACKS, playTrack, stopPlayback, pauseAudio, resumeAudio, fadeOut, setRate,
+  cadenceToRate, rateToBpm, importUserTrack, validateAudioFile, validateAudioDuration,
+  MAX_AUDIO_DURATION_SECONDS, earcon,
   createAudioCapture,
   setMusicVolume, setEffectsVolume,
   markMovement, updateSilenceFade, resumeAudioFromMovement

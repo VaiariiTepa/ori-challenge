@@ -1,0 +1,126 @@
+"""Vérifie que l'ouverture caméra demande le plein écran portrait."""
+
+import sys
+
+from playwright.sync_api import sync_playwright
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+
+BASE = 'http://localhost/ori-challenge/'
+FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+
+
+def test_camera_requests_portrait_fullscreen_and_lock(browser):
+    context = browser.new_context(
+        service_workers='block',
+        permissions=['camera', 'microphone'],
+        viewport={'width': 390, 'height': 844},
+        has_touch=True,
+    )
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda error: errors.append(str(error)))
+    page.add_init_script("""(() => {
+      localStorage.setItem('ori-onboarding', 'true');
+      localStorage.setItem('ori-camera-intro-seen', '1');
+      window.__portraitCalls = [];
+      window.__cameraConstraints = [];
+      try {
+        const media = navigator.mediaDevices;
+        const originalGetUserMedia = media.getUserMedia.bind(media);
+        media.getUserMedia = async (constraints) => {
+          window.__cameraConstraints.push(constraints);
+          return originalGetUserMedia(constraints);
+        };
+      } catch (_) {}
+      try {
+        Object.defineProperty(Element.prototype, 'requestFullscreen', {
+          configurable: true,
+          value: async () => { window.__portraitCalls.push('fullscreen'); }
+        });
+      } catch (_) {}
+      try {
+        Object.defineProperty(screen.orientation, 'lock', {
+          configurable: true,
+          value: (value) => {
+            window.__portraitCalls.push(`lock:${value}`);
+            return Promise.resolve();
+          }
+        });
+      } catch (_) {}
+    })();""")
+    page.goto(BASE, wait_until='domcontentloaded')
+    page.wait_for_selector('#screen-home.active', timeout=10000)
+    page.locator('.mode-card[data-mode="challenge"]').click()
+    page.locator('#config-cta').click()
+    page.wait_for_selector('#screen-calibration.active', timeout=15000)
+    page.wait_for_function("() => document.querySelector('#cal-status')?.textContent")
+
+    calls = page.evaluate('window.__portraitCalls')
+    constraints = page.evaluate('window.__cameraConstraints')
+    capabilities = page.evaluate("""() => ({
+      requestFullscreen: typeof document.documentElement.requestFullscreen,
+      orientationLock: typeof screen.orientation?.lock,
+      errors: window.__portraitCalls,
+    })""")
+    assert 'fullscreen' in calls, {'calls': calls, 'capabilities': capabilities, 'errors': errors}
+    assert 'lock:portrait' in calls, {'calls': calls, 'capabilities': capabilities, 'errors': errors}
+    assert constraints and any(
+        abs((item.get('video', {}).get('aspectRatio', {}).get('ideal') or 0) - (9 / 16)) < 0.01
+        for item in constraints if isinstance(item.get('video'), dict)
+    ), {'constraints': constraints, 'errors': errors}
+    assert any(
+        item.get('video', {}).get('resizeMode') == 'crop-and-scale'
+        for item in constraints if isinstance(item.get('video'), dict)
+    ), {'constraints': constraints, 'errors': errors}
+    context.close()
+
+
+def test_camera_surfaces_keep_a_portrait_mobile_frame(browser):
+    context = browser.new_context(
+        service_workers='block',
+        viewport={'width': 1280, 'height': 720},
+    )
+    page = context.new_page()
+    page.add_init_script("localStorage.setItem('ori-onboarding', 'true');")
+    page.goto(BASE, wait_until='domcontentloaded')
+    page.wait_for_selector('#screen-home.active', timeout=10000)
+    page.evaluate("window.__router.show('calibration', { replace: true })")
+
+    frames = page.evaluate("""() => {
+      const read = (selector) => {
+        const rect = document.querySelector(selector)?.getBoundingClientRect();
+        return rect ? {selector, width: rect.width, height: rect.height, ratio: rect.width / rect.height} : null;
+      };
+      const calibration = read('#cal-frame');
+      window.__router.show('run', { replace: true });
+      return [calibration, read('#run-stage')];
+    }""")
+    for frame in frames:
+        assert frame and abs(frame['ratio'] - (9 / 16)) < 0.03, frames
+        assert frame['height'] >= 719, frames
+    context.close()
+
+
+def run():
+    with sync_playwright() as p:
+        browser = p.chromium.launch(args=FAKE_CAMERA)
+        try:
+            test_camera_requests_portrait_fullscreen_and_lock(browser)
+            print('  OK   caméra → plein écran + verrouillage portrait')
+            test_camera_surfaces_keep_a_portrait_mobile_frame(browser)
+            print('  OK   surfaces caméra → cadre portrait mobile')
+            print('RÉSULTAT : 2/2 OK')
+            return 0
+        except Exception as exc:
+            print(f'  FAIL caméra → plein écran + verrouillage portrait: {exc}')
+            print(f'  FAIL surfaces caméra → cadre portrait mobile: {exc}')
+            print('RÉSULTAT : 0/2 OK')
+            return 1
+        finally:
+            browser.close()
+
+
+if __name__ == '__main__':
+    sys.exit(run())

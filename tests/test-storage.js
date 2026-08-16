@@ -140,6 +140,8 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   saveCalibration({ calAmp: 0.5 });
   setName('Vaiarii');
   saveSettings({ sound: false });
+  localStorage.setItem('ori-camera-preference', 'environment');
+  localStorage.setItem('ori-camera-intro-seen', '1');
   await saveVideo('s1', new Blob());
   assert('données présentes avant purge', getHistory().length === 1 && getCalibration() !== null);
   const res = await purgeAllData();
@@ -148,6 +150,7 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   assert('calibration purgée', getCalibration() === null);
   assert('nom purgé (retour défaut)', getName() === 'Danseur');
   assert('préférences purgées (défauts)', getSettings().sound === true);
+  assert('préférences caméra purgées', localStorage.getItem('ori-camera-preference') === null && localStorage.getItem('ori-camera-intro-seen') === null);
   assert('vidéos purgées', (await listVideos()).length === 0);
 }
 

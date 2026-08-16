@@ -14,7 +14,7 @@
    Mise à jour avec force update (PW-07).
    ============================================================ */
 
-const CACHE = 'ori-challenge-v19';
+const CACHE = 'ori-challenge-v25';
 const SHELL = [
   './',
   './index.html',
@@ -23,6 +23,7 @@ const SHELL = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
   './assets/icons/icon-512-maskable.png',
+  './favicon.ico',
   './styles/design-system.css',
   './styles/components.css',
   './styles/screens.css',
@@ -37,6 +38,7 @@ const SHELL = [
   './modules/video.js',
   './modules/camera-controller.js',
   './modules/confirm.js',
+  './modules/modal.js',
   './modules/modes.js',
   './modules/challenge.js',
   './modules/rythme.js',
@@ -52,8 +54,12 @@ const SHELL = [
   './modules/packs.js',
   './modules/toast.js',
   './modules/pwa.js',
+  './modules/visibility-pause.js',
   './modules/calibration.js',
   './modules/pose-scheduler.js',
+  './modules/pose-state.js',
+  './modules/pose-worker.js',
+  './modules/pose-worker-client.js',
   './modules/transform.js',
   // MediaPipe versionné localement (offline réel au 1er lancement)
   './vendor/mediapipe/0.10.14/vision_bundle.mjs',

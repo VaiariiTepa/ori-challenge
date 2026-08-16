@@ -9,10 +9,18 @@
 import { getSettings, saveSettings } from './storage.js';
 import { magic, PACKS } from './magic.js';
 import { showToast } from './toast.js';
+import { router } from './router.js';
+import { openModal, closeModal } from './modal.js';
 
 const $ = (s) => document.querySelector(s);
 
 let closeTimer = null;
+const burstTimers = new Set();
+
+function clearBurstTimers() {
+  for (const timer of burstTimers) clearTimeout(timer);
+  burstTimers.clear();
+}
 
 /** Pack courant (validé — retombe sur Étoiles si le réglage est invalide). */
 function currentPackId() {
@@ -28,6 +36,7 @@ function setCurrentPack(packId) {
 
 /** Synthèse audio Web Audio API pour le retour sonore thématique */
 function playPackChime(packId) {
+  if (getSettings().sound === false) return;
   try {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
@@ -67,6 +76,7 @@ function playPackChime(packId) {
 
 /** Retour haptique tactile */
 function triggerHaptics() {
+  if (getSettings().haptics === false) return;
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
     navigator.vibrate([12, 35, 18]);
   }
@@ -76,6 +86,8 @@ function triggerHaptics() {
 function triggerPackBurst(packId, clickRect = null) {
   const p = PACKS[packId];
   if (!p || !p.emojis || p.emojis.length === 0) return;
+
+  clearBurstTimers();
 
   // 1. Halo lumineux d'ambiance sur l'overlay
   const overlay = $('#pack-overlay');
@@ -112,7 +124,8 @@ function triggerPackBurst(packId, clickRect = null) {
   const totalCount = 45;
 
   for (let i = 0; i < totalCount; i++) {
-    setTimeout(() => {
+    const startTimer = setTimeout(() => {
+      burstTimers.delete(startTimer);
       if (!container.parentElement) return;
       const el = document.createElement('span');
       const emoji = emojis[Math.floor(Math.random() * emojis.length)];
@@ -136,10 +149,13 @@ function triggerPackBurst(packId, clickRect = null) {
 
       container.appendChild(el);
 
-      setTimeout(() => {
+      const removeTimer = setTimeout(() => {
+        burstTimers.delete(removeTimer);
         el.remove();
       }, duration + 100);
+      burstTimers.add(removeTimer);
     }, Math.random() * 1400);
+    burstTimers.add(startTimer);
   }
 }
 
@@ -205,6 +221,7 @@ function openPackSheet() {
   renderPackGrid();
   $('#pack-overlay')?.classList.add('open');
   $('#pack-sheet')?.classList.add('open');
+  openModal($('#pack-sheet'), { initialFocus: '#pack-grid .pack-item', onEscape: closePackSheet });
 }
 
 function closePackSheet() {
@@ -215,6 +232,9 @@ function closePackSheet() {
   const overlay = $('#pack-overlay');
   if (overlay) overlay.className = 'sheet-overlay';
   $('#pack-sheet')?.classList.remove('open');
+  closeModal($('#pack-sheet'));
+  clearBurstTimers();
+  $('#pack-burst-container')?.replaceChildren();
 }
 
 /** Met à jour le libellé du pack courant (Réglages). */
@@ -297,6 +317,9 @@ function initPackSheet() {
   // Fermeture par l'overlay + swipe vers le bas
   $('#pack-overlay')?.addEventListener('click', closePackSheet);
   enableSwipeDown('#pack-sheet');
+  ['home', 'settings', 'config', 'fun-config', 'rythme-config', 'calibration', 'countdown', 'run', 'result'].forEach((id) => {
+    router.onBack(id, closePackSheet);
+  });
 }
 
 export { initPackSheet, updatePackTriggers, openPackSheet };

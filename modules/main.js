@@ -12,7 +12,7 @@ import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
 import { initViews, openStats, openHistory } from './views.js';
 import { initHistory } from './history.js';
-import { initSettings, renderSettings, VERSION } from './settings.js';
+import { initSettings, renderSettings, applySettingsEffects, VERSION } from './settings.js';
 import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
 import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
@@ -183,6 +183,7 @@ function goToHome() {
 function init() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.darkMode === false ? 'light' : 'dark';
+  applySettingsEffects(s);
 
   renderHome();
   renderDaily();
@@ -197,10 +198,21 @@ function init() {
   initPackSheet();
   initOnboarding();
 
+  document.addEventListener('ori-storage-error', (event) => {
+    if (event.detail?.kind === 'history') showToast('Score non sauvegardé : stockage local indisponible.');
+  });
+
+  document.addEventListener('ori-route-changed', (event) => {
+    if (event.detail?.screen === 'home') {
+      renderHome();
+      renderRecommended();
+    }
+  });
+
   // PWA (Feature 6) — le manifest.json est lié statiquement dans index.html
   registerSW();
   listenInstallPrompt((e) => {
-    // Prompt d'installation — v1 : silencieux, géré par le navigateur
+    document.querySelector('#set-install')?.classList.remove('hidden');
     void e;
   });
 

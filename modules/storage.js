@@ -12,7 +12,9 @@ const KEYS = {
   calibrations: 'faarapu-calibrations', // calibrations indexées par caméra réelle
   settings: 'ori-settings',           // paramètres app
   onboarding: 'ori-onboarding',       // onboardingDone
-  name: 'ori-name'                    // surnom du danseur
+  name: 'ori-name',                   // surnom du danseur
+  cameraPreference: 'ori-camera-preference',
+  cameraIntroSeen: 'ori-camera-intro-seen'
 };
 
 function get(key, fallback = null) {
@@ -74,7 +76,10 @@ function saveSession(session) {
     // (15 s vs 60 s, count vs peak) : chaque record vit dans sa clé.
     metricKey: session.metricKey || metricKeyOf(session)
   });
-  set(KEYS.history, h.slice(-200)); // garde 200 dernières sessions
+  const ok = set(KEYS.history, h.slice(-200)); // garde 200 dernières sessions
+  if (!ok && typeof document !== 'undefined') {
+    document.dispatchEvent(new CustomEvent('ori-storage-error', { detail: { kind: 'history' } }));
+  }
   return h;
 }
 
@@ -181,6 +186,7 @@ const DEFAULT_SETTINGS = {
   haptics: true,
   magicPack: 'etoiles',
   loopVideo: true,
+  recordReplay: true,
   reducedMotion: false,
   musicVolume: 0.9,
   effectsVolume: 1
@@ -232,6 +238,18 @@ function openDB() {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Ouverture du stockage trop longue'));
+    }, 5000);
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      reject(error || new Error('IndexedDB indisponible'));
+    };
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_VIDEOS)) {
@@ -239,8 +257,14 @@ function openDB() {
         store.createIndex('date', 'date', { unique: false });
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      if (settled) { try { req.result?.close?.(); } catch { /* ignore */ } return; }
+      settled = true;
+      clearTimeout(timeout);
+      resolve(req.result);
+    };
+    req.onerror = () => fail(req.error);
+    req.onblocked = () => fail(new Error('Le stockage est bloqué par un autre onglet'));
   });
 }
 
@@ -248,9 +272,17 @@ async function saveVideo(id, blob, meta = {}) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+    let settled = false;
+    const finish = (error = null, value = true) => {
+      if (settled) return;
+      settled = true;
+      try { db.close(); } catch { /* ignore */ }
+      error ? reject(error) : resolve(value);
+    };
     tx.objectStore(STORE_VIDEOS).put({ id, blob, date: Date.now(), meta });
-    tx.oncomplete = () => resolve(true);
-    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => finish(null, true);
+    tx.onerror = () => finish(tx.error || new Error('saveVideo failed'));
+    tx.onabort = () => finish(tx.error || new Error('saveVideo aborted'));
   });
 }
 
@@ -258,8 +290,17 @@ function listVideos() {
   return openDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_VIDEOS, 'readonly');
     const req = tx.objectStore(STORE_VIDEOS).getAll();
-    req.onsuccess = () => resolve(req.result || []);
-    req.onerror = () => reject(req.error);
+    let settled = false;
+    const finish = (error = null, value = []) => {
+      if (settled) return;
+      settled = true;
+      try { db.close(); } catch { /* ignore */ }
+      error ? reject(error) : resolve(value);
+    };
+    req.onsuccess = () => finish(null, req.result || []);
+    req.onerror = () => finish(req.error || new Error('listVideos failed'));
+    tx.onerror = () => finish(tx.error || new Error('listVideos failed'));
+    tx.onabort = () => finish(tx.error || new Error('listVideos aborted'));
   }));
 }
 
@@ -267,8 +308,17 @@ function deleteVideo(id) {
   return openDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_VIDEOS, 'readwrite');
     const req = tx.objectStore(STORE_VIDEOS).delete(String(id));
-    tx.oncomplete = () => resolve(true);
-    tx.onerror = () => reject(tx.error);
+    let settled = false;
+    const finish = (error = null, value = true) => {
+      if (settled) return;
+      settled = true;
+      try { db.close(); } catch { /* ignore */ }
+      error ? reject(error) : resolve(value);
+    };
+    tx.oncomplete = () => finish(null, true);
+    tx.onerror = () => finish(tx.error || new Error('deleteVideo failed'));
+    tx.onabort = () => finish(tx.error || new Error('deleteVideo aborted'));
+    if (req) req.onerror = () => finish(req.error || new Error('deleteVideo failed'));
   }));
 }
 
@@ -330,10 +380,23 @@ function importStatsPayload(payload) {
 function clearVideos() {
   return openDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_VIDEOS, 'readwrite');
+    let settled = false;
+    const finish = (error = null) => {
+      if (settled) return;
+      settled = true;
+      try { db.close(); } catch { /* ignore */ }
+      error ? reject(error) : resolve(true);
+    };
     tx.objectStore(STORE_VIDEOS).clear();
-    tx.oncomplete = () => { try { db.close(); } catch { /* ignore */ } resolve(true); };
-    tx.onerror = () => { try { db.close(); } catch { /* ignore */ } reject(tx.error || new Error('clearVideos failed')); };
+    tx.oncomplete = () => finish();
+    tx.onerror = () => finish(tx.error || new Error('clearVideos failed'));
+    tx.onabort = () => finish(tx.error || new Error('clearVideos aborted'));
   }));
+}
+
+function clearCameraPreferences() {
+  remove(KEYS.cameraPreference);
+  remove(KEYS.cameraIntroSeen);
 }
 
 /**
@@ -354,6 +417,7 @@ async function purgeAllData() {
   remove(KEYS.settings);
   remove(KEYS.onboarding);
   remove(KEYS.name);
+  clearCameraPreferences();
   return { ok: videosCleared, historyCleared: true, videosCleared };
 }
 

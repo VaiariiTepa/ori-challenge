@@ -13,7 +13,7 @@ globalThis.localStorage = {
   removeItem: (k) => { store.delete(k); }
 };
 
-const { CAL_SCHEMA_VERSION, cameraKey, normalizeCalibration, isCalibrationValidForCamera, needsRecalibration, calibrationFromCounter, calTimeoutElapsed } = await import('../modules/calibration.js');
+const { CAL_SCHEMA_VERSION, cameraKey, normalizeCalibration, isCalibrationValidForCamera, needsRecalibration, calibrationFromCounter, calTimeoutElapsed, summarizeCalibrationCycles } = await import('../modules/calibration.js');
 
 let passed = 0, failed = 0;
 function assert(name, cond, detail = '') {
@@ -109,6 +109,26 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
   assert('cameraKey construit', cal.cameraKey === 'environment:720x1280', cal.cameraKey);
   assert('facingMode/videoWidth/videoHeight posés', cal.facingMode === 'environment' && cal.videoWidth === 720 && cal.videoHeight === 1280);
   assert('modelVersion posé', cal.modelVersion === 'pose_landmarker_lite');
+}
+
+/* --- 9. Calibration robuste : médiane, dispersion et rejet d’outlier --- */
+{
+  const good = summarizeCalibrationCycles([
+    { amp: 0.100, conf: 0.90, valid: true },
+    { amp: 0.110, conf: 0.88, valid: true },
+    { amp: 0.105, conf: 0.92, valid: true },
+    { amp: 0.102, conf: 0.90, valid: true },
+    { amp: 0.400, conf: 0.95, valid: true }
+  ]);
+  assert('calibration robuste accepte 4 cycles cohérents', good.ok === true, JSON.stringify(good));
+  assert('calibration robuste rejette l’outlier', good.rejected === 1, JSON.stringify(good));
+  assert('calibration robuste utilise une amplitude centrale', Math.abs(good.amplitude - 0.105) < 0.006, JSON.stringify(good));
+  const bad = summarizeCalibrationCycles([
+    { amp: 0.10, conf: 0.90, valid: true },
+    { amp: 0.31, conf: 0.90, valid: true },
+    { amp: 0.52, conf: 0.90, valid: true }
+  ]);
+  assert('calibration très dispersée refusée', bad.ok === false, JSON.stringify(bad));
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

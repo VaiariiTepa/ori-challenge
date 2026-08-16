@@ -6,14 +6,19 @@
    ============================================================ */
 
 import { router } from './router.js';
-import { deleteSession, listVideos, deleteVideo } from './storage.js';
+import { deleteSession, listVideos, deleteVideo, getSettings } from './storage.js';
 import { sessionsByMode, MODE_LABELS } from './stats.js';
+import { confirmDialog } from './confirm.js';
+import { state } from './state.js';
+import { renderConfig } from './challenge.js';
+import { showToast } from './toast.js';
 
 const $ = (s) => document.querySelector(s);
 
 let currentFilter = 'all';
 let currentVideos = [];
 let detailSession = null;
+let detailVideoUrl = null;
 
 function fmtDate(isoStr) {
   try {
@@ -33,6 +38,24 @@ function modeIcon(mode) {
   return mode === 'challenge' ? '🏆' : mode === 'fun' ? '😂' : '🎵';
 }
 
+function emptyHistoryMarkup(filtered = false) {
+  return `
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">🕘</span>
+      <p>Aucune session${filtered ? ' dans ce mode' : ''} pour l'instant.</p>
+      <p class="empty-hint">Lance ton premier Sprint pour commencer à voir ta progression.</p>
+      <button class="btn-primary history-empty-start" id="history-empty-start">Lancer mon premier Sprint</button>
+    </div>`;
+}
+
+function bindEmptyHistoryAction() {
+  $('#history-empty-start')?.addEventListener('click', () => {
+    state.selectMode('challenge');
+    renderConfig();
+    router.show('config', { transition: 'forward' });
+  });
+}
+
 async function refreshVideos() {
   try {
     currentVideos = await listVideos();
@@ -48,12 +71,8 @@ async function renderHistory() {
   if (!wrap) return;
 
   if (list.length === 0) {
-    wrap.innerHTML = `
-      <div class="empty-state">
-        <span class="empty-icon">🕘</span>
-        <p>Aucune session${currentFilter !== 'all' ? ' dans ce mode' : ''} pour l'instant.</p>
-        <p class="empty-hint">Lance un Challenge, un Fun ou un Rythmé !</p>
-      </div>`;
+    wrap.innerHTML = emptyHistoryMarkup(currentFilter !== 'all');
+    bindEmptyHistoryAction();
     return;
   }
 
@@ -62,6 +81,9 @@ async function renderHistory() {
     const item = document.createElement('div');
     item.className = 'history-item';
     item.dataset.id = s.id;
+    item.tabIndex = 0;
+    item.setAttribute('role', 'button');
+    item.setAttribute('aria-label', `Ouvrir ${MODE_LABELS[s.mode] || s.mode}, score ${fmtScore(s)}, ${fmtDate(s.date)}`);
     // P1 audit §13 : données stockées rendues via textContent (jamais innerHTML
     // — un localStorage altéré ne peut pas injecter de HTML).
     item.innerHTML = `
@@ -85,8 +107,13 @@ async function renderHistory() {
       if (e.target.closest('.history-delete')) return;
       openDetail(s);
     });
+    item.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      openDetail(s);
+    });
 
-    // Swipe gauche → supprimer
+    // Swipe gauche → confirmer puis supprimer
     let startX = 0, dx = 0;
     item.addEventListener('pointerdown', (e) => {
       startX = e.clientX;
@@ -96,6 +123,10 @@ async function renderHistory() {
       dx = e.clientX - startX;
       if (dx < 0) item.style.transform = `translateX(${Math.max(dx, -72)}px)`;
     });
+    const resetSwipe = () => {
+      item.style.transform = '';
+      dx = 0;
+    };
     item.addEventListener('pointerup', () => {
       if (dx < -48) {
         item.classList.add('swiping-out');
@@ -105,6 +136,8 @@ async function renderHistory() {
       }
       dx = 0;
     });
+    item.addEventListener('pointercancel', resetSwipe);
+    item.addEventListener('lostpointercapture', resetSwipe);
 
     // Bouton supprimer
     item.querySelector('.history-delete').addEventListener('click', (e) => {
@@ -117,7 +150,16 @@ async function renderHistory() {
 }
 
 async function onDelete(s) {
-  deleteSession(s.id);
+  const ok = await confirmDialog({
+    title: 'Supprimer cette session ?',
+    text: `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)} · ${fmtDate(s.date)}. Cette action est irréversible.`,
+    confirmLabel: 'Supprimer'
+  });
+  if (!ok) {
+    await renderHistory();
+    return;
+  }
+    deleteSession(s.id);
   // Supprimer la vidéo associée si elle existe (même id)
   if (currentVideos.some((v) => v.id === String(s.id) || v.id === s.id)) {
     try { await deleteVideo(s.id); } catch { /* ignore */ }
@@ -145,6 +187,7 @@ function renderFilters() {
 /* ---------- Détail + replay plein écran ---------- */
 
 function openDetail(s) {
+  releaseDetailVideo();
   detailSession = s;
   $('#detail-mode').textContent = `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}`;
   $('#detail-date').textContent = fmtDate(s.date);
@@ -157,20 +200,32 @@ function openDetail(s) {
   const videoEl = $('#detail-video-el');
   const vid = currentVideos.find((v) => v.id === String(s.id) || v.id === s.id);
   if (vid && vid.blob) {
-    const url = URL.createObjectURL(vid.blob);
-    videoEl.src = url;
+    detailVideoUrl = URL.createObjectURL(vid.blob);
+    videoEl.src = detailVideoUrl;
+    videoEl.loop = getSettings().loopVideo !== false;
     wrap.classList.remove('hidden');
+    $('#detail-video-empty')?.classList.add('hidden');
   } else {
     videoEl.removeAttribute('src');
     wrap.classList.add('hidden');
+    $('#detail-video-empty')?.classList.remove('hidden');
   }
 
   router.show('history-detail', { transition: 'forward' });
 }
 
-function closeDetail() {
+function releaseDetailVideo() {
   const videoEl = $('#detail-video-el');
   if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); }
+  if (detailVideoUrl) {
+    URL.revokeObjectURL(detailVideoUrl);
+    detailVideoUrl = null;
+  }
+}
+
+function closeDetail() {
+  releaseDetailVideo();
+  detailSession = null;
   router.back();
 }
 
@@ -183,23 +238,31 @@ function initHistory() {
     const v = $('#detail-video-el');
     if (!v.src) return;
     if (v.requestFullscreen) v.requestFullscreen();
+    else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+    else showToast('Le plein écran n’est pas disponible sur ce navigateur.');
   });
   $('#detail-delete')?.addEventListener('click', async () => {
     if (!detailSession) return;
+    const ok = await confirmDialog({
+      title: 'Supprimer cette session ?',
+      text: `${MODE_LABELS[detailSession.mode] || detailSession.mode} · ${fmtScore(detailSession)} · ${fmtDate(detailSession.date)}. Cette action est irréversible.`,
+      confirmLabel: 'Supprimer'
+    });
+    if (!ok) return;
     deleteSession(detailSession.id);
     if (currentVideos.some((v) => v.id === String(detailSession.id) || v.id === detailSession.id)) {
       try { await deleteVideo(detailSession.id); } catch { /* ignore */ }
     }
-    const v = $('#detail-video-el');
-    if (v) { v.pause(); v.removeAttribute('src'); }
+    releaseDetailVideo();
+    detailSession = null;
     router.back(); // retour à l'historique (pop de 'history-detail')
     renderHistory();
   });
 
   // Nettoyage si on quitte le détail via back matériel / geste
   router.onBack('history-detail', () => {
-    const v = $('#detail-video-el');
-    if (v) { v.pause(); v.removeAttribute('src'); }
+    releaseDetailVideo();
+    detailSession = null;
   });
 }
 

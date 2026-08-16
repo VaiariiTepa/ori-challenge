@@ -180,11 +180,12 @@ body {
 }
 
 /* Portrait uniquement (PLAN-REFONTE §6.7) — jamais de mode paysage.
-   Sur tout appareil tactile (téléphone ET tablette, pointer: coarse),
-   un écran plein écran « Tourne ton téléphone 🔄 » bloque l'app en
-   paysage (y compris la fenêtre caméra). Les desktops (pointer: fine)
-   ne sont pas concernés. */
-@media (orientation: landscape) and (pointer: coarse) {
+   Le verrouillage JS/PWA est prioritaire. Ce garde-fou couvre les navigateurs
+   mobiles qui refusent screen.orientation.lock() dans un onglet classique.
+   Le second media query couvre les téléphones dont pointer: coarse est mal
+   exposé par le navigateur, sans bloquer les fenêtres desktop de test. */
+@media (orientation: landscape) and (pointer: coarse),
+       (orientation: landscape) and (hover: none) {
   body::after {
     content: "Tourne ton téléphone 🔄";
     position: fixed;
@@ -249,4 +250,15 @@ a {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Préférence applicative : complète prefers-reduced-motion quand l'utilisateur
+   l'a choisie dans Ori, y compris sur un appareil sans réglage système. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }

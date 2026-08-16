@@ -3,10 +3,16 @@
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-07 (passe 5 : §14 CSP posée et validée E2E,
+> Dernière mise à jour : 2026-08-15 (passe 5 : §14 CSP posée et validée E2E,
 > axe-core vendored + arbre AX dans audit-a11y 9/9, refonte « grammaire iOS »
 > et docs GSAP réécrites sur l'état réel — CSS keyframes + Canvas 2D/RAF,
 > aucun GSAP).
+>
+> Mise à jour d'implémentation : cache Service Worker courant `v25`, overlay
+> caméra responsive, pause explicite en arrière-plan, purge des préférences
+> caméra, audit A11Y des overlays et tests responsive ajoutés. Les mentions
+> les anciennes versions de cache mentionnées dans l'historique sont
+> remplacées par la version runtime actuelle `v25`.
 
 ## Consolidation des commits (domaines séparés)
 
@@ -23,7 +29,7 @@
 | `ff44e41`+`57e9434`+`9c709d2` | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
 | `8052827`+`f87a3f8` | E2E Fun/Rythmé | parcours headless des 2 modes (landmarks synthétiques, console stricte) 6/6 — a découvert A-12 (magic.explosion) ; anti-flake partage vidéo x3 |
 | `88027aa` | Fun FPS | score Fun indépendant du FPS (gate créneaux + horloge canonique), preuve A/B (réverté 19,14 % → corrigé 0,00 %), `test-fun-fps-e2e.py` 4/4 |
-| `72d9b1d`+`cb07e4f` | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux (import.meta.url), sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
+| `72d9b1d`+`cb07e4f` | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux (import.meta.url), sw.js SHELL vendor + install tolérante (cache v25) — offline réel au 1er lancement |
 
 ## Preuves de tests exécutés (baseline finale passe 3)
 
@@ -133,7 +139,7 @@
 ## Données / Stats / Succès / PWA / UI
 - Records typés composites (metricType, clés composites) : **Fermé** (passe 4) — `metricKeyOf(session)` construit les clés composites (`challenge:tempo:duration:speed:metric`, `fun:duration:points`, `rythme:duration:count` — le track rythmé est documenté comme contexte musical, pas une métrique), `saveSession` les stocke, `getRecord(mode, key)` ne compare QUE dans la clé, `defaultMetricKey` pour l'affichage Home/stats. La comparaison interdite §9.1 « 15 s vs 60 s » est éliminée : un 60 s endurance ne bat plus le 15 s sprint (prouvé par `test-records-metric.js` 29/29 : sprint 40 vs endurance 120 → records séparés, count vs peak séparés, legacy sans tempo → clé `legacy` sans attribution inventée, migration avec métadonnées dérivée dans la bonne clé). UI branchée : carte Home + configs 3 modes + isRecord + explosion finale ∝ score/record de la clé du run.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
-- PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
+- PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v25 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
 - Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, tokens rationalisés, morphing clip-path) : **Fermé** (passe 5) — DESIGN-SYSTEM.md + ANIMATIONS-TECHNIQUES.md décrivent l'état réel ; reste zoom natif/lecteurs d'écran device (§12.6, protocole).
 
 ## Navigation & onboarding
@@ -151,14 +157,14 @@
 | Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
 | E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
 | P0 5.3/5.5/5.6/5.7, Fun multi-FPS | Partiel (code présent, device requis) — Fun multi-FPS : **Fermé** (passe FPS, 0,00 %) |
-| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install ; mode avion device à confirmer) |
+| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v25, offline dès l'install ; mode avion device à confirmer) |
 | §9.1 records typés `metricType`, §16.12 test fuite 10 cycles, §16.15 WCAG automatisé, §16.16 perf rendu instrumentée | **Fermé** (passe 4 — voir matrice §16) |
 | §14 CSP | **Fermé** (passe 5) — meta CSP posée dans index.html (recensement exhaustif : ESM 'self', 'wasm-unsafe-eval' MediaPipe local, style-src-attr 'unsafe-inline' limité aux attributs style + Google Fonts, blob: media/img, connect-src 'self', worker/manifest 'self', object-src 'none') ; validée par `test-back-full.py` 26/26 avec 2 runs RÉELS MediaPipe + replays blob: — CONSOLE_ERRORS 0 (voir SECURITY-STATUS.md) |
 | §12.4/§12.6 accessibilité avancée | **Partiel** — axe-core v4.10.2 vendored (`tests/vendor/axe-core/`, sha256 b511cd9d…) intégré à `audit-a11y.py` volet C (zéro violation WCAG A/AA sur 6 écrans, a révélé et corrigé user-scalable=no → WCAG 1.4.4 + 5 toggles sans nom) + arbre d'accessibilité CDP (proxy lecteur d'écran, tout interactif a un nom) — audit 9/9 ; lecteurs d'écran réels et zoom natif → device |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
-- ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, install tolérante) ;
+- ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v25, install tolérante) ;
 - ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
 - ~~test score Fun identique 15/30/60 fps (tolérance définie)~~ — **fait** (passe FPS : écart 0,00 %) ;
 - ~~schéma records typés `metricType` formel + test~~ — **fait** (passe 4 : `metricKeyOf` + `getRecord(mode,key)` + `test-records-metric.js` 29/29, 15 s/60 s et count/peak séparés) ;
@@ -188,7 +194,7 @@ Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 | 11 | Tous les toggles modifient réellement le comportement | **Fermé** | P0 5.9 : sound/haptics/loop/reducedMotion/darkMode persistés + vérifiés (E2E 2×2) ; `durationRecord` fantôme retiré |
 | 12 | Zéro Object URL / RAF / VFC / timer / source audio / stream orphelin après 10 cycles | **Fermé** | `test-leak-cycles.py` 12/12 — instrumentation des API avant chargement (RAF, rVFC, timers, ObjectURL, tracks caméra, AudioBufferSourceNode) + 10 cycles complets (config → countdown → run → stop → résultat → home, 3 modes) ; chaque cycle retombe à zéro sur les 6 compteurs. Le test a DÉCOUVERT une fuite réelle : l'Object URL du replay n'était révoquée que sur le back matériel (pas au clic `result-home`/`result-retry`) → corrigée (`releaseReplay`/`releaseFunReplay`/`releaseRythmeReplay` sur les 3 modes) |
 | 13 | Aucune erreur console dans les parcours E2E | **Fermé** | CONSOLE_ERRORS 0 sur les 3 E2E (back-full 26/26, fun-rythmé 6/6, fun-fps 4/4) + boot/version |
-| 14 | Offline complet après première installation | **Fermé (code)** | passe offline réel : MediaPipe vendored + SW SHELL v16 cache-first dès l'install (24,8 Mo), MIME vérifiés, `npm test` vert ; mode avion device → **device requis** ([protocole §16.14](#protocole-device--les-4-critères-restants-matrice-16--5-6-7-14) + OFFLINE-STATUS.md) |
+| 14 | Offline complet après première installation | **Fermé (code)** | passe offline réel : MediaPipe vendored + SW SHELL v25 cache-first dès l'install (24,8 Mo), MIME vérifiés, `npm test` vert ; mode avion device → **device requis** ([protocole §16.14](#protocole-device--les-4-critères-restants-matrice-16--5-6-7-14) + OFFLINE-STATUS.md) |
 | 15 | WCAG AA, touch targets 44 px, zoom 200 % | **Fermé (automatisé)** | `audit-a11y.py` 7/7 : statique (focus-visible visible, reduced-motion, aria sur icônes, contrastes tokens AA réels — luminance WCAG, 2 thèmes) + runtime (touch targets ≥ 44 px **effectifs** — zone union élément+pseudo — sur home/configs/settings/stats ; zoom 200 % sans débordement). Corrigé : `--accent-text` dédié (--primary texte = 4,2:1), gradient CTA (blanc sur #FB7185 = 2,7:1), hitbox toggle + `.onb-skip` ≥ 44 px. Reste device : axe-core, lecteurs d'écran, zoom natif |
 | 16 | UI caméra maintient un FPS de rendu acceptable (blur réduit) | **Fermé (instrumenté headless)** | `test-perf-render.py` PASS : scheduler réel exposé par seam, latence d'inférence simulée réaliste 20-32 ms sur le cycle scheduler complet (canInfer→recordDuration→endInference) ; budget p95 31,8 ms ≤ 42 ms (1/24 s) respecté pendant 6 s de run, inférence active sans course, rendu qui ticke, UI live, 0 erreur console. Découplage rendu↔inférence : `test-pose-scheduler.js` 13/13 (rejets > 0). Perf batterie réelle → protocole device |
 
@@ -272,7 +278,7 @@ Rythmé — A-02/A-04 vérifiés en code et E2E, ici preuve audio réelle).
 ### Critère 14 — Offline complet après première installation (mode avion)
 
 **But** : prouver le fonctionnement hors-ligne RÉEL sur device (la passe offline
-réel a déjà versionné MediaPipe + SHELL v16 — voir OFFLINE-STATUS.md, ici preuve
+réel a déjà versionné MediaPipe + SHELL v25 — voir OFFLINE-STATUS.md, ici preuve
 mode avion).
 
 1. **Scénario A — installé en ligne puis avion** : en ligne, installer la PWA

@@ -7,11 +7,12 @@
 ## ✅ Offline réel dès le premier lancement
 
 Toutes les dépendances fonctionnelles sont **précachées à l'installation du
-Service Worker** (`sw.js`, cache `ori-challenge-v16`, cache-first) :
+Service Worker** (`sw.js`, cache `ori-challenge-v25`, cache-first) :
 
 - **Shell** : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
 - **Styles** : les 7 fichiers `styles/*.css`.
-- **Modules** : les 23 modules JS `modules/*.js` (tous).
+- **Modules** : les modules JS `modules/*.js`, dont le gestionnaire de focus
+  des dialogues `modal.js`, l’état de fraîcheur de pose et le Worker MediaPipe.
 - **MediaPipe versionné localement** (`vendor/mediapipe/0.10.14/`, 24,8 Mo,
   provenance + sha256 dans `vendor/README.md`) :
   - `vision_bundle.mjs` (entrée ESM) ;
@@ -43,7 +44,7 @@ C'est un **embellissement typographique seul** :
   (`Promise.allSettled`). Un échec isolé (quota, 404) **ne bloque pas**
   l'installation du SW ; le runtime cache de rattrapage (fetch handler) couvre
   les manques à la première navigation en ligne.
-- **Mise à jour** : version de cache `ori-challenge-v16` + `skipWaiting` ;
+- **Mise à jour** : version de cache `ori-challenge-v25` + `skipWaiting` ;
   les caches obsolètes sont purgés à l'activation.
 - **Blobs et réponses privées** : jamais cachés (pas de cache de données
   utilisateur) — c'est voulu.

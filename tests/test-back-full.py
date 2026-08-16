@@ -352,6 +352,8 @@ def run():
         page.locator('.history-item').first.click()
         assert wait_screen(page, 'history-detail')
         page.click('#detail-delete')
+        page.wait_for_selector('#confirm-overlay:not(.hidden)', timeout=3000)
+        page.click('#confirm-accept')
         i_ok = wait_screen(page, 'history')
         # renderHistory() est asynchrone (IndexedDB) : attendre le RE-RENDU,
         # pas la présence d'un sélecteur déjà présent (stale) — anti-flake.
@@ -377,8 +379,9 @@ def run():
         page.click('[data-action="settings"]')
         assert wait_screen(page, 'settings')
         # « Vider mes données » : confirmation acceptée → purge localStorage complète
-        page.once('dialog', lambda d: d.accept())
         page.click('#set-purge-all')
+        page.wait_for_selector('#confirm-overlay:not(.hidden)')
+        page.click('#confirm-accept')
         try:
             page.wait_for_function(
                 "() => localStorage.getItem('faarapu-history') === null",
@@ -388,7 +391,9 @@ def run():
             j1 = False
         j1 = j1 and page.evaluate('''() =>
           localStorage.getItem('faarapu-calibration') === null
-          && localStorage.getItem('ori-name') === null''')
+          && localStorage.getItem('ori-name') === null
+          && localStorage.getItem('ori-camera-preference') === null
+          && localStorage.getItem('ori-camera-intro-seen') === null''')
         step('vider mes données (purge complète locale)', j1)
         # « Revoir le tutoriel » : onboarding OUVERT immédiatement, sans rechargement
         page.click('#set-onboarding')

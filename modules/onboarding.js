@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { isOnboardingDone, markOnboardingDone } from './storage.js';
+import { openModal, closeModal } from './modal.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -35,7 +36,11 @@ function showOnboarding(finishCb) {
   currentStep = 0;
   renderStep();
   const overlay = $('#onboarding-overlay');
-  if (overlay) overlay.classList.add('open');
+  if (overlay) {
+    overlay.classList.add('open');
+    overlay.setAttribute('aria-hidden', 'false');
+    openModal(overlay, { initialFocus: '#onb-next', onEscape: skip });
+  }
 }
 
 function renderStep() {
@@ -69,7 +74,11 @@ function next() {
 
 function finish() {
   const overlay = $('#onboarding-overlay');
-  if (overlay) overlay.classList.remove('open');
+  if (overlay) {
+    overlay.classList.remove('open');
+    overlay.setAttribute('aria-hidden', 'true');
+    closeModal(overlay);
+  }
   markOnboardingDone();
   if (onFinish) onFinish();
 }

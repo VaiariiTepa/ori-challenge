@@ -63,11 +63,14 @@ const lastSource = () => sources[sources.length - 1];
 
 const {
   playTrack, stopPlayback, setRate, cadenceToRate, rateToBpm, ensureCtx,
-  importUserTrack, createAudioCapture,
+  importUserTrack, validateAudioDuration, createAudioCapture,
   markMovement, updateSilenceFade, resumeAudioFromMovement
 } = await import('../modules/audio.js');
 
 console.log('Test audio — boucle sur passage (P0 §5.8) et mapping cadence');
+
+assert('durée audio de 10 min acceptée', (() => { try { validateAudioDuration(600); return true; } catch { return false; } })());
+assert('durée audio de plus de 10 min rejetée', (() => { try { validateAudioDuration(601); return false; } catch { return true; } })());
 
 {
   const ok = playTrack('pahu', { start: 2, end: 6, rate: 1 });

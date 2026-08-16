@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""Historique vide, navigation clavier et replay absent."""
+
+import sys
+from playwright.sync_api import sync_playwright
+
+sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+BASE = 'http://localhost/ori-challenge/'
+
+
+def main():
+    checks = []
+
+    def check(label, value):
+        checks.append(bool(value))
+        print(('  OK   ' if value else '  FAIL '), label)
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={'width': 390, 'height': 844})
+        page = context.new_page()
+        page.add_init_script("localStorage.clear(); localStorage.setItem('ori-onboarding', 'true')")
+        page.goto(BASE, wait_until='domcontentloaded')
+        page.wait_for_selector('#screen-home.active')
+        page.click('[data-action="nav-history"]')
+        page.wait_for_selector('#screen-history.active')
+        page.wait_for_selector('#history-empty-start')
+        check('CTA historique vide', page.locator('#history-empty-start').count() == 1)
+        page.click('#history-empty-start')
+        check('CTA historique vide vers Challenge', page.locator('#screen-config.active').is_visible())
+
+        page.evaluate("localStorage.setItem('faarapu-history', JSON.stringify([{id:'h1', mode:'challenge', score:12, duration:15000, date:new Date().toISOString()}])); window.__router.show('home', {replace:true})")
+        page.click('[data-action="nav-history"]')
+        page.wait_for_selector('.history-item')
+        item = page.locator('.history-item').first
+        check('session historique clavier', item.get_attribute('role') == 'button' and item.get_attribute('tabindex') == '0')
+        item.focus(); page.keyboard.press('Enter')
+        check('Entrée ouvre détail', page.locator('#screen-history-detail.active').is_visible())
+        check('replay absent expliqué', page.locator('#detail-video-empty').is_visible())
+        browser.close()
+
+    print(f'\nRÉSULTAT : {sum(checks)}/{len(checks)} OK')
+    return 0 if all(checks) else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

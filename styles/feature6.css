@@ -115,11 +115,15 @@
   background: rgba(5, 5, 10, .82);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .camera-intro-card,
 .confirm-card {
   width: min(100%, 440px);
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--space-lg) - var(--space-lg));
+  overflow-y: auto;
   padding: var(--space-xl);
   border: var(--glass-border-strong);
   border-radius: var(--radius-xl);
@@ -133,6 +137,108 @@
 .camera-intro-card ul { padding-left: 20px; }
 .camera-intro-actions, .confirm-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-lg); }
 .camera-intro-actions > *, .confirm-actions > * { flex: 1 1 150px; }
+
+.camera-intro-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-xl));
+  padding-top: var(--space-sm);
+  padding-bottom: var(--space-xl);
+  background: linear-gradient(to bottom, transparent, var(--glass-bg-elevated) 28%);
+}
+
+.camera-choice {
+  min-width: 0;
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.camera-choice legend {
+  padding: 0;
+  margin-bottom: 8px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.camera-choice-options {
+  display: grid;
+  gap: 8px;
+}
+
+.camera-choice-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-spring-standard);
+}
+
+.camera-choice-option:hover {
+  background: var(--glass-bg-strong);
+  border-color: rgba(255, 255, 255, 0.34);
+}
+
+.camera-choice-option:active { transform: scale(0.985); }
+
+.camera-choice-option.is-selected {
+  border-color: var(--accent-text);
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-text) 28%, transparent) inset;
+}
+
+.camera-choice-name {
+  font-size: 14px;
+  font-weight: 750;
+}
+
+.camera-choice-description {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.camera-choice-status {
+  margin: 8px 0 0 !important;
+  color: var(--accent-text) !important;
+  font-size: 12px;
+  line-height: 1.35 !important;
+}
+
+@supports not (background: color-mix(in srgb, red 10%, transparent)) {
+  .camera-choice-option.is-selected { background: rgba(225, 29, 72, 0.18); }
+}
+
+@media (max-height: 720px) {
+  .camera-intro-card {
+    padding: var(--space-lg);
+  }
+
+  .camera-intro-icon { font-size: 34px; }
+  .camera-intro-card h2 { margin: 4px 0; }
+  .camera-intro-card p,
+  .camera-intro-card li { line-height: 1.35; }
+  .camera-choice { margin-top: var(--space-sm); }
+  .camera-choice-option { min-height: 52px; padding: 8px 10px; }
+  .camera-intro-actions {
+    margin-top: var(--space-md);
+    bottom: calc(-1 * var(--space-lg));
+    padding-bottom: var(--space-lg);
+  }
+}
 
 .pwa-update {
   position: fixed;

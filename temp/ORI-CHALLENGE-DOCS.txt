@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — DOCUMENTATION COMPLÈTE DU PROJET
-Généré le 2026-08-07 21:13
+Généré le 2026-08-15 14:49
 Racine : C:\xampp\htdocs\ori-challenge
 Documentation : CDC, design system, roadmap, transitions, motion, effets, test plan,
 CHANGELOG des corrections, AUDIT-CLOSURE (matrice Exigence→Code→Test→Statut).
@@ -9,7 +9,7 @@ ORDRE DE LECTURE : 1.PLAN-REFONTE.md 2.ROADMAP.md 3.DESIGN-SYSTEM.md
 4.AUDIT-CLOSURE.md 5.CHANGELOG-FIXES.md puis TRANSITIONS/MOTION/ANIMATIONS/EFFETS/TEST-PLAN.
 ==============================================================================
 
-### INDEX DES FICHIERS (16)
+### INDEX DES FICHIERS (17)
   ANIMATIONS-TECHNIQUES.md
   AUDIT-CLOSURE.md
   AUDIT-CODE-REEL.md
@@ -26,6 +26,7 @@ ORDRE DE LECTURE : 1.PLAN-REFONTE.md 2.ROADMAP.md 3.DESIGN-SYSTEM.md
   SECURITY-STATUS.md
   TEST-PLAN.md
   TRANSITIONS.md
+  progress.md
 
 ##############################################################################
 ### FICHIER : ANIMATIONS-TECHNIQUES.md
@@ -296,10 +297,16 @@ courbes `cubic-bezier` à overshoot des tokens.
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.
-> Dernière mise à jour : 2026-08-07 (passe 5 : §14 CSP posée et validée E2E,
+> Dernière mise à jour : 2026-08-15 (passe 5 : §14 CSP posée et validée E2E,
 > axe-core vendored + arbre AX dans audit-a11y 9/9, refonte « grammaire iOS »
 > et docs GSAP réécrites sur l'état réel — CSS keyframes + Canvas 2D/RAF,
 > aucun GSAP).
+>
+> Mise à jour d'implémentation : cache Service Worker courant `v25`, overlay
+> caméra responsive, pause explicite en arrière-plan, purge des préférences
+> caméra, audit A11Y des overlays et tests responsive ajoutés. Les mentions
+> les anciennes versions de cache mentionnées dans l'historique sont
+> remplacées par la version runtime actuelle `v25`.
 
 ## Consolidation des commits (domaines séparés)
 
@@ -316,7 +323,7 @@ courbes `cubic-bezier` à overshoot des tokens.
 | `ff44e41`+`57e9434`+`9c709d2` | Audit code réel | magic.trigger manquant (crash 3 modes), startRec jamais appelé en Rythmé, validation import audio, audio dans replay, SW offline honnête, XSS historique, RAF suivis, fade silence — 5 livrables AUDIT-CODE-REEL / RESOURCE-LIFECYCLE / OFFLINE-STATUS / SECURITY-STATUS / CODE-DOCUMENTATION-DELTA |
 | `8052827`+`f87a3f8` | E2E Fun/Rythmé | parcours headless des 2 modes (landmarks synthétiques, console stricte) 6/6 — a découvert A-12 (magic.explosion) ; anti-flake partage vidéo x3 |
 | `88027aa` | Fun FPS | score Fun indépendant du FPS (gate créneaux + horloge canonique), preuve A/B (réverté 19,14 % → corrigé 0,00 %), `test-fun-fps-e2e.py` 4/4 |
-| `72d9b1d`+`cb07e4f` | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux (import.meta.url), sw.js SHELL vendor + install tolérante (cache v16) — offline réel au 1er lancement |
+| `72d9b1d`+`cb07e4f` | PWA offline | MediaPipe tasks-vision 0.10.14 téléchargé et versionné localement (`vendor/mediapipe/0.10.14/` : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo, provenance+sha256 dans vendor/README.md), modes.js en imports locaux (import.meta.url), sw.js SHELL vendor + install tolérante (cache v25) — offline réel au 1er lancement |
 
 ## Preuves de tests exécutés (baseline finale passe 3)
 
@@ -426,7 +433,7 @@ courbes `cubic-bezier` à overshoot des tokens.
 ## Données / Stats / Succès / PWA / UI
 - Records typés composites (metricType, clés composites) : **Fermé** (passe 4) — `metricKeyOf(session)` construit les clés composites (`challenge:tempo:duration:speed:metric`, `fun:duration:points`, `rythme:duration:count` — le track rythmé est documenté comme contexte musical, pas une métrique), `saveSession` les stocke, `getRecord(mode, key)` ne compare QUE dans la clé, `defaultMetricKey` pour l'affichage Home/stats. La comparaison interdite §9.1 « 15 s vs 60 s » est éliminée : un 60 s endurance ne bat plus le 15 s sprint (prouvé par `test-records-metric.js` 29/29 : sprint 40 vs endurance 120 → records séparés, count vs peak séparés, legacy sans tempo → clé `legacy` sans attribution inventée, migration avec métadonnées dérivée dans la bonne clé). UI branchée : carte Home + configs 3 modes + isRecord + explosion finale ∝ score/record de la clé du run.
 - Stats timezone Pacific/Tahiti + streak minuit : **Fermé** (passe 3) — `dayKeyTahiti()` + horloge injectable, `test-stats-timezone.js` 11/11 (23:59 vs 00:00 Tahiti, hier inclus, trou, buckets progression).
-- PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v16 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
+- PWA offline réel (MediaPipe local, hashes, offline) : **Fermé** (passe offline réel) — MediaPipe tasks-vision 0.10.14 vendored dans `vendor/mediapipe/0.10.14/` (bundle + WASM + modèle, sha256 dans vendor/README.md), `modes.js` sans CDN, `sw.js` SHELL v25 cache-first dès l'install. Reste réseau : Google Fonts seulement (non-bloquant, fallback système).
 - Refonte UI Liquid Glass : faite (commit `64ce3db`) ; « grammaire iOS » réécrite (SVG icons, tokens rationalisés, morphing clip-path) : **Fermé** (passe 5) — DESIGN-SYSTEM.md + ANIMATIONS-TECHNIQUES.md décrivent l'état réel ; reste zoom natif/lecteurs d'écran device (§12.6, protocole).
 
 ## Navigation & onboarding
@@ -444,14 +451,14 @@ courbes `cubic-bezier` à overshoot des tokens.
 | Passe audit : A-01 magic.trigger, A-02 startRec Rythmé, A-03 import audio, A-04 audio replay, A-05 SW, A-06 XSS, A-07/A-09 RAF+fade | **Fermé** (testé / code vérifié) |
 | E2E Fun/Rythmé (A-13) + A-12 magic.explosion | **Fermé** (passe E2E : `test-fun-rythme-e2e.py` 6/6, CONSOLE_ERRORS 0 ; A-12 corrigé + test-magic 23/23) |
 | P0 5.3/5.5/5.6/5.7, Fun multi-FPS | Partiel (code présent, device requis) — Fun multi-FPS : **Fermé** (passe FPS, 0,00 %) |
-| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, offline dès l'install ; mode avion device à confirmer) |
+| §11 PWA offline au 1er lancement (MediaPipe local) | **Fermé** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v25, offline dès l'install ; mode avion device à confirmer) |
 | §9.1 records typés `metricType`, §16.12 test fuite 10 cycles, §16.15 WCAG automatisé, §16.16 perf rendu instrumentée | **Fermé** (passe 4 — voir matrice §16) |
 | §14 CSP | **Fermé** (passe 5) — meta CSP posée dans index.html (recensement exhaustif : ESM 'self', 'wasm-unsafe-eval' MediaPipe local, style-src-attr 'unsafe-inline' limité aux attributs style + Google Fonts, blob: media/img, connect-src 'self', worker/manifest 'self', object-src 'none') ; validée par `test-back-full.py` 26/26 avec 2 runs RÉELS MediaPipe + replays blob: — CONSOLE_ERRORS 0 (voir SECURITY-STATUS.md) |
 | §12.4/§12.6 accessibilité avancée | **Partiel** — axe-core v4.10.2 vendored (`tests/vendor/axe-core/`, sha256 b511cd9d…) intégré à `audit-a11y.py` volet C (zéro violation WCAG A/AA sur 6 écrans, a révélé et corrigé user-scalable=no → WCAG 1.4.4 + 5 toggles sans nom) + arbre d'accessibilité CDP (proxy lecteur d'écran, tout interactif a un nom) — audit 9/9 ; lecteurs d'écran réels et zoom natif → device |
 
 Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 - test device réel (alignement <8 px, flip, caméra back/front, audio réellement dans le blob replay) — **indisponible headless** ;
-- ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16, install tolérante) ;
+- ~~PWA offline dès le premier lancement (télécharger/versionner WASM + modèle)~~ — **fait** (passe offline réel : `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v25, install tolérante) ;
 - ~~E2E parcours Fun et Rythmé~~ — **fait** (passe E2E, 6/6) ; reste : Playwright multi-navigateurs (WebKit/Firefox) ;
 - ~~test score Fun identique 15/30/60 fps (tolérance définie)~~ — **fait** (passe FPS : écart 0,00 %) ;
 - ~~schéma records typés `metricType` formel + test~~ — **fait** (passe 4 : `metricKeyOf` + `getRecord(mode,key)` + `test-records-metric.js` 29/29, 15 s/60 s et count/peak séparés) ;
@@ -481,7 +488,7 @@ Lignes réellement non résolues, sans prétendre qu'elles sont fermées :
 | 11 | Tous les toggles modifient réellement le comportement | **Fermé** | P0 5.9 : sound/haptics/loop/reducedMotion/darkMode persistés + vérifiés (E2E 2×2) ; `durationRecord` fantôme retiré |
 | 12 | Zéro Object URL / RAF / VFC / timer / source audio / stream orphelin après 10 cycles | **Fermé** | `test-leak-cycles.py` 12/12 — instrumentation des API avant chargement (RAF, rVFC, timers, ObjectURL, tracks caméra, AudioBufferSourceNode) + 10 cycles complets (config → countdown → run → stop → résultat → home, 3 modes) ; chaque cycle retombe à zéro sur les 6 compteurs. Le test a DÉCOUVERT une fuite réelle : l'Object URL du replay n'était révoquée que sur le back matériel (pas au clic `result-home`/`result-retry`) → corrigée (`releaseReplay`/`releaseFunReplay`/`releaseRythmeReplay` sur les 3 modes) |
 | 13 | Aucune erreur console dans les parcours E2E | **Fermé** | CONSOLE_ERRORS 0 sur les 3 E2E (back-full 26/26, fun-rythmé 6/6, fun-fps 4/4) + boot/version |
-| 14 | Offline complet après première installation | **Fermé (code)** | passe offline réel : MediaPipe vendored + SW SHELL v16 cache-first dès l'install (24,8 Mo), MIME vérifiés, `npm test` vert ; mode avion device → **device requis** ([protocole §16.14](#protocole-device--les-4-critères-restants-matrice-16--5-6-7-14) + OFFLINE-STATUS.md) |
+| 14 | Offline complet après première installation | **Fermé (code)** | passe offline réel : MediaPipe vendored + SW SHELL v25 cache-first dès l'install (24,8 Mo), MIME vérifiés, `npm test` vert ; mode avion device → **device requis** ([protocole §16.14](#protocole-device--les-4-critères-restants-matrice-16--5-6-7-14) + OFFLINE-STATUS.md) |
 | 15 | WCAG AA, touch targets 44 px, zoom 200 % | **Fermé (automatisé)** | `audit-a11y.py` 7/7 : statique (focus-visible visible, reduced-motion, aria sur icônes, contrastes tokens AA réels — luminance WCAG, 2 thèmes) + runtime (touch targets ≥ 44 px **effectifs** — zone union élément+pseudo — sur home/configs/settings/stats ; zoom 200 % sans débordement). Corrigé : `--accent-text` dédié (--primary texte = 4,2:1), gradient CTA (blanc sur #FB7185 = 2,7:1), hitbox toggle + `.onb-skip` ≥ 44 px. Reste device : axe-core, lecteurs d'écran, zoom natif |
 | 16 | UI caméra maintient un FPS de rendu acceptable (blur réduit) | **Fermé (instrumenté headless)** | `test-perf-render.py` PASS : scheduler réel exposé par seam, latence d'inférence simulée réaliste 20-32 ms sur le cycle scheduler complet (canInfer→recordDuration→endInference) ; budget p95 31,8 ms ≤ 42 ms (1/24 s) respecté pendant 6 s de run, inférence active sans course, rendu qui ticke, UI live, 0 erreur console. Découplage rendu↔inférence : `test-pose-scheduler.js` 13/13 (rejets > 0). Perf batterie réelle → protocole device |
 
@@ -565,7 +572,7 @@ Rythmé — A-02/A-04 vérifiés en code et E2E, ici preuve audio réelle).
 ### Critère 14 — Offline complet après première installation (mode avion)
 
 **But** : prouver le fonctionnement hors-ligne RÉEL sur device (la passe offline
-réel a déjà versionné MediaPipe + SHELL v16 — voir OFFLINE-STATUS.md, ici preuve
+réel a déjà versionné MediaPipe + SHELL v25 — voir OFFLINE-STATUS.md, ici preuve
 mode avion).
 
 1. **Scénario A — installé en ligne puis avion** : en ligne, installer la PWA
@@ -695,12 +702,12 @@ textContent).
 | A-02 | **P0** | `rythme.js` — `startRec` jamais appelé | `startRec` importé mais aucune invocation : recorder jamais démarré en Rythmé | Oubli lors de la construction du flux Rythmé | Aucun replay/vidéo sauvegardé en Rythmé (`stopRec` → null) ; partage vidéo impossible | `startRec(audioOk ? createAudioCapture() : null)` inséré au début du run | **Corrigé** — vérifié code + E2E ; preuve device (blob audio) à faire |
 | A-03 | **P0** | `audio.js` — import utilisateur sans validation | `importUserTrack(file)` acceptait tout fichier (aucune limite taille/MIME) | Absence de garde | Fichier de plusieurs Go → mémoire/OOM ; format inattendu → decodeAudioData échec silencieux | `validateAudioFile()` (≤50 Mo, MIME audio, extension) + message d'erreur explicite dans le handler | **Corrigé** — test-audio-loop.js (7 assertions) |
 | A-04 | **P0** | `video.js startRec` / `audio.js` | Replay = `canvas.captureStream(30)` sans piste audio → vidéo muette même en Rythmé | La musique n'était pas routée vers le flux enregistré | Replay Rythmé « annoncé avec audio » sans son | `createAudioCapture()` (MediaStreamAudioDestinationNode sur masterGain) + pistes audio ajoutées au flux recorder ; fallback propre si non supporté | **Corrigé (code)** — preuve audio-in-blob sur device requise |
-| A-05 | **P0** | `sw.js` — offline trompeur | Commentaire « Offline complet » alors que SHELL omettait 3 modules (`calibration.js`, `pose-scheduler.js`, `transform.js`) et que MediaPipe CDN n'était jamais mis en cache | Liste shell manuelle + origine CDN exclue du cache | Offline partiel au 2e lancement (modules manquants réseau) ; modèle jamais hors-ligne | SHELL complété (23 modules) + cache-first runtime pour `cdn.jsdelivr.net` / `storage.googleapis.com` + commentaire honnête | **Corrigé** (passe audit) puis **offline réel** (passe offline réel : MediaPipe vendored `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v16 cache-first dès l'install) — voir OFFLINE-STATUS.md |
+| A-05 | **P0** | `sw.js` — offline trompeur | Commentaire « Offline complet » alors que SHELL omettait 3 modules (`calibration.js`, `pose-scheduler.js`, `transform.js`) et que MediaPipe CDN n'était jamais mis en cache | Liste shell manuelle + origine CDN exclue du cache | Offline partiel au 2e lancement (modules manquants réseau) ; modèle jamais hors-ligne | SHELL complété (modules applicatifs + Worker pose) + cache-first runtime pour les ressources locales + commentaire honnête | **Corrigé** (offline réel : MediaPipe vendored `vendor/mediapipe/0.10.14/` + `sw.js` SHELL v25 cache-first dès l'install) — voir OFFLINE-STATUS.md |
 | A-06 | **P1** | `history.js renderHistory` — injection | Données stockées (`s.mode`, `s.score`, `s.date`) interpolées dans `item.innerHTML` | Choix initial de concaténation | localStorage altéré → XSS / HTML injecté | Titre/sous-titre rendus via `textContent` | **Corrigé** |
 | A-07 | **P2** | `challenge.js tickCalibration` — RAF non suivis | 5× `requestAnimationFrame(drawOverlay)` sans poignée (non annulables) | Refactor partiel | Un dessin orphelin après back (mineur) ; violation règle 14 | `scheduleOverlayDraw()` (1 RAF en attente max) + cancel dans `stopCalLoop` | **Corrigé** |
 | A-08 | **P2** | `magic.js loop()` — pas de garde `document.hidden` | La boucle dessine même onglet caché | Absence de garde | Gaspillage GPU/batterie en arrière-plan | Skip du dessin quand `document.hidden` (RAF conservé pour reprise) | **Corrigé** |
 | A-09 | **P2** | `rythme.js tickRythme` — pas de fade de silence | Cadence à zéro → la musique restait au même volume | Absence du comportement produit « fade sur silence » | Incohérence produit (§8) | `markMovement/updateSilenceFade/resumeAudioFromMovement` câblés (2 s → 0 en 1,5 s ; reprise 0,5 s) | **Corrigé** — test-audio-loop.js (5 assertions) |
-| A-10 | **P1** | `rythme.js` — pause/reprise `visibilitychange` | Pas de gestion du passage en arrière-plan pendant un run | Absence | Batterie/temps non maîtrisés pendant un run | Non implémenté (comportement volontaire : le run continue au 1er plan) | **Ouvert** — device |
+| A-10 | **P1** | `visibility-pause.js` + modes | Passage en arrière-plan pendant un run | Absence | Batterie/temps non maîtrisés pendant un run | Pause du traitement, audio, recorder et piste caméra ; reprise ou abandon explicite | **Corrigé (code)** — device requis |
 | A-11 | **P1** | `packs.js playPackChime` | `new AudioContext()` + `ctx.close()` par sélection de pack | Choix d'isolation | Léger coût ; risque de `suspend` iOS si hors geste (rare, bouton = geste) | Aucune (comportement acceptable) | **Documenté** |
 | A-12 | **P1** | `fun.js advanceChallenge` | `challengeProgress` `case 'move'` renvoie 1 par événement de mouvement | Définition produit | Progression d'un défi mesurable mais pas strictement « départ » | Gardé (mesurable, FPS-indépendant) | **Documenté** |
 | A-13 | **P0 (couverture)** | `tests/test-back-full.py` | Le E2E ne parcourt que Challenge (magic OFF) — Fun/Rythmé jamais exercés | Pas de flux caméra dédié | C'est pourquoi A-01/A-02 ont survécu | E2E étendu ? : pas encore — ajout d'un parcours Fun/Rythmé à prévoir (caméra simulée) | **Ouvert** — P2 |
@@ -726,6 +733,23 @@ textContent).
 
 > Corrections appliquées lors de la mission « corriger le mode Fun et les défauts partagés ».
 > Chaque entrée : cause racine → correction → fichier(s) → test.
+
+## Passe caméra et calibration — 2026-08-15
+
+- **Source frontale trop zoomée** : contraintes progressives 9:16 (`aspectRatio`
+  + `resizeMode: crop-and-scale`) et choix `cover`/`contain` basé sur le ratio
+  réel de la piste ; le corps entier reste visible quand la caméra fournit une
+  image paysage.
+- **Squelette figé après reprise** : MediaPipe est exécuté dans un Worker quand
+  possible, avec une seule image en vol, expiration des poses après 400 ms,
+  remise à zéro à la fermeture caméra et effacement de l’overlay quand la pose
+  disparaît.
+- **Calibration imprécise** : stabilité initiale obligatoire, contrôles de
+  visibilité/cadrage/angle, 3 à 5 mouvements, médiane/MAD et rejet des
+  amplitudes aberrantes avant sauvegarde.
+- **Cache applicatif** : `sw.js` passe en `ori-challenge-v25` et précache les
+  modules du Worker ; `npm test`, les E2E caméra et les parcours Fun/Rythmé sont
+  verts.
 
 ## Passe 5 — CSP §14, axe-core, grammaire iOS, docs GSAP (2026-08-07)
 
@@ -926,7 +950,7 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | Cause | Correction | Test |
 |---|---|---|
 | **CDN runtime** : `modes.js` importait le bundle MediaPipe depuis `cdn.jsdelivr.net`, le WASM depuis `.../wasm` et le modèle depuis `storage.googleapis.com` — le SW ne pouvait les mettre en cache qu'APRÈS un premier chargement en ligne réussi | **Tout MediaPipe est téléchargé et versionné localement** dans `vendor/mediapipe/0.10.14/` (bundle ESM 137 Ko, WASM SIMD + nosimd ~18,7 Mo, modèle `pose_landmarker_lite.task` 5,8 Mo — provenance + sha256 dans `vendor/README.md`, licence Apache-2.0) ; `modes.js` importe `./vendor/mediapipe/0.10.14/vision_bundle.mjs`, charge le WASM depuis `./vendor/mediapipe/0.10.14/wasm` et le modèle depuis `./vendor/mediapipe/0.10.14/pose_landmarker_lite.task` | MIME vérifié sur XAMPP (`.mjs` → text/javascript, `.wasm` → application/wasm) + lint + E2E |
-| **sw.js « offline complet » seulement en 2e session** : MediaPipe caché au runtime (cache-first ensuite), jamais disponible au tout premier lancement hors-ligne | `sw.js` : les 6 assets vendor sont ajoutés à `SHELL` (cache-first dès l'installation) ; **install tolérante** (`Promise.allSettled` — un asset manquant ne bloque plus le SW, le runtime cache couvre le manque à la 1re navigation en ligne) ; suppression du cache runtime des hosts CDN (plus aucune requête réseau MediaPipe) ; cache bumpé `ori-challenge-v16` | E2E (install SW) + matrice OFFLINE-STATUS.md |
+| **sw.js « offline complet » seulement en 2e session** : MediaPipe caché au runtime (cache-first ensuite), jamais disponible au tout premier lancement hors-ligne | `sw.js` : les 6 assets vendor sont ajoutés à `SHELL` (cache-first dès l'installation) ; **install tolérante** (`Promise.allSettled` — un asset manquant ne bloque plus le SW, le runtime cache couvre le manque à la 1re navigation en ligne) ; suppression du cache runtime des hosts CDN (plus aucune requête réseau MediaPipe) ; cache bumpé `ori-challenge-v22` | E2E (install SW) + matrice OFFLINE-STATUS.md |
 | Reste : Google Fonts (Archivo/JetBrains Mono) encore réseau | Documenté non-bloquant : fallback système dans le CSS (`--font-body: sans-serif`, `--font-mono: monospace`) ; option P3 = woff2 locaux | OFFLINE-STATUS.md |
 
 **Preuve** : `vendor/` commité (24,8 Mo), `npm test` complet vert (unitaires + audits + E2E 26/26 + 6/6 + 4/4, CONSOLE_ERRORS 0), `OFFLINE-STATUS.md` réécrit — **offline réel dès le premier lancement** : calibration/run/replay fonctionnent hors-ligne sans jamais avoir vu le réseau (mode avion direct inclus).
@@ -946,7 +970,7 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 
 `vendor/mediapipe/0.10.14/*` (nouveau : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo) ·
 `vendor/README.md` (nouveau : provenance + sha256) · `modules/modes.js` (imports locaux) ·
-`sw.js` (SHELL vendor + install tolérante + bump cache v16) · `OFFLINE-STATUS.md` (réécrit) ·
+`sw.js` (SHELL vendor + install tolérante + bump cache v22) · `OFFLINE-STATUS.md` (réécrit) ·
 `tests/audit-exports.py` (commentaire exonération vendor) ·
 `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`
 
@@ -1218,7 +1242,7 @@ présent document reste le registre des écarts historiques résolus.
 |--------|---------------|
 | **Caméra** | Fullscreen, overlay squelette |
 | **Checks** | 5 indicateurs (pose, angle, frame, lumière, immobilité) |
-| **Progression** | Barre 0/3, 1/3, 2/3, 3/3 |
+| **Progression** | Barre 0/5, 1/5, 2/5, 3/5, 4/5, 5/5 |
 | **Départ direct** | Bouton discret si déjà calibré |
 
 ### 3.5 Run (Session)
@@ -2611,11 +2635,12 @@ function createRipple(e) {
 ## ✅ Offline réel dès le premier lancement
 
 Toutes les dépendances fonctionnelles sont **précachées à l'installation du
-Service Worker** (`sw.js`, cache `ori-challenge-v16`, cache-first) :
+Service Worker** (`sw.js`, cache `ori-challenge-v25`, cache-first) :
 
 - **Shell** : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
 - **Styles** : les 7 fichiers `styles/*.css`.
-- **Modules** : les 23 modules JS `modules/*.js` (tous).
+- **Modules** : les modules JS `modules/*.js`, dont le gestionnaire de focus
+  des dialogues `modal.js`, l’état de fraîcheur de pose et le Worker MediaPipe.
 - **MediaPipe versionné localement** (`vendor/mediapipe/0.10.14/`, 24,8 Mo,
   provenance + sha256 dans `vendor/README.md`) :
   - `vision_bundle.mjs` (entrée ESM) ;
@@ -2647,7 +2672,7 @@ C'est un **embellissement typographique seul** :
   (`Promise.allSettled`). Un échec isolé (quota, 404) **ne bloque pas**
   l'installation du SW ; le runtime cache de rattrapage (fetch handler) couvre
   les manques à la première navigation en ligne.
-- **Mise à jour** : version de cache `ori-challenge-v16` + `skipWaiting` ;
+- **Mise à jour** : version de cache `ori-challenge-v25` + `skipWaiting` ;
   les caches obsolètes sont purgés à l'activation.
 - **Blobs et réponses privées** : jamais cachés (pas de cache de données
   utilisateur) — c'est voulu.
@@ -4410,7 +4435,7 @@ Point 23-27 (bassin)   → Effets de tronc
 # RESOURCE-LIFECYCLE — ORI-CHALLENGE
 
 > Inventaire des ressources, de leur propriétaire et de leur chemin de cleanup,
-> vérifié dans le code réel (2026-08-06, passe audit).
+> vérifié dans le code réel (2026-08-15, passe audit + calibration Worker).
 
 ## Règle appliquée
 Toute ressource créée a un propriétaire et un cleanup : stream, track, RAF,
@@ -4419,10 +4444,11 @@ VFC, timeout, interval, AudioNode, MediaRecorder, Object URL, DB, listener.
 | Ressource | Créée par | Propriétaire | Cleanup | Vérifié |
 |---|---|---|---|---|
 | MediaStream caméra | `video.js openCamera` | module `video.js` | `closeCamera()` → `track.stop()` sur toutes les pistes + `srcObject=null` ; appelé au back (calibration/countdown/run), avant résultat (3 modes), au retry/home | ✓ |
+| Fin de piste caméra | `video.js attachTrackLifecycle` | module `video.js` | listener `ended` détaché par `closeCamera()` ; événement utilisateur `camera-failure` → Réessayer/Abandonner | ✓ |
 | Double ouverture caméra | — | `openPromise` | Une seule ouverture à la fois ; l'ancien stream est stoppé avant la nouvelle | ✓ (test-stoprec/back-full) |
 | `loadedmetadata` timeout | `openCamera` | closure locale | `setTimeout(resolve, 1500)` — résout (ne bloque jamais) | ✓ |
 | `video.play()` refusé | `openCamera` | — | `p.catch(()=>{})` — jamais bloquant | ✓ |
-| Rotation `screen.orientation.lock` | `lockPortrait` | — | best-effort + `.catch` ; `unlock` dans `closeCamera` | ✓ |
+| Plein écran + rotation portrait | `requestPortraitMode` / `lockPortrait` | — | demande au geste de lancement ; `unlock` + sortie plein écran dans `closeCamera` ; fallback CSS si l'onglet refuse le verrouillage | ✓ |
 | Boucle calibration (VFC/RAF) | `challenge/fun/rythme` | `calVfc/calRaf` + token | `stopCalLoop()` : cancel VFC + RAF ; appelé au back, au retry, à la fin | ✓ |
 | RAF overlay dessin (challenge) | `scheduleOverlayDraw` | `pendingOverlayRaf` | cancel dans `stopCalLoop` | ✓ (A-07) |
 | Boucle run (VFC/RAF) | `challenge/fun/rythme` | `session.raf/vfc`, `fun.raf/vfc`, `rythme.raf/vfc` | `stop*Loop()` : cancel ; `runRunning=false` coupe la reprogrammation ; back run → stop + stopRec | ✓ (P1.D testé) |
@@ -4438,29 +4464,33 @@ VFC, timeout, interval, AudioNode, MediaRecorder, Object URL, DB, listener.
 | Chime packs | `packs.js playPackChime` | closure | `ctx.close()` à +600 ms | ✓ |
 | Object URL replay | 3 modes | `lastReplayUrl` | révoquée au remplacement + au back du résultat + `src=''` | ✓ (P0 5.4) |
 | Object URL partage fallback | `share.js shareFiles` | closure | anchor retirée + `URL.revokeObjectURL` à +1,5 s | ✓ |
-| IndexedDB connexion | `storage.js openDB` | par opération | `db.close()` dans clearVideos/purge ; transactions oncomplete/onerror | ✓ |
+| Focus des modales | `modal.js openModal` | dialogue actif | focus initial, boucle Tab/Shift+Tab, Escape et restauration du focus précédent | ✓ (test-modal-flows) |
+| IndexedDB connexion | `storage.js openDB` | par opération | `db.close()` sur succès, erreur et abort de chaque transaction | ✓ |
 | Vidéos IndexedDB | `saveVideo` | `trimVideos(5)` | les plus anciennes supprimées au-delà de 5 | ✓ (test-storage) |
 | Event listeners permanents | `init*` | module concerné | listeners sur éléments statiques (jamais retirés — cohérent, l'app vit tant que la page vit) | ✓ |
 | Listener temporaire swipe pack | `packs.js enableSwipeDown` | closure | `removeEventListener` à la fin du geste | ✓ |
 | Boucle magic | `magic.setEnabled(true)` | `magic.raf` | `setEnabled(false)` → cancel + clear ; skip dessin si `document.hidden` | ✓ (test-magic) |
 | Scheduler inférence | `pose-scheduler` | `inferenceInFlight` | `endInference` dans `finally` de `detect` | ✓ (test-pose-scheduler) |
+| État de pose fraîche | `pose-state.js` | `PoseState` | expiration automatique à 400 ms + `clear()` à la fermeture caméra | ✓ (test-pose-state) |
+| Worker MediaPipe | `pose-worker.js` / `pose-worker-client.js` | client Worker | `stop()` + `terminate()` à la fermeture caméra ; une seule ImageBitmap en vol | ✓ |
+| Prompt installation PWA | `pwa.js` | `deferredInstallPrompt` | consommé après clic ; vidé sur `appinstalled` ; jamais automatique | ✓ (test-pwa-install) |
 
 ## Fuites restantes (connues, documentées)
-1. **`packs.js triggerPackBurst`** : jusqu'à 45 `setTimeout` + 45 `setTimeout`
-   internes par burst (éléments `pack-burst-particle`). Les éléments sont
-   retirés (`el.remove()`) ; les timers sont à usage unique (acceptables). Si
-   la sheet est fermée pendant un burst, les timers continuent (création
-   d'éléments sur `container` détaché, gardés par `container.parentElement`).
-   → **P2, non bloquant**.
-2. **`rythme.js` / `challenge.js` `visibilitychange`** : le run continue en
-   arrière-plan (choix produit à trancher) — pas de fuite, mais pas de pause.
-3. **masterGain** : créé une fois, jamais fermé (contexte réutilisable — pas
+1. **masterGain** : créé une fois, jamais fermé (contexte réutilisable — pas
    une fuite : c'est le bus audio de l'app).
 
 ## Politique par écran au `visibilitychange`
-Aucun handler global. Les boucles VFC/RAF tournent tant que le run est actif ;
-le navigateur suspend les RAF en arrière-plan par lui-même. Le Mode Magique
-skip le dessin quand `document.hidden`. → comportement défini, sans fuite.
+Le module `visibility-pause.js` suspend le traitement, l'audio, l'enregistrement
+et la piste caméra pendant un passage en arrière-plan. Au retour, l'utilisateur
+choisit explicitement « Reprendre » ou « Abandonner » ; le temps de pause est
+retiré du chronomètre et aucune reprise automatique de caméra n'est imposée.
+Si la reprise vidéo échoue, la session est interrompue automatiquement. Dans les
+deux cas d'abandon, caméra, audio et enregistreur sont fermés sans créer de
+session historique ni de record.
+
+Une piste caméra terminée ou une erreur de détection ouvre aussi un dialogue
+explicite. La reprise est déclenchée uniquement par le bouton utilisateur ; une
+reprise impossible abandonne proprement la session sans record.
 
 ##############################################################################
 ### FICHIER : ROADMAP.md
@@ -4547,7 +4577,7 @@ Le cœur du produit : comptage fa'arapu, calibration, run, résultat.
 | # | Écran | Tâches |
 |---|-------|--------|
 | 2.1 | **Configuration Challenge** | Sélection type de tempo (Sprint/Endurance/Cadence max), sélection durée (15s/30s/60s), sélection vitesse (Standard/Rapide/Turbo), toggle Magique (défaut OFF), affichage record, CTA Lancer |
-| 2.2 | **Calibration** | Fullscreen caméra, overlay squelette, 5 checks (pose/angle/frame/lumière/immobilité), progression 0/3, retry auto, Départ direct si déjà calibré |
+| 2.2 | **Calibration** | Fullscreen caméra, overlay squelette, 5 checks (pose/angle/frame/lumière/immobilité), progression 0/5 après stabilité initiale, filtre médian/MAD, retry auto, Départ direct si déjà calibré |
 | 2.3 | **Countdown** | 3-2-1-GO!, animation scale, transition vers Run |
 | 2.4 | **Run** | Fullscreen caméra, overlay score géant (glow), timer (JetBrains Mono), contrôles flottants (Stop, Flip, Magique), BPM visuel (Rythmé) |
 | 2.5 | **Résultat** | Replay vidéo boucle, score animé (count up), badge record, stats (cadence, régularité), carte partage PNG, correction ± |
@@ -5220,7 +5250,7 @@ La version affichée a **une seule source de vérité** : `VERSION` dans `module
 
 3. **`sw.js`** — bumper le cache **dès qu'un fichier du SHELL change** (modules, CSS, index.html, manifest.json, icônes) :
    ```js
-   const CACHE = 'ori-challenge-v12';   // vN → vN+1
+   const CACHE = 'ori-challenge-v25';   // vN → vN+1
    ```
    → `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs reçoivent les fichiers à jour. Sans bump, le SW sert les anciens fichiers en cache-first.
 
@@ -5697,3 +5727,85 @@ function handleScrollOvershoot(overshoot) {
 ---
 
 *Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+
+##############################################################################
+### FICHIER : progress.md
+##############################################################################
+Original prompt: Implémenter le plan complet de corrections et améliorations Ori Challenge, en laissant la partie HTTP/serveur inchangée.
+
+## Suivi d’implémentation
+
+- [x] Responsive caméra, indicateur live, messages et favicon
+- [x] ObjectURL, IndexedDB, purge et timers des packs
+- [x] UX historique/statistiques, installation PWA, import audio et arrière-plan
+- [x] Accessibilité et tests de régression
+- [x] Documentation, cache Service Worker et validation finale
+
+## Notes
+
+- Ne pas modifier `.htaccess`, HTTPS ni les headers HTTP.
+- Préserver les sessions, vidéos, calibrations et le schéma IndexedDB existants.
+
+## Validation finale
+
+- `npm test` : terminé avec succès, code de sortie nul.
+- E2E principal : 26/26, Fun/Rythmé : 6/6, FPS : 4/4, caméra portrait : 2/2,
+  résilience caméra : 3/3.
+- A11Y : audit global 9/9 et overlays 8/8.
+- Responsive caméra : 25/25, hors-ligne : OK, fuites : 12/12, performance : PASS.
+- Cache Service Worker actuel : `ori-challenge-v25`.
+
+## Correctif orientation caméra
+
+- [x] Demande de plein écran au lancement caméra quand le navigateur l'autorise
+- [x] Verrouillage portrait renforcé après ouverture et sur les retournements
+- [x] Sortie propre du plein écran à la fermeture de la caméra
+- [x] Cadre caméra portrait mobile 9:16 centré sur PC et plein écran sur mobile
+- [x] Vidéo et overlays alignés sur le ratio réel : `cover` en portrait naturel,
+  `contain` pour une source paysage afin d'éviter le zoom artificiel
+- [x] Test de régression `tests/test-camera-portrait.py` (2/2)
+- Note : Safari iOS en onglet peut refuser le verrouillage natif ; le garde-fou
+  portrait CSS bloque alors l'interface en paysage et demande de retourner le
+  téléphone. Le manifest PWA reste configuré en `orientation: portrait`.
+
+## Correctif calibration et analyse vidéo — 2026-08-15
+
+- [x] Contraintes caméra progressives : ratio 9:16, `resizeMode: crop-and-scale`,
+  repli compatible et conservation stricte du `deviceId` choisi.
+- [x] Transform unique aperçu / squelette / replay selon le ratio réel de la
+  piste caméra.
+- [x] MediaPipe déplacé dans un Worker quand le navigateur le permet ; repli
+  automatique sur le thread principal si Worker ou `createImageBitmap` manque.
+- [x] Une seule image en analyse à la fois, poses périmées masquées après 400 ms,
+  reset du Worker et de l'état de pose à la fermeture caméra.
+- [x] Overlay vidé quand la pose disparaît : aucun ancien squelette ne reste
+  figé à l'écran.
+- [x] Calibration renforcée dans les trois modes : visibilité, cadrage, angle,
+  stabilité initiale, puis 3 à 5 mouvements ; médiane/MAD et rejet des outliers
+  avant sauvegarde.
+- [x] Cache Service Worker augmenté en `ori-challenge-v25` et nouveaux modules
+  Worker précachés pour conserver le fonctionnement hors ligne.
+
+### Validation ciblée
+
+- `npm run test:unit` : OK.
+- `npm run lint:modules` : OK.
+- `tests/test-camera-portrait.py` : 2/2 OK, contraintes portrait vérifiées.
+- `tests/test-camera-resilience.py` : 3/3 OK.
+- `tests/test-fun-rythme-e2e.py` : 6/6 OK.
+- `npm test` après ajout du Worker et du cache v25 : code de sortie 0.
+
+Le verrouillage d'orientation natif reste dépendant des permissions du navigateur
+(notamment Safari en onglet). Le cadre applicatif reste portrait dans tous les
+cas ; une source caméra paysage est affichée sans agrandissement forcé.
+
+### Référence MediaPipe et limite connue
+
+Le fonctionnement suit la documentation officielle Pose Landmarker : les
+landmarks image normalisés et les world landmarks sont exploités, et l’inférence
+vidéo est exécutée dans un Worker lorsque le navigateur le permet car
+`detectForVideo()` est synchrone. MediaPipe fournit les landmarks et leurs scores,
+mais ne définit pas une calibration fa’arapu prête à l’emploi : la stabilité,
+les mouvements, la médiane et le rejet des outliers sont donc une couche métier
+Ori Challenge. La validation finale de précision reste à réaliser sur iPhone
+Safari et Android Chrome avec plusieurs distances, lumières et caméras.

@@ -19,7 +19,10 @@ def main():
         page.wait_for_function("() => navigator.serviceWorker.controller !== null", timeout=20000)
         page.evaluate("navigator.serviceWorker.ready")
         cached = page.evaluate("""async () => {
-          const cache = await caches.open('ori-challenge-v19');
+          const cacheNames = await caches.keys();
+          const cacheName = cacheNames.find((name) => name.startsWith('ori-challenge-v'));
+          if (!cacheName) throw new Error('Cache Ori Challenge introuvable');
+          const cache = await caches.open(cacheName);
           const urls = await cache.keys();
           const paths = urls.map((request) => new URL(request.url).pathname);
           return {

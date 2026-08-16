@@ -19,6 +19,8 @@ import { updatePackTriggers } from './packs.js';
 import { showOnboarding } from './onboarding.js';
 import { showToast } from './toast.js';
 import { setMusicVolume, setEffectsVolume } from './audio.js';
+import { canInstall, promptInstall } from './pwa.js';
+import { confirmDialog } from './confirm.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -32,6 +34,7 @@ function renderSettings() {
   setToggle('set-sound', s.sound);
   setToggle('set-haptics', s.haptics);
   setToggle('set-loop', s.loopVideo);
+  setToggle('set-record-replay', s.recordReplay !== false);
   setToggle('set-motion', s.reducedMotion);
   setToggle('set-dark', s.darkMode !== false);
   setRange('set-music-volume', Number(s.musicVolume ?? 0.9) * 100);
@@ -48,8 +51,10 @@ function renderSettings() {
   }
 
   renderHttpsGuide();
+  applySettingsEffects(s);
   updatePackTriggers();
   renderStorageUsage();
+  $('#set-install')?.classList.toggle('hidden', !canInstall());
 }
 
 function setToggle(id, on) {
@@ -67,6 +72,14 @@ function setRange(id, value) {
   const display = $(`#${id}-value`);
   if (input) input.value = String(Math.round(value));
   if (display) display.textContent = `${Math.round(value)}%`;
+}
+
+function applySettingsEffects(settings = getSettings()) {
+  document.documentElement.dataset.motion = settings.reducedMotion ? 'reduced' : 'full';
+  document.documentElement.dataset.theme = settings.darkMode === false ? 'light' : 'dark';
+  document.querySelectorAll('#replay-video, #detail-video-el').forEach((video) => {
+    video.loop = settings.loopVideo !== false;
+  });
 }
 
 async function renderStorageUsage() {
@@ -97,6 +110,7 @@ function bindToggle(id, apply) {
     const on = getToggle(id);
     el.setAttribute('aria-checked', String(!on));
     apply(!on);
+    applySettingsEffects();
   });
 }
 
@@ -127,6 +141,7 @@ function initSettings() {
   bindToggle('set-sound', (v) => saveSettings({ sound: v }));
   bindToggle('set-haptics', (v) => saveSettings({ haptics: v }));
   bindToggle('set-loop', (v) => saveSettings({ loopVideo: v }));
+  bindToggle('set-record-replay', (v) => saveSettings({ recordReplay: v }));
   bindToggle('set-motion', (v) => saveSettings({ reducedMotion: v }));
   bindToggle('set-dark', (v) => {
     saveSettings({ darkMode: v });
@@ -170,9 +185,21 @@ function initSettings() {
     showOnboarding(() => router.show('home', { transition: 'back' }));
   });
 
+  $('#set-install')?.addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const result = await promptInstall();
+      if (result.outcome === 'accepted') showToast('Application installée');
+    } finally {
+      button.disabled = false;
+      renderSettings();
+    }
+  });
+
   // Données : vider l'historique (+ vidéos liées, avec confirmation)
   $('#set-clear-history')?.addEventListener('click', async () => {
-    if (!confirm('Vider tout l’historique ? Cette action est irréversible.')) return;
+    if (!await confirmDialog({ title: 'Vider l’historique ?', text: 'Toutes les sessions et leurs statistiques seront supprimées.', confirmLabel: 'Vider l’historique' })) return;
     clearHistory();
     let videosOk = true;
     try { await clearVideos(); } catch { videosOk = false; }
@@ -182,19 +209,20 @@ function initSettings() {
 
   // §5.10 — purge globale « Vider mes données » : historique + vidéos + calibration + préférences + nom
   $('#set-purge-all')?.addEventListener('click', async () => {
-    if (!confirm('Vider TOUTES mes données (historique, vidéos, calibration, préférences, nom) ?\nCette action est irréversible.')) return;
+    if (!await confirmDialog({ title: 'Vider toutes tes données ?', text: 'Historique, vidéos, calibration, préférences et nom seront supprimés.', confirmLabel: 'Vider mes données' })) return;
     const res = await purgeAllData();
     state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
-    renderSettings();
     // Préférences purgées → thème par défaut (sombre)
     document.documentElement.dataset.theme = 'dark';
+    applySettingsEffects();
+    renderSettings();
     showToast(res.videosCleared
       ? 'Toutes tes données ont été effacées'
       : 'Données locales effacées ; vidéos non supprimées (stockage indisponible)');
   });
 
   $('#set-clear-videos')?.addEventListener('click', async (event) => {
-    if (!confirm('Supprimer uniquement les vidéos enregistrées ? Les statistiques resteront intactes.')) return;
+    if (!await confirmDialog({ title: 'Supprimer les vidéos ?', text: 'Les statistiques resteront intactes.', confirmLabel: 'Supprimer les vidéos' })) return;
     const button = event.currentTarget;
     button.disabled = true;
     try {
@@ -229,4 +257,4 @@ function initSettings() {
   });
 }
 
-export { initSettings, renderSettings, VERSION };
+export { initSettings, renderSettings, applySettingsEffects, VERSION };

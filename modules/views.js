@@ -9,6 +9,8 @@ import {
   records, streak, totalTime, avgPerMode, progression, achievements, downloadCSV, masteryLevel
 } from './stats.js';
 import { renderHistory, renderFilters } from './history.js';
+import { getHistory } from './storage.js';
+import { state } from './state.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -34,6 +36,15 @@ function fmtTime(ms) {
 function renderOverview() {
   const el = $('#stats-overview');
   if (!el) return;
+  const empty = getHistory().length === 0;
+  const screen = $('#screen-stats');
+  const emptyState = $('#stats-empty');
+  screen?.classList.toggle('stats-is-empty', empty);
+  emptyState?.classList.toggle('hidden', !empty);
+  if (empty) {
+    el.innerHTML = '';
+    return;
+  }
   const rec = records();
   const str = streak();
   const time = totalTime();
@@ -204,6 +215,10 @@ function initViews() {
   // NB : #history-back est lié dans history.js (initHistory) — pas de doublon ici.
   $('#stats-back')?.addEventListener('click', () => router.back());
   $('#stats-export')?.addEventListener('click', () => downloadCSV());
+  $('#stats-empty-start')?.addEventListener('click', () => {
+    state.selectMode('challenge');
+    router.show('config', { transition: 'forward' });
+  });
 }
 
 export { initViews, openStats, openHistory };

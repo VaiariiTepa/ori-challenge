@@ -9,12 +9,12 @@
 import { router } from './router.js';
 import { state } from './state.js';
 import {
-  getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord,
+  getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord, getSettings,
   get, set, saveVideo, trimVideos, metricKeyOf
 } from './storage.js';
 import {
   video, overlay, closeCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit
 } from './video.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import { loadModel, detect, buildSignal, counter, OneEuro } from './modes.js';
@@ -22,8 +22,10 @@ import { magic } from './magic.js';
 import { earcon } from './audio.js';
 import { shareCard, shareVideo } from './share.js';
 import { showToast } from './toast.js';
-import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed } from './calibration.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import { detectMoveTypes, MOVE_TYPES } from './move-types.js';
+import { setVisibilityActive, isVisibilityPaused } from './visibility-pause.js';
+import { setPwaSessionActive } from './pwa.js';
 
 /* ---------- Défis surprises (CDC §5.3) — machine d'état P0 §7 ----------
    Chaque défi a une condition MESURABLE (compteur) indépendante du FPS.
@@ -134,6 +136,7 @@ let calVfc = null;
 let calStart = 0;
 let calSessionToken = 0; // cause P0.B : ignore les callbacks/anciens de session précédente
 let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter
+let calReady = false;     // pose stable initiale obligatoire
 let calCenter = null;    // P2-1 : centre du corps (check « still »)
 let calStillFrames = 0;  // P2-1 : frames consécutives stables
 let launching = false; // anti double-trigger du départ direct
@@ -142,6 +145,46 @@ let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
 let funFinishPromise = null;
 let funCountdownToken = 0; // P0 5.2 : annulation du countdown Fun
 let funWatchdog = null;   // P2-3 : watchdog de fin de run (Date.now, indépendant des frames)
+
+document.addEventListener('ori-visibility-resumed', (event) => {
+  const delta = Math.max(0, Number(event.detail?.delta) || 0);
+  if (!funRunning) {
+    if (calPhase === 'learning') {
+      calStart += delta;
+      startCalLoop();
+    } else if (router.current === 'countdown') {
+      funCountdownToken++;
+      startFunCountdown();
+    }
+    return;
+  }
+  fun.startAt += delta;
+  fun.varietySince += delta;
+  fun.challengeUntil += delta;
+  startFunLoop();
+});
+document.addEventListener('ori-visibility-abort', () => {
+  if (funRunning) finishFun({ interrupted: true });
+  else if (calPhase === 'learning' || router.current === 'countdown') {
+    stopCalLoop();
+    funCountdownToken++;
+    setVisibilityActive(false);
+    closeCamera();
+    router.show('home', { transition: 'back', replace: true });
+    showToast('Session interrompue. Aucun score n’a été enregistré.');
+  }
+});
+document.addEventListener('ori-analysis-error', () => {
+  if (funRunning) {
+    finishFun({ interrupted: true });
+    return;
+  }
+  if (calPhase) {
+    stopCalLoop();
+    calPhase = 'failed';
+    setCalStatus('Analyse momentanément indisponible. Réessaie.', true);
+  }
+});
 
 function enterFunCalibration(replace = false) {
   // --- Réinitialisation complète de l'état de calibration (P0.B) ---
@@ -153,15 +196,18 @@ function enterFunCalibration(replace = false) {
   calValidFrames = 0;
   calCenter = null;
   calStillFrames = 0;
+  calReady = false;
   fun.prevLm = null;
   calSessionToken++;             // toute callback async/detection d'avant est ignorée
   const token = calSessionToken;
 
   router.show('calibration', { transition: 'forward', replace });
+  setVisibilityActive(true);
   calPhase = 'learning';
   setCalStatus('Préparation…');
+  updateCalSkip();
   const progress = $('#cal-progress');
-  if (progress) progress.textContent = '0/3';
+  if (progress) progress.textContent = '0/5';
   ['pose','angle','frame','light','still'].forEach((k) => {
     const el = document.querySelector(`[data-check="${k}"]`);
     if (el) el.classList.remove('ok');
@@ -170,6 +216,7 @@ function enterFunCalibration(replace = false) {
   startCamera().then(() => {
     if (token !== calSessionToken || calPhase === 'failed') return; // session périmée
     setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    updateCalSkip();
     calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
@@ -178,12 +225,13 @@ function enterFunCalibration(replace = false) {
 /** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCamera() {
   try {
-    await openCamera({ facing: getCameraState().facing || 'environment' });
+    await openCamera();
     attachVideo();
     await loadModel((msg) => setCalStatus(msg));
     return null;
   } catch (e) {
     const err = cameraError(e);
+    setVisibilityActive(false);
     closeCamera();
     setCalStatus(`${err.title} — ${err.text}`, true);
     calPhase = 'failed';
@@ -198,6 +246,7 @@ function attachVideo() {
   video.className = 'cam-video';
   host.appendChild(video);
   host.appendChild(overlay);
+  applyCameraFit();
 }
 
 /** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
@@ -206,6 +255,7 @@ function attachVideoToStage() {
   if (!stage) return;
   video.className = 'cam-video';
   stage.appendChild(video);
+  applyCameraFit();
   applyMirror(); // P0-4 : la classe miroir suit le conteneur (canvas créés après inclus)
 }
 
@@ -220,7 +270,7 @@ function updateMagicSurface() {
     sourceHeight: video.videoHeight,
     width: r.width,
     height: r.height,
-    fit: 'contain'
+    fit: getCameraState().fit || 'cover'
   });
 }
 
@@ -228,7 +278,7 @@ function updateMagicSurface() {
  *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
 function drawOverlay(isCalibrating = false) {
   const lm = window.__lastLm;
-  if (!lm || !overlay) return;
+  if (!overlay) return;
   const host = overlay.parentElement;
   if (!host) return;
   const r = host.getBoundingClientRect();
@@ -242,14 +292,15 @@ function drawOverlay(isCalibrating = false) {
   const ctx = overlay.getContext('2d');
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
-  // Box en coordonnées CSS (la vidéo est en object-fit:contain → alignée au conteneur);
+  if (!lm) return;
+  // Box en coordonnées CSS (la vidéo est en object-fit:cover → alignée au conteneur);
   // le miroir front est déjà appliqué via CSS scaleX sur vidéo + canvas → pas de double inversion.
   drawSkeleton(ctx, lm, {
     sourceWidth: video.videoWidth,
     sourceHeight: video.videoHeight,
     width: r.width,
     height: r.height,
-    fit: 'contain',
+    fit: getCameraState().fit || 'cover',
     mirrored: false
   }, { isCalibrating });
 }
@@ -260,6 +311,16 @@ function setCalStatus(msg, isErr = false) {
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
   $('#cal-retry')?.classList.toggle('hidden', !isErr);
+}
+
+function updateCalSkip() {
+  const button = $('#cal-skip');
+  if (!button) return;
+  const cal = getCalibrationForCamera(getCameraState());
+  const valid = Boolean(cal && !needsRecalibration(cal, getCameraState()));
+  button.disabled = !valid;
+  button.setAttribute('aria-disabled', String(!valid));
+  button.classList.toggle('hidden', !valid);
 }
 
 function startCalLoop() {
@@ -290,12 +351,19 @@ function tickCal(t) {
   window.__lastLm = lm;
   drawOverlay(true);
   if (!lm) {
+    if (calPhase !== 'learning') return;
     calValidFrames = 0; // pose perdue → on re-arme la fenêtre
+    calReady = false;
+    calStillFrames = 0;
+    calCenter = null;
+    setCalStatus('Recule un peu pour voir tout ton corps.');
     return;
   }
   const sig = buildSignal(lm, res.worldLandmarks);
   if (!sig) {
+    if (calPhase !== 'learning') return;
     calValidFrames = 0;
+    calReady = false;
     return;
   }
   const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
@@ -328,36 +396,53 @@ function tickCal(t) {
     if (el) el.classList.toggle('ok', checks[k] ?? true);
   });
 
-  // En Fun : l'angle n'est pas bloquant, mais pose + cadrage sont obligatoires.
-  const poseValid = checks.pose && checks.frame;
+  // Même précondition que Challenge : une pose stable avant d'apprendre le
+  // mouvement évite de calibrer sur une entrée en scène ou une caméra figée.
+  const poseValid = checks.pose && checks.frame && checks.angle;
   if (!poseValid) {
     calValidFrames = 0;
+    calReady = false;
+    calStillFrames = 0;
+    calCenter = null;
+    setCalStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
+      : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
+        : 'Place-toi davantage face à la caméra.');
     return;
+  }
+  if (!calReady) {
+    if (!checks.still) {
+      setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
+      calValidFrames = 0;
+      return;
+    }
+    calReady = true;
+    setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) return; // fenêtre stable insuffisante
 
   // Envoyer au counter seulement des frames valides de la session courante
+  if (res.cached || calPhase !== 'learning') return;
   counter.push(t, signalA, signalB, visAvg, true);
 
   if (calPhase === 'learning') {
     const n = counter.cycles.length;
     const el = $('#cal-progress');
-    if (el) el.textContent = `${Math.min(n, 3)}/3`;
-    if (n >= 3) {
+    if (el) el.textContent = `${Math.min(n, 5)}/5`;
+    const shouldFinalize = n >= 5 || (n >= 3 && calTimeoutElapsed(t, calStart, 9000));
+    if (shouldFinalize) {
       calPhase = 'done';
-      const amps = counter.cycles.map((c) => c.amp).filter((a) => Number.isFinite(a) && a > 0);
-      if (amps.length < 3) {
+      const summary = summarizeCalibrationCycles(counter.cycles);
+      if (!summary.ok) {
         // médiane invalide → on recommence proprement
         calPhase = 'failed';
-        setCalStatus('Amplitude de calibration invalide. Réessaie.', true);
+        setCalStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
         setTimeout(() => { if (calSessionToken) enterFunCalibration(true); }, 1200);
         return;
       }
-      amps.sort((a, b) => a - b);
-      counter.setCalibration(amps[1]); // médiane de 3
+      counter.setCalibration(summary.amplitude);
       // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
-      saveCalibration(calibrationFromCounter(counter, getCameraState()));
+      saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
       setCalStatus('Calibration réussie ! Lancement…');
       const okToken = calSessionToken;
       setTimeout(() => {
@@ -365,7 +450,7 @@ function tickCal(t) {
         stopCalLoop();
         startFunCountdown();
       }, 600);
-    } else if (calTimeoutElapsed(t, calStart) && n < 2) {
+    } else if (calTimeoutElapsed(t, calStart) && n < 3) {
       calPhase = 'failed';
       setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
       const failToken = calSessionToken;
@@ -375,6 +460,9 @@ function tickCal(t) {
         counter.reset();
         calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
+        calReady = false;
+        calStillFrames = 0;
+        calCenter = null;
       }, 1500);
     }
   }
@@ -437,7 +525,9 @@ function startFunRun() {
   fun.typeActiveUntil = {}; // P1-1 : fenêtre de types actifs remise à neuf
   funSmooth = null;       // P2-4 : filtres OneEuro neufs par run
   funRunning = true;      // P1.D : cycle de vie de la boucle
+  setPwaSessionActive(true);
   funFinishing = false;
+  setVisibilityActive(true);
 
   // Mode Magique : non désactivable en Fun, toujours actif, 2× (CDC §13.2/§13.6)
   magic.setEnabled(true);
@@ -461,7 +551,7 @@ function startFunRun() {
   // P2-3 : watchdog de fin de run — le timer ne doit PAS dépendre des frames
   // vidéo (si le flux se fige, la session se termine quand même).
   funWatchdog = setInterval(() => {
-    if (funRunning && Date.now() - fun.startAt >= fun.duration) finishFun();
+    if (funRunning && !isVisibilityPaused() && Date.now() - fun.startAt >= fun.duration) finishFun();
   }, 250);
   showToast('🎉 Danse libre ! Accumule des points Fun !', 2500);
   earcon('go');
@@ -470,7 +560,7 @@ function startFunRun() {
 function startFunLoop() {
   const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
   const step = (t) => {
-    if (!funRunning) return;              // P1.D : ne tick pas si la fin a coupé
+    if (!funRunning || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
     tickFun(t);
     if (!funRunning) return;              // la fin a coupé pendant le tick → stop NET
     if (use) fun.vfc = video.requestVideoFrameCallback(step);
@@ -720,15 +810,24 @@ function advanceChallenge(types, now) {
   return false;
 }
 
-function finishFun() {
+function finishFun({ interrupted = false } = {}) {
   // P1.D : finalisation unique et idempotente. Toutes les sources (timer, Stop,
   // Back, erreur) convergent ici — une seule sauvegarde / vidéo / navigation.
   if (funFinishing) return funFinishPromise;
   funFinishing = true;
   funRunning = false;
+  setVisibilityActive(false);
+  setPwaSessionActive(false);
   stopFunLoop();
   funFinishPromise = (async () => {
     const blob = await stopRec();
+    if (interrupted) {
+      magic.setEnabled(false);
+      closeCamera();
+      showToast('Session interrompue. Aucun score n’a été enregistré.');
+      router.show('home', { transition: 'back' });
+      return;
+    }
     magic.setEnabled(false);
     earcon('fin');
     // ID commun vidéo + session (replay vidéo dans l'Historique)
@@ -739,7 +838,7 @@ function finishFun() {
       try {
         await saveVideo(sessionId, blob, { mode: 'fun' });
         await trimVideos(5);
-      } catch { /* IndexedDB indisponible */ }
+      } catch { showToast('Replay non sauvegardé, score conservé. Le stockage vidéo est indisponible.'); }
     }
 
   // P0 §7 : le bonus +50 est déjà attribué dans advanceChallenge (state → succeeded).
@@ -782,9 +881,12 @@ function finishFun() {
     if (fun.lastReplayUrl) URL.revokeObjectURL(fun.lastReplayUrl);
     fun.lastReplayUrl = URL.createObjectURL(blob);
     v.src = fun.lastReplayUrl;
+    v.loop = getSettings().loopVideo !== false;
     wrap.classList.remove('hidden');
+    $('#result-replay-empty')?.classList.add('hidden');
   } else {
     wrap.classList.add('hidden');
+    $('#result-replay-empty')?.classList.remove('hidden');
   }
 
   // P0 5.4 : fermer la caméra AVANT d'afficher Résultat (zéro track actif hors run)
@@ -862,10 +964,15 @@ function initFun() {
       await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
     } catch (e) {
       const err = cameraError(e);
+      if (router.current === 'calibration') {
+        calPhase = 'failed';
+        stopCalLoop();
+      }
       setCalStatus(`${err.title} — ${err.text}`, true);
       return;
     }
     if (router.current === 'run') {
+      setVisibilityActive(false);
       stopFunLoop();
       void stopRec().catch(() => {});
       magic.setEnabled(false);
@@ -903,15 +1010,18 @@ function initFun() {
   router.onBack('calibration', () => {
     if (state.get().selectedMode !== 'fun') return;
     stopCalLoop();
+    setVisibilityActive(false);
     closeCamera();
   });
   router.onBack('countdown', () => {
     if (state.get().selectedMode !== 'fun') return;
+    setVisibilityActive(false);
     closeCamera();
   });
   router.onBack('run', () => {
     if (state.get().selectedMode !== 'fun') return;
     stopFunLoop();
+    setVisibilityActive(false);
     void stopRec().catch(() => {}); // enregistrement en cours → abandonné
     magic.setEnabled(false);
     closeCamera();

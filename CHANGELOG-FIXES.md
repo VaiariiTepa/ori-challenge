@@ -3,6 +3,23 @@
 > Corrections appliquées lors de la mission « corriger le mode Fun et les défauts partagés ».
 > Chaque entrée : cause racine → correction → fichier(s) → test.
 
+## Passe caméra et calibration — 2026-08-15
+
+- **Source frontale trop zoomée** : contraintes progressives 9:16 (`aspectRatio`
+  + `resizeMode: crop-and-scale`) et choix `cover`/`contain` basé sur le ratio
+  réel de la piste ; le corps entier reste visible quand la caméra fournit une
+  image paysage.
+- **Squelette figé après reprise** : MediaPipe est exécuté dans un Worker quand
+  possible, avec une seule image en vol, expiration des poses après 400 ms,
+  remise à zéro à la fermeture caméra et effacement de l’overlay quand la pose
+  disparaît.
+- **Calibration imprécise** : stabilité initiale obligatoire, contrôles de
+  visibilité/cadrage/angle, 3 à 5 mouvements, médiane/MAD et rejet des
+  amplitudes aberrantes avant sauvegarde.
+- **Cache applicatif** : `sw.js` passe en `ori-challenge-v25` et précache les
+  modules du Worker ; `npm test`, les E2E caméra et les parcours Fun/Rythmé sont
+  verts.
+
 ## Passe 5 — CSP §14, axe-core, grammaire iOS, docs GSAP (2026-08-07)
 
 ### §14 CSP posée et validée
@@ -202,7 +219,7 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 | Cause | Correction | Test |
 |---|---|---|
 | **CDN runtime** : `modes.js` importait le bundle MediaPipe depuis `cdn.jsdelivr.net`, le WASM depuis `.../wasm` et le modèle depuis `storage.googleapis.com` — le SW ne pouvait les mettre en cache qu'APRÈS un premier chargement en ligne réussi | **Tout MediaPipe est téléchargé et versionné localement** dans `vendor/mediapipe/0.10.14/` (bundle ESM 137 Ko, WASM SIMD + nosimd ~18,7 Mo, modèle `pose_landmarker_lite.task` 5,8 Mo — provenance + sha256 dans `vendor/README.md`, licence Apache-2.0) ; `modes.js` importe `./vendor/mediapipe/0.10.14/vision_bundle.mjs`, charge le WASM depuis `./vendor/mediapipe/0.10.14/wasm` et le modèle depuis `./vendor/mediapipe/0.10.14/pose_landmarker_lite.task` | MIME vérifié sur XAMPP (`.mjs` → text/javascript, `.wasm` → application/wasm) + lint + E2E |
-| **sw.js « offline complet » seulement en 2e session** : MediaPipe caché au runtime (cache-first ensuite), jamais disponible au tout premier lancement hors-ligne | `sw.js` : les 6 assets vendor sont ajoutés à `SHELL` (cache-first dès l'installation) ; **install tolérante** (`Promise.allSettled` — un asset manquant ne bloque plus le SW, le runtime cache couvre le manque à la 1re navigation en ligne) ; suppression du cache runtime des hosts CDN (plus aucune requête réseau MediaPipe) ; cache bumpé `ori-challenge-v16` | E2E (install SW) + matrice OFFLINE-STATUS.md |
+| **sw.js « offline complet » seulement en 2e session** : MediaPipe caché au runtime (cache-first ensuite), jamais disponible au tout premier lancement hors-ligne | `sw.js` : les 6 assets vendor sont ajoutés à `SHELL` (cache-first dès l'installation) ; **install tolérante** (`Promise.allSettled` — un asset manquant ne bloque plus le SW, le runtime cache couvre le manque à la 1re navigation en ligne) ; suppression du cache runtime des hosts CDN (plus aucune requête réseau MediaPipe) ; cache bumpé `ori-challenge-v22` | E2E (install SW) + matrice OFFLINE-STATUS.md |
 | Reste : Google Fonts (Archivo/JetBrains Mono) encore réseau | Documenté non-bloquant : fallback système dans le CSS (`--font-body: sans-serif`, `--font-mono: monospace`) ; option P3 = woff2 locaux | OFFLINE-STATUS.md |
 
 **Preuve** : `vendor/` commité (24,8 Mo), `npm test` complet vert (unitaires + audits + E2E 26/26 + 6/6 + 4/4, CONSOLE_ERRORS 0), `OFFLINE-STATUS.md` réécrit — **offline réel dès le premier lancement** : calibration/run/replay fonctionnent hors-ligne sans jamais avoir vu le réseau (mode avion direct inclus).
@@ -222,7 +239,7 @@ fade Rythmé vers zéro sur silence, test Fun multi-FPS, records typés `metricT
 
 `vendor/mediapipe/0.10.14/*` (nouveau : bundle ESM + WASM SIMD/nosimd + modèle .task, 24,8 Mo) ·
 `vendor/README.md` (nouveau : provenance + sha256) · `modules/modes.js` (imports locaux) ·
-`sw.js` (SHELL vendor + install tolérante + bump cache v16) · `OFFLINE-STATUS.md` (réécrit) ·
+`sw.js` (SHELL vendor + install tolérante + bump cache v22) · `OFFLINE-STATUS.md` (réécrit) ·
 `tests/audit-exports.py` (commentaire exonération vendor) ·
 `AUDIT-CLOSURE.md` · `CHANGELOG-FIXES.md`
 

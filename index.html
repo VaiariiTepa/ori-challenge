@@ -6,9 +6,11 @@
        exigent le zoom 200 %. Le layout reste "viewport-fit=cover" (iPhone). -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0A0A0A">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Ori Challenge">
+  <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
   <title>Ori Challenge</title>
 
   <!--
@@ -38,6 +40,7 @@
   <link rel="manifest" href="manifest.json">
   <!-- Icône d'écran d'accueil iOS (plein-bord 180×180, iOS applique son masque) -->
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
+  <link rel="icon" href="favicon.ico" sizes="any">
 
   <link rel="stylesheet" href="styles/design-system.css">
   <link rel="stylesheet" href="styles/components.css">
@@ -256,29 +259,34 @@
 
   <!-- ==================== CALIBRATION ==================== -->
   <section id="screen-calibration" class="screen">
-    <div class="cal-host" id="cal-video-host"></div>
-    <div class="cal-topbar">
-      <button class="btn-icon" id="cal-back" aria-label="Retour">←</button>
-      <button class="btn-icon" id="cal-flip" aria-label="Changer de caméra">🔄</button>
-    </div>
-    <div class="cal-hud">
-      <div class="cal-progress" id="cal-progress">0/3</div>
-      <div class="cal-checks">
-        <span class="cal-check" data-check="pose">🧍</span>
-        <span class="cal-check" data-check="angle">📐</span>
-        <span class="cal-check" data-check="frame">🖼️</span>
-        <span class="cal-check" data-check="light">💡</span>
-        <span class="cal-check" data-check="still">🧘</span>
+    <div class="portrait-camera-frame" id="cal-frame">
+      <div class="cal-host" id="cal-video-host"></div>
+      <div class="cal-topbar">
+        <button class="btn-icon" id="cal-back" aria-label="Retour">←</button>
+        <div class="cal-camera-control" role="group" aria-label="Caméra utilisée">
+          <span class="cal-camera-state" id="cal-camera-state" aria-live="polite">Frontale</span>
+          <button class="btn-icon" id="cal-flip" aria-label="Changer de caméra">🔄</button>
+        </div>
       </div>
-      <div class="cal-engine-status" id="cal-engine-status" data-state="inactive" role="status" aria-live="polite">MediaPipe en préparation…</div>
-      <div class="cal-guide" id="cal-guide">
-        <strong>Calibration en 4 repères</strong>
-        <ol id="cal-guide-list"></ol>
-      </div>
-      <p class="cal-status" id="cal-status" role="status" aria-live="polite" aria-atomic="true">Préparation…</p>
-      <div class="cal-actions">
-        <button class="btn-secondary" id="cal-skip">Départ direct</button>
-        <button class="btn-secondary hidden" id="cal-retry">Réessayer</button>
+      <div class="cal-hud">
+        <div class="cal-progress" id="cal-progress">0/3</div>
+        <div class="cal-checks">
+          <span class="cal-check" data-check="pose" role="img" aria-label="Posture détectée">🧍</span>
+          <span class="cal-check" data-check="angle" role="img" aria-label="Angle vérifié">📐</span>
+          <span class="cal-check" data-check="frame" role="img" aria-label="Cadrage vérifié">🖼️</span>
+          <span class="cal-check" data-check="light" role="img" aria-label="Lumière vérifiée">💡</span>
+          <span class="cal-check" data-check="still" role="img" aria-label="Stabilité vérifiée">🧘</span>
+        </div>
+        <div class="cal-engine-status" id="cal-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
+        <div class="cal-guide" id="cal-guide">
+          <strong>Calibration en 4 repères</strong>
+          <ol id="cal-guide-list"></ol>
+        </div>
+        <p class="cal-status" id="cal-status" role="status" aria-live="polite" aria-atomic="true">Préparation…</p>
+        <div class="cal-actions">
+          <button class="btn-secondary" id="cal-skip" disabled aria-disabled="true">Utiliser la calibration existante</button>
+          <button class="btn-secondary hidden" id="cal-retry">Réessayer</button>
+        </div>
       </div>
     </div>
   </section>
@@ -290,22 +298,28 @@
 
   <!-- ==================== RUN ==================== -->
   <section id="screen-run" class="screen">
-    <div class="run-stage" id="run-stage">
-      <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">MediaPipe en préparation…</div>
-      <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
-      <div class="run-wave hidden" id="run-wave" aria-hidden="true">
-        <canvas id="run-wave-canvas"></canvas>
+      <div class="run-stage" id="run-stage">
+        <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
+        <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
+        <div class="run-wave hidden" id="run-wave" aria-hidden="true">
+          <canvas id="run-wave-canvas"></canvas>
+        </div>
+        <div class="run-score-panel" aria-label="Score en direct">
+          <div class="run-score" id="run-score">0</div>
+          <div class="run-label" id="run-label">FA'ARAPU</div>
+        </div>
+        <div class="run-timer" id="run-timer">15.0s</div>
+        <div class="run-controls" role="group" aria-label="Commandes du live">
+          <div class="run-controls-glass">
+            <button class="magic-live hidden run-ctl" id="magic-live" role="switch" aria-checked="false" aria-label="Mode Magique">✨</button>
+            <button class="btn-icon run-ctl" id="magic-packs" data-pack-open aria-label="Choisir le pack d'effets">🎨</button>
+            <span class="run-camera-state" id="run-camera-state" aria-live="polite">Frontale</span>
+            <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra">🔄</button>
+            <span class="run-controls-divider" aria-hidden="true"></span>
+            <button class="btn-icon run-ctl run-stop" id="run-stop" aria-label="Arrêter">■</button>
+          </div>
+        </div>
       </div>
-      <div class="run-score" id="run-score">0</div>
-      <div class="run-label" id="run-label">FA'ARAPU</div>
-      <button class="magic-live hidden" id="magic-live" role="switch" aria-checked="false" aria-label="Mode Magique">✨</button>
-      <div class="run-timer" id="run-timer">15.0s</div>
-      <div class="run-controls">
-        <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra">🔄</button>
-        <button class="btn-icon run-ctl" id="magic-packs" data-pack-open aria-label="Choisir le pack d'effets">🎨</button>
-        <button class="btn-icon run-ctl run-stop" id="run-stop" aria-label="Arrêter">■</button>
-      </div>
-    </div>
   </section>
 
   <!-- ==================== RÉSULTAT ==================== -->
@@ -322,6 +336,7 @@
         <video id="replay-video" playsinline muted loop></video>
         <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
       </div>
+      <p class="result-replay-empty hidden" id="result-replay-empty">Replay indisponible. Ton score est conservé.</p>
 
       <div class="result-stats">
         <div class="stat-row"><span>Cadence</span><span id="result-cadence">—</span></div>
@@ -354,6 +369,12 @@
 
     <div class="stats-scroll">
       <div class="stats-overview" id="stats-overview"></div>
+      <div class="stats-empty-state hidden" id="stats-empty" role="status" aria-live="polite">
+        <span class="empty-icon" aria-hidden="true">🌺</span>
+        <p>Ta progression commencera ici.</p>
+        <p class="empty-hint">Lance une première session pour découvrir tes records et tes succès.</p>
+        <button class="btn-primary" id="stats-empty-start">Lancer mon premier Sprint</button>
+      </div>
 
       <div class="config-section">
         <label class="config-label">Progression</label>
@@ -405,6 +426,7 @@
       <div class="detail-video hidden" id="detail-video">
         <video id="detail-video-el" controls playsinline></video>
       </div>
+      <p class="detail-video-empty hidden" id="detail-video-empty">Replay vidéo indisponible : la session et le score sont conservés.</p>
       <div class="result-stats">
         <div class="stat-row"><span>Cadence</span><span id="detail-cadence">—</span></div>
         <div class="stat-row"><span>Régularité</span><span id="detail-regularite">—</span></div>
@@ -473,6 +495,10 @@
       <div class="config-section">
         <label class="config-label">Vidéo</label>
         <div class="settings-row">
+          <span class="config-row-title">Créer un replay vidéo</span>
+          <button class="toggle" id="set-record-replay" role="switch" aria-checked="true" aria-label="Créer un replay vidéo"></button>
+        </div>
+        <div class="settings-row">
           <span class="config-row-title">Boucle replay</span>
           <button class="toggle" id="set-loop" role="switch" aria-checked="true" aria-label="Boucle replay"></button>
         </div>
@@ -505,6 +531,12 @@
         <button class="btn-secondary" id="set-onboarding">Revoir le tutoriel</button>
       </div>
 
+      <div class="config-section">
+        <label class="config-label">Application</label>
+        <button class="btn-secondary hidden" id="set-install">📲 Installer l’application</button>
+        <p class="config-row-sub" id="set-install-help">Sur iPhone : Partager → Sur l’écran d’accueil.</p>
+      </div>
+
       <div class="config-section config-danger">
         <label class="config-label">Données</label>
         <div class="storage-usage" id="set-storage-usage" role="status">Vidéos : calcul…</div>
@@ -522,11 +554,11 @@
 
   <!-- Launch sheet (choix Départ direct / Re-calibrer quand déjà calibré) -->
   <div class="sheet-overlay" id="sheet-overlay"></div>
-  <div class="sheet" id="launch-sheet" role="dialog" aria-modal="true" aria-label="Lancer la session">
+  <div class="sheet" id="launch-sheet" role="dialog" aria-modal="true" aria-labelledby="launch-sheet-title" aria-describedby="launch-sheet-note">
     <div class="sheet-handle"></div>
     <div class="sheet-content">
-      <h3 class="sheet-title">Prêt à danser ? 🏆</h3>
-      <p class="sheet-note">Ta calibration est enregistrée.</p>
+      <h3 class="sheet-title" id="launch-sheet-title">Prêt à danser ? 🏆</h3>
+      <p class="sheet-note" id="launch-sheet-note">Ta calibration est enregistrée.</p>
       <button class="btn-primary sheet-btn" id="launch-direct">Départ direct</button>
       <button class="btn-secondary sheet-btn" id="launch-recal">Re-calibrer</button>
     </div>
@@ -534,29 +566,71 @@
 
   <!-- Pack sheet (9 packs d'effets du Mode Magique — ROADMAP §4.4) -->
   <div class="sheet-overlay" id="pack-overlay"></div>
-  <div class="sheet" id="pack-sheet" role="dialog" aria-modal="true" aria-label="Packs d'effets">
+  <div class="sheet" id="pack-sheet" role="dialog" aria-modal="true" aria-labelledby="pack-sheet-title" aria-describedby="pack-sheet-note">
     <div class="sheet-handle"></div>
     <div class="sheet-content">
-      <h3 class="sheet-title">Packs d'effets ✨</h3>
-      <p class="sheet-note">Le style des particules du Mode Magique.</p>
+      <h3 class="sheet-title" id="pack-sheet-title">Packs d'effets ✨</h3>
+      <p class="sheet-note" id="pack-sheet-note">Le style des particules du Mode Magique.</p>
       <div class="pack-grid" id="pack-grid"></div>
     </div>
   </div>
 
   <!-- Explication affichée juste avant la première demande caméra. -->
-  <div class="camera-intro-overlay hidden" id="camera-intro" aria-hidden="true">
+  <div class="camera-intro-overlay hidden" id="camera-intro" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title" aria-hidden="true">
     <div class="camera-intro-card" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title">
       <div class="camera-intro-icon" aria-hidden="true">📷</div>
       <h2 id="camera-intro-title">Prépare ta caméra</h2>
-      <p>La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct et à créer ton replay si tu l’actives.</p>
+      <p>La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct. Un replay vidéo local peut être créé à la fin de la session et se désactive dans les réglages.</p>
+      <fieldset class="camera-choice">
+        <legend>Caméra de départ</legend>
+        <div class="camera-choice-options">
+          <button class="camera-choice-option is-selected" type="button" data-camera-preference="auto" aria-pressed="true">
+            <span class="camera-choice-name">✨ Automatique</span>
+            <span class="camera-choice-description">Privilégie la caméra frontale pour te voir à l’écran.</span>
+          </button>
+          <button class="camera-choice-option" type="button" data-camera-preference="user" aria-pressed="false">
+            <span class="camera-choice-name">🪞 Frontale</span>
+            <span class="camera-choice-description">Le choix le plus naturel pour danser face à l’écran.</span>
+          </button>
+          <button class="camera-choice-option" type="button" data-camera-preference="environment" aria-pressed="false">
+            <span class="camera-choice-name">📷 Arrière</span>
+            <span class="camera-choice-description">Utile si quelqu’un te filme ou si tu filmes devant toi.</span>
+          </button>
+        </div>
+        <p class="camera-choice-status" id="camera-choice-status" role="status" aria-live="polite">Automatique : caméra frontale privilégiée.</p>
+      </fieldset>
       <ul>
         <li>Place-toi à 2–3 m, pieds et tête visibles.</li>
         <li>Choisis une lumière régulière, sans contre-jour.</li>
-        <li>La permission sera demandée juste après ton accord.</li>
+        <li>Tu peux changer de caméra à tout moment pendant la calibration.</li>
       </ul>
       <div class="camera-intro-actions">
         <button class="btn-secondary" id="camera-intro-cancel">Pas maintenant</button>
         <button class="btn-primary" id="camera-intro-accept">Continuer vers la caméra</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confirm-overlay hidden" id="visibility-pause" aria-hidden="true">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="visibility-pause-title">
+      <div class="camera-intro-icon" aria-hidden="true">⏸️</div>
+      <h2 id="visibility-pause-title">Session en pause</h2>
+      <p>L’analyse et la caméra sont en pause pendant que l’application était en arrière-plan.</p>
+      <div class="confirm-actions">
+        <button class="btn-secondary" id="visibility-abandon">Abandonner</button>
+        <button class="btn-primary" id="visibility-resume">Reprendre</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="confirm-overlay hidden" id="camera-failure" aria-hidden="true">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="camera-failure-title" aria-describedby="camera-failure-text">
+      <div class="camera-intro-icon" aria-hidden="true">📷</div>
+      <h2 id="camera-failure-title">Caméra interrompue</h2>
+      <p id="camera-failure-text">La caméra s’est arrêtée. Réessaie quand tu es prêt ou abandonne la session.</p>
+      <div class="confirm-actions">
+        <button class="btn-secondary" id="camera-abandon">Abandonner</button>
+        <button class="btn-primary" id="camera-retry">Réessayer</button>
       </div>
     </div>
   </div>
@@ -566,7 +640,7 @@
       <h2 id="confirm-title">Confirmer ?</h2>
       <p id="confirm-text"></p>
       <div class="confirm-actions">
-        <button class="btn-secondary" id="confirm-cancel">Continuer</button>
+        <button class="btn-secondary" id="confirm-cancel">Annuler</button>
         <button class="btn-primary" id="confirm-accept">Confirmer</button>
       </div>
     </div>
@@ -578,7 +652,7 @@
   </div>
 
   <!-- Onboarding (premier lancement) -->
-  <div class="onboarding-overlay" id="onboarding-overlay">
+  <div class="onboarding-overlay" id="onboarding-overlay" role="dialog" aria-modal="true" aria-labelledby="onb-title" aria-describedby="onb-text" aria-hidden="true">
     <div class="onboarding-card">
       <div class="onb-icon" id="onb-icon">🧍</div>
       <div class="onb-count" id="onb-count">1/3</div>

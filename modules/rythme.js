@@ -8,10 +8,10 @@
 
 import { router } from './router.js';
 import { state } from './state.js';
-import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf } from './storage.js';
+import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
 import {
   video, overlay, closeCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror
+  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit
 } from './video.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
@@ -19,13 +19,15 @@ import {
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
-import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed } from './calibration.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon,
   createAudioCapture, markMovement, updateSilenceFade, resumeAudioFromMovement
 } from './audio.js';
 import { showToast } from './toast.js';
+import { setVisibilityActive, isVisibilityPaused } from './visibility-pause.js';
+import { setPwaSessionActive } from './pwa.js';
 
 /* ---------- État Rythmé ---------- */
 
@@ -198,6 +200,7 @@ let calVfc = null;
 let calStart = 0;
 let calSessionToken = 0; // P0.B : ignore callbacks d'une session précédente
 let calValidFrames = 0;  // P0.C : fenêtre de frames valides
+let calReady = false;     // pose stable initiale obligatoire
 const CAL_REQUIRED_VALID = 10;
 let launching = false; // anti double-trigger du départ direct
 let runRunning = false;   // P1.D : la boucle run tourne
@@ -208,27 +211,69 @@ let watchdog = null;      // P2-3 : watchdog de fin de run (Date.now, indépenda
 let calCenter = null;     // P2-1 : centre du corps (check « still »)
 let calStillFrames = 0;   // P2-1 : frames consécutives stables
 
+document.addEventListener('ori-visibility-resumed', (event) => {
+  const delta = Math.max(0, Number(event.detail?.delta) || 0);
+  if (!runRunning) {
+    if (calPhase === 'learning') {
+      calStart += delta;
+      startCalLoop();
+    } else if (router.current === 'countdown') {
+      rythmeCountdownToken++;
+      startRythmeCountdown();
+    }
+    return;
+  }
+  rythme.startAt += delta;
+  startRythmeLoop();
+});
+document.addEventListener('ori-visibility-abort', () => {
+  if (runRunning) finishRythme({ interrupted: true });
+  else if (calPhase === 'learning' || router.current === 'countdown') {
+    stopCalLoop();
+    rythmeCountdownToken++;
+    setVisibilityActive(false);
+    closeCamera();
+    router.show('home', { transition: 'back', replace: true });
+    showToast('Session interrompue. Aucun score n’a été enregistré.');
+  }
+});
+document.addEventListener('ori-analysis-error', () => {
+  if (runRunning) {
+    finishRythme({ interrupted: true });
+    return;
+  }
+  if (calPhase) {
+    stopCalLoop();
+    calPhase = 'failed';
+    setCalStatus('Analyse momentanément indisponible. Réessaie.', true);
+  }
+});
+
 function enterRythmeCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
   stopCalLoop();
   calRaf = calVfc = null;
   calStart = 0;
   calValidFrames = 0;
+  calReady = false;
   calSessionToken++;
   const token = calSessionToken;
 
   router.show('calibration', { transition: 'forward', replace });
+  setVisibilityActive(true);
   calPhase = 'learning';
   counter.reset();
   counter.speed = 'standard';
   setCalStatus('Préparation…');
+  updateCalSkip();
   const progress = $('#cal-progress');
-  if (progress) progress.textContent = '0/3';
+  if (progress) progress.textContent = '0/5';
 
   startCamera().then((errMsg) => {
     if (token !== calSessionToken) return;        // session périmée
     if (calPhase === 'failed' || errMsg) return;   // erreur déjà affichée
     setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    updateCalSkip();
     calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
@@ -237,12 +282,13 @@ function enterRythmeCalibration(replace = false) {
 /** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
 async function startCamera() {
   try {
-    await openCamera({ facing: getCameraState().facing || 'environment' });
+    await openCamera();
     attachVideo();
     await loadModel((msg) => setCalStatus(msg));
     return null;
   } catch (e) {
     const err = cameraError(e);
+    setVisibilityActive(false);
     closeCamera();
     setCalStatus(`${err.title} — ${err.text}`, true);
     calPhase = 'failed';
@@ -257,6 +303,7 @@ function attachVideo() {
   video.className = 'cam-video';
   host.appendChild(video);
   host.appendChild(overlay);
+  applyCameraFit();
 }
 
 /** Affiche la caméra live sur le stage du run. */
@@ -265,6 +312,7 @@ function attachVideoToStage() {
   if (!stage) return;
   video.className = 'cam-video';
   stage.appendChild(video);
+  applyCameraFit();
   applyMirror(); // P0-4 : la classe miroir suit le conteneur
 }
 
@@ -279,7 +327,7 @@ function updateMagicSurface() {
     sourceHeight: video.videoHeight,
     width: r.width,
     height: r.height,
-    fit: 'contain'
+    fit: getCameraState().fit || 'cover'
   });
 }
 
@@ -287,7 +335,7 @@ function updateMagicSurface() {
  *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
 function drawOverlay(isCalibrating = false) {
   const lm = window.__lastLm;
-  if (!lm || !overlay) return;
+  if (!overlay) return;
   const host = overlay.parentElement;
   if (!host) return;
   const r = host.getBoundingClientRect();
@@ -300,12 +348,13 @@ function drawOverlay(isCalibrating = false) {
   const ctx = overlay.getContext('2d');
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
+  if (!lm) return;
   drawSkeleton(ctx, lm, {
     sourceWidth: video.videoWidth,
     sourceHeight: video.videoHeight,
     width: r.width,
     height: r.height,
-    fit: 'contain',
+    fit: getCameraState().fit || 'cover',
     mirrored: false
   }, { isCalibrating });
 }
@@ -316,6 +365,16 @@ function setCalStatus(msg, isErr = false) {
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
   $('#cal-retry')?.classList.toggle('hidden', !isErr);
+}
+
+function updateCalSkip() {
+  const button = $('#cal-skip');
+  if (!button) return;
+  const cal = getCalibrationForCamera(getCameraState());
+  const valid = Boolean(cal && !needsRecalibration(cal, getCameraState()));
+  button.disabled = !valid;
+  button.setAttribute('aria-disabled', String(!valid));
+  button.classList.toggle('hidden', !valid);
 }
 
 function startCalLoop() {
@@ -345,12 +404,19 @@ function tickCal(t) {
   window.__lastLm = lm;
   drawOverlay(true);
   if (!lm) {
+    if (calPhase !== 'learning') return;
     calValidFrames = 0;
+    calReady = false;
+    calStillFrames = 0;
+    calCenter = null;
+    setCalStatus('Recule un peu pour voir tout ton corps.');
     return;
   }
   const sig = buildSignal(lm, res.worldLandmarks);
   if (!sig) {
+    if (calPhase !== 'learning') return;
     calValidFrames = 0;
+    calReady = false;
     return;
   }
   const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
@@ -382,34 +448,50 @@ function tickCal(t) {
     if (el) el.classList.toggle('ok', v);
   }
 
-  // P0.C : fenêtre stable de frames valides (pose + cadrage obligatoires)
-  if (!(visMin > 0.5 && inFrame)) {
+  // Précondition stricte : visibilité, cadrage, angle puis stabilité initiale.
+  if (!(visMin > 0.5 && inFrame && deg <= 35)) {
     calValidFrames = 0;
+    calReady = false;
+    calStillFrames = 0;
+    calCenter = null;
+    setCalStatus(visMin <= 0.5 ? 'Améliore la lumière et garde tout le corps visible.'
+      : !inFrame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
+        : 'Place-toi davantage face à la caméra.');
     return;
+  }
+  if (!calReady) {
+    if (calStillFrames < 15) {
+      setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
+      calValidFrames = 0;
+      return;
+    }
+    calReady = true;
+    setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) return;
 
+  if (res.cached || calPhase !== 'learning') return;
   counter.push(t, signalA, signalB, visAvg, true);
 
   if (calPhase === 'learning') {
     const n = counter.cycles.length;
     const el = $('#cal-progress');
-    if (el) el.textContent = `${Math.min(n, 3)}/3`;
-    if (n >= 3) {
+    if (el) el.textContent = `${Math.min(n, 5)}/5`;
+    const shouldFinalize = n >= 5 || (n >= 3 && calTimeoutElapsed(t, calStart, 9000));
+    if (shouldFinalize) {
       calPhase = 'done';
-      const amps = counter.cycles.map((c) => c.amp).filter((a) => Number.isFinite(a) && a > 0);
-      if (amps.length < 3) {
+      const summary = summarizeCalibrationCycles(counter.cycles);
+      if (!summary.ok) {
         calPhase = 'failed';
-        setCalStatus('Amplitude de calibration invalide. Réessaie.', true);
+        setCalStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
         const failTok = calSessionToken;
         setTimeout(() => { if (failTok === calSessionToken) enterRythmeCalibration(true); }, 1200);
         return;
       }
-      amps.sort((a, b) => a - b);
-      counter.setCalibration(amps[1]);
+      counter.setCalibration(summary.amplitude);
       // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
-      saveCalibration(calibrationFromCounter(counter, getCameraState()));
+      saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
       setCalStatus('Calibration réussie ! Lancement…');
       const okToken = calSessionToken;
       setTimeout(() => {
@@ -417,7 +499,7 @@ function tickCal(t) {
         stopCalLoop();
         startRythmeCountdown();
       }, 600);
-    } else if (calTimeoutElapsed(t, calStart) && n < 2) {
+    } else if (calTimeoutElapsed(t, calStart) && n < 3) {
       calPhase = 'failed';
       setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
       const reToken = calSessionToken;
@@ -427,6 +509,9 @@ function tickCal(t) {
         counter.reset();
         calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
+        calReady = false;
+        calStillFrames = 0;
+        calCenter = null;
       }, 1500);
     }
   }
@@ -520,18 +605,20 @@ function startRythmeRun() {
   }
 
   runRunning = true;      // P1.D : cycle de vie boucle run
+  setPwaSessionActive(true);
   runFinishing = false;
+  setVisibilityActive(true);
   startRythmeLoop();
   // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
   watchdog = setInterval(() => {
-    if (runRunning && Date.now() - rythme.startAt >= rythme.duration) finishRythme();
+    if (runRunning && !isVisibilityPaused() && Date.now() - rythme.startAt >= rythme.duration) finishRythme();
   }, 250);
 }
 
 function startRythmeLoop() {
   const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
   const step = (t) => {
-    if (!runRunning) return;          // P1.D : fin coupée → ne tick pas
+    if (!runRunning || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
     tickRythme(t);
     if (!runRunning) return;          // fin lancée pendant le tick → stop NET
     if (use) rythme.vfc = video.requestVideoFrameCallback(step);
@@ -650,15 +737,25 @@ function setupMagicLive() {
   applyMirror(); // P0-4 : le canvas magique hérite du miroir front
 }
 
-function finishRythme() {
+function finishRythme({ interrupted = false } = {}) {
   // P1.D : finalisation unique et idempotente (timer, Stop, Back, erreur).
   if (runFinishing) return runFinishPromise;
   runFinishing = true;
   runRunning = false;
+  setVisibilityActive(false);
+  setPwaSessionActive(false);
   stopRythmeLoop();
   runFinishPromise = (async () => {
     const m = counter.metrics(performance.now()); // P0-2 : même horloge que push() (rVFC)
     const blob = await stopRec();
+    if (interrupted) {
+      stopPlayback();
+      magic.setEnabled(false);
+      closeCamera();
+      showToast('Session interrompue. Aucun score n’a été enregistré.');
+      router.show('home', { transition: 'back' });
+      return;
+    }
     fadeOut(1.5);
     earcon('fin');
   // ID commun vidéo + session (replay vidéo dans l'Historique)
@@ -669,7 +766,7 @@ function finishRythme() {
     try {
       await saveVideo(sessionId, blob, { mode: 'rythme' });
       await trimVideos(5);
-    } catch { /* IndexedDB indisponible */ }
+    } catch { showToast('Replay non sauvegardé, score conservé. Le stockage vidéo est indisponible.'); }
   }
 
   // Record lu UNE fois : réutilisé pour l'intensité de l'explosion finale ET
@@ -727,9 +824,12 @@ function finishRythme() {
     if (rythme.lastReplayUrl) URL.revokeObjectURL(rythme.lastReplayUrl);
     rythme.lastReplayUrl = URL.createObjectURL(blob);
     v.src = rythme.lastReplayUrl;
+    v.loop = getSettings().loopVideo !== false;
     wrap.classList.remove('hidden');
+    $('#result-replay-empty')?.classList.add('hidden');
   } else {
     wrap.classList.add('hidden');
+    $('#result-replay-empty')?.classList.remove('hidden');
   }
 
   // P0 5.4 : fermer la caméra AVANT d'afficher Résultat.
@@ -790,10 +890,15 @@ async function onFlipCamera() {
     await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
   } catch (e) {
     const err = cameraError(e);
+    if (router.current === 'calibration') {
+      calPhase = 'failed';
+      stopCalLoop();
+    }
     setCalStatus(`${err.title} — ${err.text}`, true);
     return;
   }
   if (router.current === 'run') {
+    setVisibilityActive(false);
     stopRythmeLoop();
     void stopRec().catch(() => {});
     stopPlayback();
@@ -884,15 +989,18 @@ function initRythme() {
   router.onBack('calibration', () => {
     if (state.get().selectedMode !== 'rythme') return;
     stopCalLoop();
+    setVisibilityActive(false);
     closeCamera();
   });
   router.onBack('countdown', () => {
     if (state.get().selectedMode !== 'rythme') return;
+    setVisibilityActive(false);
     closeCamera();
   });
   router.onBack('run', () => {
     if (state.get().selectedMode !== 'rythme') return;
     stopRythmeLoop();
+    setVisibilityActive(false);
     void stopRec().catch(() => {}); // enregistrement en cours → abandonné
     closeCamera();
     stopPlayback();

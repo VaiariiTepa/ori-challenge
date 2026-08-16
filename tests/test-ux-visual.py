@@ -27,7 +27,8 @@ def main():
           localStorage.setItem('ori-onboarding', 'true');
           localStorage.removeItem('ori-camera-intro-seen');
           window.__cameraCalls = 0;
-          const deny = () => { window.__cameraCalls++; return Promise.reject(new DOMException('blocked', 'NotAllowedError')); };
+          window.__cameraConstraints = [];
+          const deny = (constraints) => { window.__cameraCalls++; window.__cameraConstraints.push(constraints); return Promise.reject(new DOMException('blocked', 'NotAllowedError')); };
           try { Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: deny, configurable: true }); } catch (_) {}
         """)
         errors = []
@@ -41,10 +42,16 @@ def main():
         check('explication caméra avant permission', page.locator('#camera-intro').is_visible())
         check('aucun getUserMedia avant accord', page.evaluate('window.__cameraCalls === 0'))
         check('étapes distance/lumière/cadrage affichées', page.locator('#camera-intro li').count() == 3)
+        check('automatique privilégie la caméra frontale', page.locator('[data-camera-preference="auto"].is-selected').count() == 1)
+        page.click('[data-camera-preference="environment"]')
+        check('choix arrière rectifiable avant permission', page.locator('[data-camera-preference="environment"].is-selected').count() == 1)
+        page.click('[data-camera-preference="auto"]')
         page.click('#camera-intro-accept')
         page.wait_for_selector('#cal-status')
         check('permission caméra débloquée après accord', page.locator('#camera-intro').is_hidden())
+        check('caméra demandée en frontale par défaut', page.evaluate("window.__cameraConstraints[0]?.video?.facingMode?.ideal === 'user'"))
         check('guide calibration détaillé affiché', page.locator('#cal-guide-list li').count() == 4)
+        check('indicateur caméra live présent', page.locator('#run-camera-state').count() == 1)
         check('refus caméra expliqué', 'Caméra refusée' in page.locator('#cal-status').inner_text())
 
         page.click('#cal-back')
@@ -56,6 +63,7 @@ def main():
         page.wait_for_timeout(100)
         check('volume musique persisté', page.evaluate("JSON.parse(localStorage.getItem('ori-settings')).musicVolume === 0.4"))
         check('gestion stockage vidéo visible', 'Vidéos :' in page.locator('#set-storage-usage').inner_text())
+        check('action installation PWA présente', page.locator('#set-install').count() == 1 and page.locator('#set-install-help').count() == 1)
 
         page.evaluate("window.__router.show('run', { replace: true })")
         page.evaluate("window.__router.back()")
@@ -84,6 +92,27 @@ def main():
         overflow = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth + 2 || document.body.scrollWidth > document.body.clientWidth + 2")
         check('zoom 200 % sans débordement horizontal', not overflow)
         check('aucune erreur JS UX', not errors)
+
+        # L’introduction caméra doit rester utilisable sur les petits téléphones.
+        for width, height in [(320, 568), (375, 667), (390, 844), (844, 390)]:
+            small = browser.new_context(viewport={'width': width, 'height': height}, device_scale_factor=1)
+            small_page = small.new_page()
+            small_page.add_init_script("""
+              localStorage.clear();
+              localStorage.setItem('ori-onboarding', 'true');
+              localStorage.removeItem('ori-camera-intro-seen');
+            """)
+            small_page.goto(APP_URL, wait_until='networkidle')
+            small_page.wait_for_selector('#screen-home.active', timeout=5000)
+            small_page.click('.mode-card[data-mode="challenge"]')
+            small_page.click('#config-cta')
+            small_page.wait_for_selector('#camera-intro:not(.hidden)', timeout=5000)
+            small_page.locator('.camera-intro-card').evaluate('(el) => { el.scrollTop = el.scrollHeight; }')
+            action_box = small_page.locator('#camera-intro-accept').bounding_box()
+            viewport_ok = action_box and action_box['y'] + action_box['height'] <= height + 2 and action_box['y'] >= -2
+            no_horizontal_overflow = small_page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2")
+            check(f'intro caméra accessible en {width}×{height}', bool(viewport_ok and no_horizontal_overflow))
+            small.close()
         browser.close()
 
     print(f'\nRÉSULTAT : {sum(checks)}/{len(checks)} OK')

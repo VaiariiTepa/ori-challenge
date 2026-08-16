@@ -26,6 +26,16 @@
   gap: var(--space-sm);
 }
 
+.stats-is-empty .stats-overview,
+.stats-is-empty .config-section,
+.stats-is-empty .result-actions {
+  display: none;
+}
+
+.stats-is-empty .stats-scroll {
+  justify-content: center;
+}
+
 .stats-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -137,6 +147,10 @@
   gap: var(--space-sm);
 }
 
+.history-empty-start {
+  margin-top: var(--space-md);
+}
+
 .history-item {
   display: flex;
   align-items: center;
@@ -210,7 +224,8 @@
   color: #fff;
 }
 
-.empty-state {
+.empty-state,
+.stats-empty-state {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -218,6 +233,10 @@
   padding: var(--space-2xl) var(--space-lg);
   text-align: center;
   color: var(--text-muted);
+}
+
+.stats-empty-state {
+  width: 100%;
 }
 
 .empty-icon {
@@ -244,6 +263,15 @@
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.detail-video-empty {
+  margin: var(--space-md) 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
 }
 
 .history-detail-scroll .btn-secondary {

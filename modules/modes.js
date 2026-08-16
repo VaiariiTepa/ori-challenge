@@ -13,6 +13,8 @@
 import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/0.10.14/vision_bundle.mjs';
 import { video } from './video.js';
 import { scheduler } from './pose-scheduler.js';
+import { PoseState } from './pose-state.js';
+import { PoseWorkerClient } from './pose-worker-client.js';
 import { setEngineStatus } from './camera-controller.js';
 
 // Base absolue dérivée d'import.meta.url : insensible au chemin de déploiement
@@ -181,7 +183,33 @@ let landmarker = null;
 let modelReady = false;
 let lastLandmarks = null;
 let lastWLandmarks = null; // worldLandmarks de la dernière pose (rendu/angle)
+let workerClient = null;
+const poseState = new PoseState({ maxAgeMs: 400 });
+let poseBackend = 'none';
 let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurrent)
+
+function detectWithWorker(timestamp) {
+  const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
+  void workerClient?.request(video, now);
+  const fresh = poseState.get(now);
+  if (fresh) {
+    lastLandmarks = fresh.landmarks;
+    lastWLandmarks = fresh.worldLandmarks || null;
+    setEngineStatus('ready');
+  }
+  return fresh ? { ...fresh, cached: poseState.lastTimestamp < now } : null;
+}
+
+function stopDetection() {
+  workerClient?.stop();
+  workerClient = null;
+  landmarker = null;
+  lastLandmarks = null;
+  lastWLandmarks = null;
+  poseState.clear();
+  scheduler.reset();
+  poseBackend = 'none';
+}
 
 function loadModel(onProgress) {
   // P2.F : mémorise la promesse → jamais deux chargements concurrents.
@@ -191,6 +219,33 @@ function loadModel(onProgress) {
   if (onProgress) onProgress('Chargement du modèle…');
   loadPromise = (async () => {
     try {
+      if (!window.__oriDisablePoseWorker) {
+        try {
+          let client;
+          client = new PoseWorkerClient({
+            wasmUrl: VENDOR_BASE + 'wasm/',
+            modelUrl: MODEL_URL,
+            onResult: (data) => {
+              poseState.update({ landmarks: data.landmarks, worldLandmarks: data.worldLandmarks }, data.timestamp);
+              lastLandmarks = data.landmarks || null;
+              lastWLandmarks = data.worldLandmarks || null;
+            },
+            onError: (error) => {
+              if (workerClient !== client) return;
+              workerClient = null;
+              client.stop();
+              setEngineStatus('error');
+              document.dispatchEvent(new CustomEvent('ori-analysis-error', { detail: { error } }));
+            }
+          });
+          await client.start();
+          workerClient = client;
+          poseBackend = 'worker';
+          modelReady = true;
+          setEngineStatus('ready');
+          return client;
+        } catch { /* fallback main thread pour navigateur ancien ou Worker bloqué */ }
+      }
       const fileset = await FilesetResolver.forVisionTasks(VENDOR_BASE + 'wasm/');
       try {
         landmarker = await PoseLandmarker.createFromOptions(fileset, {
@@ -223,6 +278,7 @@ function loadModel(onProgress) {
       throw error;
     }
     modelReady = true;
+    poseBackend = 'main';
     setEngineStatus('ready');
     return landmarker;
   })();
@@ -233,9 +289,11 @@ function loadModel(onProgress) {
 
 function detect(timestamp) {
   if (!landmarker || !video.videoWidth) {
+    if (workerClient) return detectWithWorker(timestamp);
     if (!landmarker) setEngineStatus('inactive');
     return null;
   }
+  if (workerClient) return detectWithWorker(timestamp);
   // §6.1 : une seule inférence active, cap ~24 Hz. Si non autorisé → dernière pose.
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
   if (!scheduler.canInfer(now)) {
@@ -246,18 +304,32 @@ function detect(timestamp) {
   let res;
   try {
     res = landmarker.detectForVideo(video, now);
+  } catch (error) {
+    setEngineStatus('error');
+    if (typeof document !== 'undefined') {
+      document.dispatchEvent(new CustomEvent('ori-analysis-error', { detail: { error } }));
+    }
+    return null;
   } finally {
     scheduler.endInference(performance ? performance.now() : Date.now());
     scheduler.recordDuration(now, (performance ? performance.now() : Date.now()) - inferStart);
   }
   lastLandmarks = res?.landmarks?.[0] || null;
   lastWLandmarks = res?.worldLandmarks?.[0] || null;
-  setEngineStatus(lastLandmarks ? 'ready' : 'inactive');
-  return {
-    landmarks: lastLandmarks,
-    worldLandmarks: lastWLandmarks
-  };
+  const result = { landmarks: lastLandmarks, worldLandmarks: lastWLandmarks };
+  poseState.update(result, now);
+  const fresh = poseState.get(now);
+  setEngineStatus(fresh ? 'ready' : 'inactive');
+  return fresh;
 }
+
+document.addEventListener('ori-camera-closed', stopDetection);
+document.addEventListener('ori-pose-reset', () => {
+  lastLandmarks = null;
+  lastWLandmarks = null;
+  poseState.clear();
+  scheduler.reset();
+});
 
 /* ---------- Signal fa'arapu (hanches) ---------- */
 
@@ -292,5 +364,5 @@ function buildSignal(lm, wlm) {
 }
 
 export {
-  loadModel, detect, buildSignal
+  loadModel, detect, buildSignal, stopDetection
 };

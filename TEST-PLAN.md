@@ -347,7 +347,7 @@ La version affichée a **une seule source de vérité** : `VERSION` dans `module
 
 3. **`sw.js`** — bumper le cache **dès qu'un fichier du SHELL change** (modules, CSS, index.html, manifest.json, icônes) :
    ```js
-   const CACHE = 'ori-challenge-v12';   // vN → vN+1
+   const CACHE = 'ori-challenge-v25';   // vN → vN+1
    ```
    → `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs reçoivent les fichiers à jour. Sans bump, le SW sert les anciens fichiers en cache-first.
 

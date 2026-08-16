@@ -80,7 +80,7 @@ Le cœur du produit : comptage fa'arapu, calibration, run, résultat.
 | # | Écran | Tâches |
 |---|-------|--------|
 | 2.1 | **Configuration Challenge** | Sélection type de tempo (Sprint/Endurance/Cadence max), sélection durée (15s/30s/60s), sélection vitesse (Standard/Rapide/Turbo), toggle Magique (défaut OFF), affichage record, CTA Lancer |
-| 2.2 | **Calibration** | Fullscreen caméra, overlay squelette, 5 checks (pose/angle/frame/lumière/immobilité), progression 0/3, retry auto, Départ direct si déjà calibré |
+| 2.2 | **Calibration** | Fullscreen caméra, overlay squelette, 5 checks (pose/angle/frame/lumière/immobilité), progression 0/5 après stabilité initiale, filtre médian/MAD, retry auto, Départ direct si déjà calibré |
 | 2.3 | **Countdown** | 3-2-1-GO!, animation scale, transition vers Run |
 | 2.4 | **Run** | Fullscreen caméra, overlay score géant (glow), timer (JetBrains Mono), contrôles flottants (Stop, Flip, Magique), BPM visuel (Rythmé) |
 | 2.5 | **Résultat** | Replay vidéo boucle, score animé (count up), badge record, stats (cadence, régularité), carte partage PNG, correction ± |

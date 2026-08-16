@@ -6,10 +6,14 @@ import {
   nextCamera,
   cameraError,
   getCameraState,
-  video
+  video,
+  requestPortraitMode
 } from './video.js';
+import { openModal, closeModal } from './modal.js';
 
 const INTRO_KEY = 'ori-camera-intro-seen';
+const CAMERA_PREFERENCE_KEY = 'ori-camera-preference';
+const DEFAULT_CAMERA_PREFERENCE = 'auto';
 let introPromise = null;
 
 const CALIBRATION_STEPS = [
@@ -29,6 +33,43 @@ function markIntroSeen() {
   try { localStorage.setItem(INTRO_KEY, '1'); } catch { /* stockage indisponible */ }
 }
 
+function normalizeCameraPreference(value) {
+  return ['auto', 'user', 'environment'].includes(value) ? value : DEFAULT_CAMERA_PREFERENCE;
+}
+
+function readCameraPreference() {
+  try {
+    return normalizeCameraPreference(localStorage.getItem(CAMERA_PREFERENCE_KEY));
+  } catch {
+    return DEFAULT_CAMERA_PREFERENCE;
+  }
+}
+
+function saveCameraPreference(value) {
+  try { localStorage.setItem(CAMERA_PREFERENCE_KEY, normalizeCameraPreference(value)); } catch { /* stockage indisponible */ }
+}
+
+function resolvePreferredFacing(preference = readCameraPreference()) {
+  return normalizeCameraPreference(preference) === 'environment' ? 'environment' : 'user';
+}
+
+function renderCameraChoice(selected = readCameraPreference()) {
+  const preference = normalizeCameraPreference(selected);
+  document.querySelectorAll('[data-camera-preference]').forEach((button) => {
+    const active = button.dataset.cameraPreference === preference;
+    button.classList.toggle('is-selected', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const status = $('#camera-choice-status');
+  if (status) {
+    status.textContent = preference === 'environment'
+      ? 'Caméra arrière sélectionnée.'
+      : preference === 'user'
+        ? 'Caméra frontale sélectionnée.'
+        : 'Automatique : caméra frontale privilégiée.';
+  }
+}
+
 function showCameraIntro() {
   if (hasSeenIntro()) return Promise.resolve(true);
   if (introPromise) return introPromise;
@@ -39,22 +80,41 @@ function showCameraIntro() {
   }
   overlay.classList.remove('hidden');
   overlay.setAttribute('aria-hidden', 'false');
+  let selectedPreference = readCameraPreference();
+  renderCameraChoice(selectedPreference);
   const accept = $('#camera-intro-accept');
   const cancel = $('#camera-intro-cancel');
+  const choices = [...overlay.querySelectorAll('[data-camera-preference]')];
   introPromise = new Promise((resolve) => {
     const finish = (ok) => {
       accept?.removeEventListener('click', onAccept);
       cancel?.removeEventListener('click', onCancel);
+      choices.forEach((choice) => choice.removeEventListener('click', onChoice));
       overlay.classList.add('hidden');
       overlay.setAttribute('aria-hidden', 'true');
+      closeModal(overlay);
       introPromise = null;
-      if (ok) markIntroSeen();
+      if (ok) {
+        saveCameraPreference(selectedPreference);
+        markIntroSeen();
+      }
       resolve(ok);
     };
-    const onAccept = () => finish(true);
+    const onAccept = () => {
+      // Le clic « Continuer » est le meilleur moment pour demander le plein
+      // écran : les navigateurs mobiles exigent souvent un geste utilisateur.
+      void requestPortraitMode();
+      finish(true);
+    };
     const onCancel = () => finish(false);
+    const onChoice = (event) => {
+      selectedPreference = normalizeCameraPreference(event.currentTarget.dataset.cameraPreference);
+      renderCameraChoice(selectedPreference);
+    };
     accept?.addEventListener('click', onAccept, { once: true });
     cancel?.addEventListener('click', onCancel, { once: true });
+    choices.forEach((choice) => choice.addEventListener('click', onChoice));
+    openModal(overlay, { initialFocus: '#camera-intro-accept', onEscape: onCancel });
   });
   return introPromise;
 }
@@ -71,10 +131,10 @@ function renderCalibrationGuide() {
 
 function setEngineStatus(status, detail = '') {
   const labels = {
-    loading: 'MediaPipe en préparation…',
-    ready: 'MediaPipe prêt · détection active',
-    inactive: 'MediaPipe prêt · détection inactive',
-    error: 'MediaPipe indisponible'
+    loading: 'Analyse en préparation…',
+    ready: 'Analyse prête · détection active',
+    inactive: 'Analyse prête · détection inactive',
+    error: 'Analyse momentanément indisponible'
   };
   document.querySelectorAll('#cal-engine-status, #run-engine-status').forEach((el) => {
     el.textContent = detail || labels[status] || status;
@@ -87,12 +147,24 @@ function setEngineStatus(status, detail = '') {
 async function open({ facing, onProgress } = {}) {
   const accepted = await showCameraIntro();
   if (!accepted) throw new DOMException('Demande caméra annulée.', 'NotAllowedError');
+  // Cas où l'introduction a déjà été validée : le bouton de lancement reste
+  // le geste utilisateur qui doit déclencher la demande d'orientation.
+  void requestPortraitMode();
   renderCalibrationGuide();
-  return openCamera({ facing: facing || getCameraState().facing || 'environment' });
+  const activeFacing = video.srcObject ? getCameraState().facing : null;
+  const requestedFacing = facing === 'user' || facing === 'environment'
+    ? facing
+    : activeFacing || resolvePreferredFacing();
+  return openCamera({ facing: requestedFacing });
 }
 
 async function flip() {
-  return nextCamera();
+  const result = await nextCamera();
+  if (result?.facing === 'user' || result?.facing === 'environment') {
+    // Une correction manuelle devient le choix de départ suivant.
+    saveCameraPreference(result.facing);
+  }
+  return result;
 }
 
 async function withBusy(buttons, action) {
@@ -118,30 +190,25 @@ function formatError(error) {
 }
 
 async function resumeCameraAfterInterruption() {
-  if (!video.srcObject) return;
+  if (!video.srcObject) return false;
   const track = video.srcObject.getVideoTracks?.()[0];
   if (track?.readyState === 'ended') {
     try {
       await openCamera({ deviceId: getCameraState().deviceId || undefined, facing: getCameraState().facing });
-      return;
-    } catch { /* le mode affichera son état d'erreur au prochain tick */ }
+      return true;
+    } catch { return false; }
   }
   try {
     const play = video.play();
     if (play?.catch) await play.catch(() => {});
-  } catch { /* reprise impossible sans interaction utilisateur */ }
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void resumeCameraAfterInterruption();
-  });
-  window.addEventListener('pageshow', () => void resumeCameraAfterInterruption());
+  } catch { return false; }
+  return true;
 }
 
 export {
   open,
   flip,
   setEngineStatus,
-  withBusy
+  withBusy,
+  resumeCameraAfterInterruption
 };

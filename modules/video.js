@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { computeVideoTransform, mapLandmark, FIT } from './transform.js';
+import { getSettings } from './storage.js';
 
 export const video = document.createElement('video');
 video.playsInline = true;
@@ -15,11 +16,54 @@ video.autoplay = true;
 let stream = null;
 let cameras = [];
 let cameraIndex = 0;
-let facing = 'environment'; // 'environment' | 'user'
+let facing = 'user'; // 'environment' | 'user' — frontale par défaut pour se voir à l'écran
 let mirror = false;
 let currentDeviceId = null;
+let activeTrack = null;
+let activeTrackEndedHandler = null;
+let appRequestedFullscreen = false;
+let portraitRequestPromise = null;
 
 const overlay = document.createElement('canvas');
+const PORTRAIT_ASPECT = 9 / 16;
+const PORTRAIT_WIDTH = 720;
+const PORTRAIT_HEIGHT = 1280;
+let cameraFit = FIT.COVER;
+let sourceWidth = 0;
+let sourceHeight = 0;
+
+/** Profils progressifs : le navigateur choisit d'abord un flux portrait réel. */
+function buildCameraConstraintProfiles(useFacing, deviceId = null) {
+  const device = deviceId ? { deviceId: { exact: deviceId } } : {};
+  const portrait = {
+    facingMode: { ideal: useFacing },
+    aspectRatio: { ideal: PORTRAIT_ASPECT },
+    width: { ideal: PORTRAIT_WIDTH },
+    height: { ideal: PORTRAIT_HEIGHT },
+    frameRate: { ideal: 30 }
+  };
+  return [
+    { ...portrait, resizeMode: 'crop-and-scale', ...device },
+    { ...portrait, ...device },
+    { facingMode: { ideal: useFacing }, aspectRatio: { ideal: PORTRAIT_ASPECT }, ...device },
+    { facingMode: { ideal: useFacing }, ...device },
+    deviceId ? device : true
+  ].map((videoConstraints) => ({ audio: false, video: videoConstraints }));
+}
+
+function resolveCameraFit(width, height) {
+  const ratio = width > 0 && height > 0 ? width / height : PORTRAIT_ASPECT;
+  // Une source déjà portrait peut remplir le cadre. Une source paysage doit
+  // rester entièrement visible pour éviter le zoom artificiel observé sur
+  // certaines caméras frontales de PC et certains téléphones.
+  return ratio > 0.82 ? FIT.CONTAIN : FIT.COVER;
+}
+
+function applyCameraFit() {
+  const hosts = [...document.querySelectorAll('#cal-video-host, #run-stage')];
+  hosts.forEach((host) => { host.dataset.videoFit = cameraFit; });
+  video.dataset.videoFit = cameraFit;
+}
 
 /* ---------- Camera ---------- */
 
@@ -37,8 +81,48 @@ function isFront(label = '') {
   return /front|user|face|avant|facetime/i.test(label);
 }
 
+function isBack(label = '') {
+  return /back|rear|environment|arrière|principal|main|world/i.test(label);
+}
+
+function facingLabel(value) {
+  return value === 'environment' ? 'Arrière' : 'Frontale';
+}
+
+function renderCameraIndicator() {
+  const label = facingLabel(facing);
+  document.querySelectorAll('#cal-camera-state, #run-camera-state').forEach((el) => {
+    el.textContent = label;
+    el.setAttribute('aria-label', `Caméra ${label.toLowerCase()}`);
+  });
+  document.querySelectorAll('#cal-flip, #run-flip').forEach((button) => {
+    const next = facing === 'user' ? 'arrière' : 'frontale';
+    button.setAttribute('aria-label', `Changer pour la caméra ${next}`);
+    button.title = `Passer à la caméra ${next}`;
+  });
+}
+
 function stopStream(target) {
   try { target?.getTracks?.().forEach((track) => track.stop()); } catch { /* ignore */ }
+}
+
+function detachTrackLifecycle(track = activeTrack) {
+  if (track && activeTrackEndedHandler) {
+    try { track.removeEventListener('ended', activeTrackEndedHandler); } catch { /* ignore */ }
+  }
+  if (track === activeTrack) {
+    activeTrack = null;
+    activeTrackEndedHandler = null;
+  }
+}
+
+function attachTrackLifecycle(track) {
+  detachTrackLifecycle();
+  activeTrack = track;
+  activeTrackEndedHandler = () => {
+    document.dispatchEvent(new CustomEvent('ori-camera-interrupted', { detail: { reason: 'ended' } }));
+  };
+  try { track.addEventListener('ended', activeTrackEndedHandler); } catch { /* piste ancienne */ }
 }
 
 /** Déduit l'état réel de la piste, sans faire confiance au seul souhait initial. */
@@ -50,18 +134,49 @@ function resolveFacing(track, requestedFacing) {
     }
   } catch { /* certains navigateurs ne livrent pas les settings */ }
   if (isFront(track?.label || '')) return 'user';
-  return requestedFacing || 'environment';
+  return requestedFacing || 'user';
 }
 
 /* ---------- Orientation portrait (fenêtre caméra, CP-06) ---------- */
 
-/** Verrouille l'écran en portrait pendant que la caméra est ouverte.
-    Best effort : fonctionne sur PWA installées / navigateurs mobiles ;
-    échoue silencieusement ailleurs (desktop, non autorisé). */
+/**
+ * Demande le plein écran puis le verrouillage portrait.
+ *
+ * `screen.orientation.lock()` est refusé par plusieurs navigateurs lorsque la
+ * page n'est pas en plein écran. La demande est donc lancée au début du geste
+ * utilisateur qui ouvre la caméra. Sur iOS Safari, qui ne permet pas toujours
+ * ces deux APIs dans une page web, le garde-fou CSS portrait reste actif.
+ */
+async function requestPortraitMode() {
+  if (portraitRequestPromise) return portraitRequestPromise;
+  portraitRequestPromise = (async () => {
+    const root = document.documentElement;
+    try {
+      if (!document.fullscreenElement && typeof root.requestFullscreen === 'function') {
+        await root.requestFullscreen({ navigationUI: 'hide' });
+        appRequestedFullscreen = true;
+      }
+    } catch { /* plein écran non supporté ou geste utilisateur expiré */ }
+
+    try {
+      const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
+      if (orientation && typeof orientation.lock === 'function') {
+        await orientation.lock('portrait');
+      }
+    } catch { /* verrouillage non supporté / non autorisé */ }
+  })().finally(() => {
+    portraitRequestPromise = null;
+  });
+  return portraitRequestPromise;
+}
+
+/** Verrouillage supplémentaire après chargement des métadonnées caméra. */
 function lockPortrait() {
   try {
-    if (screen.orientation && typeof screen.orientation.lock === 'function') {
-      screen.orientation.lock('portrait').catch(() => {});
+    const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
+    if (orientation && typeof orientation.lock === 'function') {
+      const result = orientation.lock('portrait');
+      if (result?.catch) result.catch(() => {});
     }
   } catch { /* non supporté / non autorisé */ }
 }
@@ -100,35 +215,29 @@ async function openCamera(opts = {}) {
   // Empêcher deux ouvertures concurrentes (P1.E)
   if (openPromise) return openPromise;
   openPromise = (async () => {
+    // Le premier appel arrive normalement depuis un bouton utilisateur.
+    // Lancer la demande avant getUserMedia maximise les chances que Safari /
+    // Chrome conservent le geste pour requestFullscreen().
+    void requestPortraitMode();
     const useFacing = opts.facing || facing;
     const deviceId = opts.deviceId;
     const previousStream = stream;
-    let constraints = {
-      audio: false,
-      video: {
-        facingMode: { ideal: useFacing },
-        width: { ideal: 720 },
-        height: { ideal: 1280 },
-        frameRate: { ideal: 30 } // P2-8 : inférence plafonnée à 24 Hz, enregistrement 30 fps → 60 fps inutile (batterie)
-      }
-    };
-    if (deviceId) {
-      constraints.video.deviceId = { exact: deviceId };
-      delete constraints.video.facingMode;
-    }
     let newStream;
-    try {
-      newStream = await navigator.mediaDevices.getUserMedia(constraints);
-    } catch (firstErr) {
-      // Une caméra choisie explicitement ne doit jamais être remplacée
-      // silencieusement par une autre si son deviceId échoue.
-      if (deviceId) throw firstErr;
+    let lastError = null;
+    const profiles = buildCameraConstraintProfiles(useFacing, deviceId);
+    for (const constraints of profiles) {
       try {
-        newStream = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
-      } catch {
-        throw firstErr;
+        newStream = await navigator.mediaDevices.getUserMedia(constraints);
+        break;
+      } catch (error) {
+        lastError = error;
+        // Une caméra choisie explicitement ne doit jamais être remplacée par
+        // une autre. Les profils suivants gardent donc le même deviceId exact.
+        if (deviceId && error?.name !== 'OverconstrainedError' && error?.name !== 'TypeError') break;
+        if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') break;
       }
     }
+    if (!newStream) throw lastError || new DOMException('Impossible d’ouvrir la caméra.', 'NotReadableError');
 
     const track = newStream?.getVideoTracks?.()[0];
     if (!track) {
@@ -136,6 +245,10 @@ async function openCamera(opts = {}) {
       throw new DOMException('Aucune piste vidéo disponible.', 'NotReadableError');
     }
 
+    const settings = (() => { try { return track.getSettings?.() || {}; } catch { return {}; } })();
+    sourceWidth = Number(settings.width) || video.videoWidth || 0;
+    sourceHeight = Number(settings.height) || video.videoHeight || 0;
+    cameraFit = resolveCameraFit(sourceWidth, sourceHeight);
     const actualFacing = resolveFacing(track, useFacing);
     let actualDeviceId = deviceId || null;
     try { actualDeviceId = track.getSettings?.().deviceId || actualDeviceId; } catch { /* ignore */ }
@@ -144,6 +257,7 @@ async function openCamera(opts = {}) {
     // En cas d'échec de getUserMedia, l'utilisateur garde donc sa caméra active.
     if (previousStream && previousStream !== newStream) stopStream(previousStream);
     stream = newStream;
+    attachTrackLifecycle(track);
     video.srcObject = stream;
 
     mirror = opts.mirror !== undefined ? opts.mirror
@@ -169,14 +283,24 @@ async function openCamera(opts = {}) {
         setTimeout(resolve, 1500); // timeout de sécurité (ne bloque jamais)
       });
     }
+    // Les settings disponibles avant loadedmetadata sont parfois vides. On
+    // relit donc la taille réelle juste avant d'appliquer le mode d'affichage.
+    try {
+      const liveSettings = track.getSettings?.() || {};
+      sourceWidth = Number(liveSettings.width) || video.videoWidth || sourceWidth;
+      sourceHeight = Number(liveSettings.height) || video.videoHeight || sourceHeight;
+    } catch { /* settings facultatifs */ }
+    cameraFit = resolveCameraFit(sourceWidth || video.videoWidth, sourceHeight || video.videoHeight);
     // Lancer la lecture SANS bloquer le flux (P1.E) : en headless/fixture sans
     // vraie frame, play() peut rester pending indéfiniment.
     try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
 
     lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
     applyMirror(); // effet miroir caméra frontale
+    applyCameraFit();
+    renderCameraIndicator();
 
-    return { mirror, videoWidth: video.videoWidth, videoHeight: video.videoHeight };
+    return { mirror, fit: cameraFit, videoWidth: video.videoWidth || sourceWidth, videoHeight: video.videoHeight || sourceHeight };
   })().finally(() => { openPromise = null; });
 
   return openPromise;
@@ -185,11 +309,20 @@ async function openCamera(opts = {}) {
 async function nextCamera() {
   if (cameras.length === 0) await listCameras();
   if (cameras.length > 1) {
+    const targetFacing = facing === 'user' ? 'environment' : 'user';
     const currentIndex = currentDeviceId
       ? cameras.findIndex((camera) => camera.deviceId === currentDeviceId)
       : -1;
-    cameraIndex = (currentIndex >= 0 ? currentIndex : cameraIndex) + 1;
-    cameraIndex %= cameras.length;
+    const candidates = cameras.filter((camera) => camera.deviceId && camera.deviceId !== currentDeviceId);
+    const preferred = candidates.find((camera) => targetFacing === 'user'
+      ? isFront(camera.label)
+      : isBack(camera.label));
+    if (preferred) {
+      cameraIndex = cameras.findIndex((camera) => camera.deviceId === preferred.deviceId);
+    } else {
+      cameraIndex = (currentIndex >= 0 ? currentIndex : cameraIndex) + 1;
+      cameraIndex %= cameras.length;
+    }
     await openCamera({ deviceId: cameras[cameraIndex].deviceId });
   } else {
     // Une seule caméra : bascule facingMode sans modifier l'état avant succès.
@@ -200,11 +333,23 @@ async function nextCamera() {
 }
 
 function closeCamera() {
+  detachTrackLifecycle();
   stopStream(stream);
   stream = null;
   video.srcObject = null;
+  sourceWidth = sourceHeight = 0;
+  cameraFit = FIT.COVER;
+  applyCameraFit();
   currentDeviceId = null;
   unlockOrientation();
+  if (appRequestedFullscreen) {
+    try {
+      const exit = document.exitFullscreen?.();
+      if (exit?.catch) exit.catch(() => {});
+    } catch { /* sortie plein écran non supportée */ }
+    appRequestedFullscreen = false;
+  }
+  try { document.dispatchEvent(new CustomEvent('ori-camera-closed')); } catch { /* DOM facultatif */ }
 }
 
 /* ---------- Error mapping (cameraError) ---------- */
@@ -278,6 +423,7 @@ function pickMime() {
 }
 
 function startRec(audioStream) {
+  recording.on = getSettings().recordReplay !== false;
   // Pas de garde sur video.videoWidth : sous charge, les métadonnées peuvent
   // ne pas être prêtes au moment du start alors que la caméra est ouverte —
   // un skip silencieux priverait le run de replay et de partage. Le canvas
@@ -348,10 +494,10 @@ function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU"
     sourceHeight: video.videoHeight,
     boxWidth: W,
     boxHeight: H,
-    fit: FIT.COVER,
+    fit: cameraFit,
     mirrored: false // l'enregistrement reflète vidéo+squelette de façon identique (pas de miroir appliqué ici)
   });
-  // Dessiner la vidéo avec le transform (cover → crop latéral)
+  // Dessiner la vidéo avec le même transform que l'aperçu caméra.
   try {
     ctx.drawImage(video, tf.offsetX, tf.offsetY, tf.drawWidth, tf.drawHeight);
   } catch { /* pas de frame */ }
@@ -534,6 +680,18 @@ function stopRec() {
   return stopPromise;
 }
 
+function pauseRec() {
+  try {
+    if (recording.recorder?.state === 'recording') recording.recorder.pause();
+  } catch { /* MediaRecorder pause non supporté */ }
+}
+
+function resumeRec() {
+  try {
+    if (recording.recorder?.state === 'paused') recording.recorder.resume();
+  } catch { /* MediaRecorder resume non supporté */ }
+}
+
 function setLastLandmarks(lm) {
   lastLandmarks = lm;
 }
@@ -545,13 +703,17 @@ function getCameraState() {
     mirror,
     deviceId: currentDeviceId,
     videoWidth: video.videoWidth || 0,
-    videoHeight: video.videoHeight || 0
+    videoHeight: video.videoHeight || 0,
+    sourceWidth: sourceWidth || video.videoWidth || 0,
+    sourceHeight: sourceHeight || video.videoHeight || 0,
+    fit: cameraFit
   };
 }
 
 export {
   overlay, recording,
   openCamera, closeCamera, nextCamera,
-  cameraError, startRec, paintRec, stopRec,
-  setLastLandmarks, drawSkeleton, getCameraState, applyMirror
+  requestPortraitMode, cameraError, startRec, pauseRec, resumeRec, paintRec, stopRec,
+  setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit,
+  buildCameraConstraintProfiles, resolveCameraFit
 };

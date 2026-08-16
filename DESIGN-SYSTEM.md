@@ -145,7 +145,7 @@
 |--------|---------------|
 | **Caméra** | Fullscreen, overlay squelette |
 | **Checks** | 5 indicateurs (pose, angle, frame, lumière, immobilité) |
-| **Progression** | Barre 0/3, 1/3, 2/3, 3/3 |
+| **Progression** | Barre 0/5, 1/5, 2/5, 3/5, 4/5, 5/5 |
 | **Départ direct** | Bouton discret si déjà calibré |
 
 ### 3.5 Run (Session)
