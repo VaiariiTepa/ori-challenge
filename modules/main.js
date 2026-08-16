@@ -18,6 +18,7 @@ import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
 import { streak, dayKeyTahiti, dancerPassport } from './stats.js';
+import { unlockAudio } from './audio.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
@@ -206,7 +207,9 @@ function renderRecommended() {
   // passage → un tap déclenche N navigations et pollue la pile du router.
   if (!_forYouBound) {
     _forYouBound = true;
-    el.addEventListener('click', () => onSelectMode(m.id));
+    // La carte est recalculée après chaque retour à l'accueil. Résoudre la
+    // recommandation au clic évite de conserver le mode du premier rendu.
+    el.addEventListener('click', () => onSelectMode(recommendedMode().id));
   }
 }
 
@@ -364,4 +367,3 @@ if (document.readyState === 'loading') {
 } else {
   startApp();
 }
-
