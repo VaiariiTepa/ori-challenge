@@ -1,15 +1,18 @@
 # OFFLINE-STATUS — ORI-CHALLENGE
 
 > Statut honnête de l'offline PWA (2026-08-06, après versionnement local de
-> MediaPipe). La règle : ne pas prétendre « offline complet » si une dépendance
+> MediaPipe ; 2026-08-15 : polices vendored — zéro requête réseau de contenu).
+> La règle : ne pas prétendre « offline complet » si une dépendance
 > vient encore du réseau sans cache.
 
 ## ✅ Offline réel dès le premier lancement
 
 Toutes les dépendances fonctionnelles sont **précachées à l'installation du
-Service Worker** (`sw.js`, cache `ori-challenge-v25`, cache-first) :
+Service Worker** (`sw.js`, cache `ori-challenge-v<hash>` généré par
+`build.js`, cache-first) :
 
-- **Shell** : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
+- **Shell** : `/`, `index.html`, `manifest.json`, icônes PNG (180/192/512
+  + maskable + og-image).
 - **Styles** : `styles/app.css` — bundle des 7 feuilles généré par `build.js`
   (7 requêtes → 1).
 - **Modules** : les modules JS `modules/*.js`, dont le gestionnaire de focus
@@ -26,18 +29,18 @@ le modèle depuis `./vendor/...` — **plus aucune requête CDN à l'exécution*
 Calibration et runs (les 3 modes) fonctionnent donc **hors-ligne dès la
 première installation**, sans jamais avoir vu le réseau une seule fois.
 
-## ⚠️ Dépendance réseau de contenu restante : Google Fonts (non bloquante)
+## ✅ Dépendance réseau de contenu : AUCUNE (polices vendored 2026-08-15)
 
-`index.html` charge `Archivo` + `JetBrains Mono` depuis `fonts.googleapis.com`.
-C'est un **embellissement typographique seul** :
+`Archivo` (variable wdth/wght) et `JetBrains Mono` (variable 400-700) sont
+désormais servies depuis **`assets/fonts/`** (4 woff2 latin + latin-ext,
+~220 Ko, précachés dans le shell) — le `<link>` Google Fonts et les
+`preconnect` ont été supprimés, la CSP ne référence plus
+`fonts.googleapis.com`/`fonts.gstatic.com`.
 
-- le CSS déclare des fallbacks (`--font-body: 'Archivo', sans-serif`,
-  `--font-mono: 'JetBrains Mono', monospace`) → en hors-ligne, l'UI passe sur
-  la pile système sans aucun impact fonctionnel ;
-- les `<link rel="preconnect">` échouent silencieusement hors-ligne (pas
-  d'erreur console bloquante) ;
-- Option P3 documentée : téléverser les woff2 dans `vendor/fonts/` et
-  supprimer le `<link>` (hors périmètre de cette passe).
+- zéro requête réseau pour l'affichage, même au 1er lancement ;
+- aucune IP transmise à Google pour les polices (vie privée) ;
+- fallbacks conservés dans le CSS (`sans-serif`/`monospace`) si un woff2
+  manquait (install tolérante).
 
 MediaPipe est bien embarqué localement pour le traitement des images. Sa
 documentation indique néanmoins que ses APIs peuvent transmettre des métriques
@@ -66,7 +69,7 @@ une garantie d'absence de télémétrie du fournisseur.
 |---|---|
 | Premier lancement **en ligne** → mode avion ensuite | **Offline complet** (tout est précaché) |
 | **Premier lancement direct hors-ligne** (jamais vu le réseau) | **Offline complet** : shell + modules + MediaPipe précachés → calibration/run fonctionnels |
-| Google Fonts hors-ligne | Fallback système automatique, aucune fonctionnalité perdue |
+| Polices hors-ligne | Woff2 locaux précachés (identiques en ligne/offline) |
 | Mise à jour (nouvelle version SW) | `skipWaiting` + purge des vieux caches ; navigation servie depuis `index.html` même si un asset manque |
 | Quota plein pendant l'installation | SW installé quand même ; les assets manquants sont récupérés en ligne à la 1re navigation (runtime cache) |
 

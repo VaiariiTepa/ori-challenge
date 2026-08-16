@@ -41,24 +41,25 @@
       script-src 'self' 'wasm-unsafe-eval'
         → modules ESM locaux + WASM MediaPipe instancié depuis vendor/ (local,
           pas de CDN). 'wasm-unsafe-eval' ≠ 'unsafe-eval' (pas d'eval/Function).
-      style-src 'self' https://fonts.googleapis.com ; style-src-attr 'unsafe-inline'
-        → CSS locaux + Google Fonts. 'unsafe-inline' limité AUX ATTRIBUTS style
+      style-src 'self' ; style-src-attr 'unsafe-inline'
+        → CSS locaux uniquement (polices vendored : assets/fonts/fonts.css).
+          'unsafe-inline' limité AUX ATTRIBUTS style
         (style-src-attr : attributs statiques d'index.html + cssText de packs.js),
         jamais aux feuilles de style ni aux scripts — le CSSOM (el.style.x = …)
         n'est pas soumis à la CSP.
-      font-src 'self' data: https://fonts.gstatic.com → woff2 Google Fonts
+      font-src 'self' data: → woff2 locaux (assets/fonts/), data: (emojis SVG)
       img-src 'self' data: blob:   → canvas/partage (pas d'img externe)
       media-src 'self' blob:        → replays vidéo via ObjectURL (blob:)
       connect-src 'self'            → fetch WASM + .task MediaPipe (local)
       worker-src 'self'             → service worker sw.js
       manifest-src 'self'           → manifest.json
       object-src 'none' base-uri 'self' form-action 'self' → durcissement
-    Aucun CDN runtime : MediaPipe est vendored (vendor/mediapipe/0.10.14/).
-    Dépendance réseau de contenu : Google Fonts (non bloquante, fallback système).
+    Aucun CDN runtime : MediaPipe est vendored (vendor/mediapipe/0.10.14/)
+    et les polices aussi (assets/fonts/, 2026-08-15 — zéro requête externe).
     MediaPipe est embarqué localement ; sa documentation indique toutefois que
     l'API peut transmettre des métriques techniques d'utilisation/performance.
   -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
   <!-- PWA : source unique du manifest (PW-01) -->
   <link rel="manifest" href="manifest.json">
@@ -66,12 +67,12 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/icon-180.png">
   <link rel="icon" href="favicon.ico" sizes="any">
 
+  <!-- Polices vendored (Archivo + JetBrains Mono) : zéro requête vers Google,
+       offline dès le 1er lancement et vie privée (aucune IP transmise). -->
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+
   <!-- 7 feuilles CSS bundlées par build.js → styles/app.css (P4) -->
   <link rel="stylesheet" href="styles/app.css">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
 </head>
 <body>
 
@@ -663,7 +664,7 @@
           </p>
           <p class="privacy-item">
             <span class="privacy-icon" aria-hidden="true">🔤</span>
-            <span><strong>Google Fonts :</strong> les polices Archivo et JetBrains Mono sont chargées depuis <code>fonts.googleapis.com</code> (non bloquant, fallback système si hors-ligne). Google peut traiter l'adresse IP lors de ce chargement.</span>
+            <span><strong>Polices :</strong> les polices Archivo et JetBrains Mono sont <strong>stockées dans l'application</strong> (aucun chargement depuis Google ou un autre serveur, aucune adresse IP transmise à un tiers pour l'affichage).</span>
           </p>
           <p class="privacy-item">
             <span class="privacy-icon" aria-hidden="true">🌐</span>

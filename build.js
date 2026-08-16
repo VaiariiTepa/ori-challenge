@@ -77,6 +77,12 @@ function contentHash(indexHtmlFinal) {
   for (const f of readdirSafe(wasmDir).sort()) files.push(`vendor/mediapipe/0.10.14/${f}`);
   const wasmSub = join(wasmDir, 'wasm');
   for (const f of readdirSafe(wasmSub).sort()) files.push(`vendor/mediapipe/0.10.14/wasm/${f}`);
+  // Polices vendored + icônes : remplacer un woff2/PNG doit aussi invalider
+  // le cache (même règle que vendor/).
+  for (const f of readdirSafe(join(ROOT, 'assets/fonts')).sort()) files.push(`assets/fonts/${f}`);
+  for (const f of readdirSafe(join(ROOT, 'assets/icons')).filter((f) => f.endsWith('.png')).sort()) {
+    files.push(`assets/icons/${f}`);
+  }
 
   for (const rel of files) {
     const p = join(ROOT, rel);
@@ -107,6 +113,12 @@ function buildShell() {
   const wasmDir = join(ROOT, 'vendor/mediapipe/0.10.14');
   for (const f of readdirSafe(wasmDir).sort()) shell.push(`./vendor/mediapipe/0.10.14/${f}`);
   for (const f of readdirSafe(join(wasmDir, 'wasm')).sort()) shell.push(`./vendor/mediapipe/0.10.14/wasm/${f}`);
+  // Polices vendored + icônes PWA/OG : précachées pour un offline strict
+  // (zéro requête réseau pour l'affichage, icônes dispo en mode avion).
+  for (const f of readdirSafe(join(ROOT, 'assets/fonts')).sort()) shell.push(`./assets/fonts/${f}`);
+  for (const f of readdirSafe(join(ROOT, 'assets/icons')).filter((f) => f.endsWith('.png')).sort()) {
+    shell.push(`./assets/icons/${f}`);
+  }
   return [...new Set(shell)];
 }
 

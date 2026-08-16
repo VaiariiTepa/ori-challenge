@@ -42,8 +42,10 @@ def main():
         context = browser.new_context(viewport={'width': 390, 'height': 844})
         page = context.new_page()
         errors = []
+        # 2026-08-15 : polices vendored — plus d'exception fonts.googleapis.com,
+        # toute erreur console est désormais un échec.
         page.on('console', lambda m: errors.append(m.text)
-                 if m.type == 'error' and 'fonts.googleapis.com' not in m.text else None)
+                 if m.type == 'error' else None)
         page.on('pageerror', lambda e: errors.append(str(e)))
         page.add_init_script("""
           localStorage.clear();

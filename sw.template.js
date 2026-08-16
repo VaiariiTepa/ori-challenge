@@ -11,8 +11,9 @@
      provenance + sha256 dans vendor/README.md) → plus AUCUNE dépendance
      runtime au CDN → calibration/run fonctionnent hors-ligne dès la 1re
      installation ;
-   - Google Fonts (index.html) reste un embellissement réseau non bloquant :
-     fallback système (--font-body: sans-serif / --font-mono: monospace).
+   - Polices vendored dans assets/fonts/ (Archivo + JetBrains Mono,
+     2026-08-15) : précachées comme le reste du shell → zéro requête
+     réseau pour l'affichage (vie privée + offline strict).
    Install tolérante : un asset manquant (quota, 404) ne bloque pas le SW.
    Mise à jour avec force update (PW-07).
    ============================================================ */
@@ -66,11 +67,13 @@ self.addEventListener('fetch', (e) => {
       if (cached) return cached;
       return fetch(e.request)
         .then((res) => {
-          // Runtime cache de rattrapage : assets locaux du scope (styles/modules)
-          // servis en ligne → offline complet après la 1re navigation.
+          // Runtime cache de rattrapage : assets locaux du scope (styles,
+          // modules, vendor, assets) servis en ligne → offline complet
+          // après la 1re navigation.
           const isLocalAsset = url.pathname.includes('/styles/')
             || url.pathname.includes('/modules/')
-            || url.pathname.includes('/vendor/');
+            || url.pathname.includes('/vendor/')
+            || url.pathname.includes('/assets/');
           if (res && res.ok && isLocalAsset) {
             const clone = res.clone();
             caches.open(CACHE).then((c) => c.put(e.request, clone));
