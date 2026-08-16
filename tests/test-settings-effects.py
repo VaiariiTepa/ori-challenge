@@ -35,6 +35,8 @@ def main():
         check('option replay vidéo visible', page.locator('#set-record-replay').count() == 1)
         check('sons désactivés persistés', page.locator('#set-sound').get_attribute('aria-checked') == 'false')
         check('vibrations désactivées persistées', page.locator('#set-haptics').get_attribute('aria-checked') == 'false')
+        page.click('#settings-advanced-toggle')
+        check('réglages avancés dépliables', page.locator('#settings-advanced').is_visible())
         page.click('#set-motion')
         check('réduction animations appliquée', page.evaluate("document.documentElement.dataset.motion === 'reduced'"))
         page.click('#set-loop')

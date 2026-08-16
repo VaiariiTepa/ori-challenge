@@ -86,7 +86,7 @@ def test_camera_surfaces_keep_a_portrait_mobile_frame(browser):
     page.add_init_script("localStorage.setItem('ori-onboarding', 'true');")
     page.goto(BASE, wait_until='domcontentloaded')
     page.wait_for_selector('#screen-home.active', timeout=10000)
-    page.evaluate("window.__router.show('calibration', { replace: true })")
+    page.evaluate("import('./modules/router.js').then(({ router }) => router.show('calibration', { replace: true }))")
 
     frames = page.evaluate("""() => {
       const read = (selector) => {
@@ -94,8 +94,10 @@ def test_camera_surfaces_keep_a_portrait_mobile_frame(browser):
         return rect ? {selector, width: rect.width, height: rect.height, ratio: rect.width / rect.height} : null;
       };
       const calibration = read('#cal-frame');
-      window.__router.show('run', { replace: true });
-      return [calibration, read('#run-stage')];
+      return import('./modules/router.js').then(({ router }) => {
+        router.show('run', { replace: true });
+        return [calibration, read('#run-stage')];
+      });
     }""")
     for frame in frames:
         assert frame and abs(frame['ratio'] - (9 / 16)) < 0.03, frames

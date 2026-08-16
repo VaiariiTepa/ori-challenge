@@ -39,9 +39,13 @@ function renderOverview() {
   const empty = getHistory().length === 0;
   const screen = $('#screen-stats');
   const emptyState = $('#stats-empty');
+  const headline = $('#stats-progress-title');
+  const summary = $('#stats-progress-summary');
   screen?.classList.toggle('stats-is-empty', empty);
   emptyState?.classList.toggle('hidden', !empty);
   if (empty) {
+    if (headline) headline.textContent = 'Ta progression commence ici';
+    if (summary) summary.textContent = 'Une première danse suffit pour créer ton repère.';
     el.innerHTML = '';
     return;
   }
@@ -50,6 +54,8 @@ function renderOverview() {
   const time = totalTime();
   const avg = avgPerMode();
   const ml = masteryLevel();
+  if (headline) headline.textContent = str > 1 ? `${str} jours d’élan` : 'Tu progresses';
+  if (summary) summary.textContent = `Tu as dansé ${fmtTime(time)}. ${ml.level.label} est à portée de hanches.`;
 
   el.innerHTML = `
     <div class="stats-card highlight">

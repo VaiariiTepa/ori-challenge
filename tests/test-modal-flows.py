@@ -58,7 +58,7 @@ def main():
         page.click('#config-cta'); page.wait_for_selector('#launch-sheet.open')
         page.evaluate("history.back()"); page.wait_for_timeout(300)
         check('retour matériel ferme launch sheet', not page.locator('#launch-sheet.open').is_visible())
-        page.evaluate("window.__router.show('home', {replace:true})")
+        page.evaluate("import('./modules/router.js').then(({ router }) => router.show('home', {replace:true}))")
         page.click('[data-action="nav-magic"]')
         page.wait_for_selector('#pack-sheet.open')
         page.keyboard.press('Escape')

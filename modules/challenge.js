@@ -9,7 +9,7 @@ import { state } from './state.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
-  animateScore, renderArcadeRank, resetLiveCombo, updateLiveCombo, triggerHaptic
+  animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError,
@@ -718,6 +718,7 @@ function showResult() {
   $('#result-score').textContent = '0';
   animateScore(r.metric === 'peak' ? r.score : r.score, r.metric === 'peak');
   renderArcadeRank(r);
+  renderCoach({ ...r, recordBreak: isRecord, reg: r.reg });
 
   $('#result-label').textContent = r.metric === 'peak' ? 'tours/s (max)' : 'fa’arapu';
   $('#result-record').classList.toggle('hidden', !isRecord);

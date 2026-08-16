@@ -26,7 +26,7 @@ le modèle depuis `./vendor/...` — **plus aucune requête CDN à l'exécution*
 Calibration et runs (les 3 modes) fonctionnent donc **hors-ligne dès la
 première installation**, sans jamais avoir vu le réseau une seule fois.
 
-## ⚠️ Dépendance réseau restante : Google Fonts (non bloquante)
+## ⚠️ Dépendance réseau de contenu restante : Google Fonts (non bloquante)
 
 `index.html` charge `Archivo` + `JetBrains Mono` depuis `fonts.googleapis.com`.
 C'est un **embellissement typographique seul** :
@@ -38,6 +38,12 @@ C'est un **embellissement typographique seul** :
   d'erreur console bloquante) ;
 - Option P3 documentée : téléverser les woff2 dans `vendor/fonts/` et
   supprimer le `<link>` (hors périmètre de cette passe).
+
+MediaPipe est bien embarqué localement pour le traitement des images. Sa
+documentation indique néanmoins que ses APIs peuvent transmettre des métriques
+techniques d'utilisation/performance à Google. La CSP de l'app limite les
+connexions web à l'origine, mais cette directive ne constitue pas à elle seule
+une garantie d'absence de télémétrie du fournisseur.
 
 ## Détails d'implémentation
 

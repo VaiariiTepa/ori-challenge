@@ -29,7 +29,10 @@ def main():
         page.click('#history-empty-start')
         check('CTA historique vide vers Challenge', page.locator('#screen-config.active').is_visible())
 
-        page.evaluate("localStorage.setItem('faarapu-history', JSON.stringify([{id:'h1', mode:'challenge', score:12, duration:15000, date:new Date().toISOString()}])); window.__router.show('home', {replace:true})")
+        page.evaluate("""() => {
+          localStorage.setItem('faarapu-history', JSON.stringify([{id:'h1', mode:'challenge', score:12, duration:15000, date:new Date().toISOString()}]));
+          return import('./modules/router.js').then(({ router }) => router.show('home', {replace:true}));
+        }""")
         page.click('[data-action="nav-history"]')
         page.wait_for_selector('.history-item')
         # Bouton natif .history-main (structure sans imbrication interactive) :

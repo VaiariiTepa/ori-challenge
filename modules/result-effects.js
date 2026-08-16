@@ -112,6 +112,27 @@ function renderArcadeRank(sessionData) {
   }
 }
 
+function renderCoach(sessionData) {
+  const title = $('#result-coach-title');
+  const text = $('#result-coach-text');
+  const icon = $('#result-coach-icon');
+  if (!title || !text || !icon) return;
+  const regularity = Number(sessionData.reg ?? sessionData.regularity ?? 0);
+  if (sessionData.recordBreak) {
+    icon.textContent = '🏆'; title.textContent = 'Nouveau repère';
+    text.textContent = 'Tu viens de battre ton record. Rejoue pour ancrer ce rythme.';
+  } else if (regularity >= 0.78) {
+    icon.textContent = '🌊'; title.textContent = 'Très belle régularité';
+    text.textContent = 'Garde cette fluidité et essaie une durée un peu plus longue.';
+  } else if (sessionData.mode === 'fun') {
+    icon.textContent = '✨'; title.textContent = 'Belle énergie';
+    text.textContent = 'Varie encore tes gestes à la prochaine danse pour faire monter le score.';
+  } else {
+    icon.textContent = '🌺'; title.textContent = 'Un pas à la fois';
+    text.textContent = 'Rejoue en cherchant un cercle plus ample et plus régulier.';
+  }
+}
+
 /* ---------- 4. Combo Live en Direct (In-Run) ---------- */
 
 let lastComboTier = 0;
@@ -177,6 +198,7 @@ function updateLiveCombo({ count = 0, cadence = 0 }) {
 export {
   animateScore,
   renderArcadeRank,
+  renderCoach,
   resetLiveCombo,
   updateLiveCombo,
   triggerHaptic,

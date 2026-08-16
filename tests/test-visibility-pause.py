@@ -22,10 +22,10 @@ def main():
         page.add_init_script("localStorage.setItem('ori-onboarding', 'true')")
         page.goto(BASE, wait_until='networkidle')
         page.wait_for_selector('#screen-home.active')
-        page.evaluate("window.__visibilityPause.setVisibilityActive(true)")
+        page.evaluate("import('./modules/visibility-pause.js').then(({ setVisibilityActive }) => setVisibilityActive(true))")
 
         page.evaluate("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
-        check('passage caché → état pause', page.evaluate('window.__visibilityPause.isVisibilityPaused()'))
+        check('passage caché → état pause', page.evaluate("import('./modules/visibility-pause.js').then(({ isVisibilityPaused }) => isVisibilityPaused())"))
 
         page.evaluate("Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_selector('#visibility-pause:not(.hidden)')
@@ -33,12 +33,12 @@ def main():
         page.evaluate("HTMLMediaElement.prototype.play = () => Promise.resolve()")
         page.click('#visibility-resume')
         page.wait_for_timeout(100)
-        check('reprendre → état actif', not page.evaluate('window.__visibilityPause.isVisibilityPaused()'))
+        check('reprendre → état actif', not page.evaluate("import('./modules/visibility-pause.js').then(({ isVisibilityPaused }) => isVisibilityPaused())"))
 
         page.evaluate("Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_selector('#visibility-pause:not(.hidden)')
         page.click('#visibility-abandon')
-        check('abandonner → état actif nettoyé', not page.evaluate('window.__visibilityPause.isVisibilityPaused()'))
+        check('abandonner → état actif nettoyé', not page.evaluate("import('./modules/visibility-pause.js').then(({ isVisibilityPaused }) => isVisibilityPaused())"))
 
         page.evaluate("window.__pauseAbortReason = null; document.addEventListener('ori-visibility-abort', e => { window.__pauseAbortReason = e.detail?.reason || null; }, { once: true }); HTMLMediaElement.prototype.play = () => Promise.reject(new Error('resume blocked')); Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange'))")
         page.wait_for_selector('#visibility-pause:not(.hidden)')

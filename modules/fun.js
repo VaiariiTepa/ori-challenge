@@ -14,7 +14,7 @@ import {
 } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
-  animateScore, renderArcadeRank, resetLiveCombo, updateLiveCombo, triggerHaptic
+  animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError,
@@ -811,6 +811,7 @@ function finishFun({ interrupted = false } = {}) {
   $('#result-score').textContent = '0';
   animateScore(total);
   renderArcadeRank(result);
+  renderCoach({ ...result, recordBreak: isRecord });
   $('#result-label').textContent = 'points Fun';
   $('#result-record').classList.toggle('hidden', !isRecord);
   $('#result-cadence').textContent = `${newCumul} pts cumulés`;

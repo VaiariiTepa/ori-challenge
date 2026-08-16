@@ -50,9 +50,11 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
   chargés via connect-src 'self', replays blob: joués) + check-boot + version +
   audit-a11y 9/9 — **CONSOLE_ERRORS 0 partout** (une directive trop stricte
   produirait des violations en console et ferait échouer les E2E).
-- Seule dépendance réseau restante : Google Fonts (non bloquante, fallback
-  système). L'ancienne note « à poser en même temps que la localisation
-  MediaPipe » est caduque : MediaPipe est vendored et la CSP est posée.
+- Dépendance réseau de contenu restante : Google Fonts (non bloquante, fallback
+  système). MediaPipe est vendored et la CSP est posée ; sa documentation
+  indique néanmoins que ses APIs peuvent transmettre à Google des métriques
+  techniques d'utilisation/performance. Cette télémétrie potentielle est
+  distincte des images/vidéos, qui restent traitées localement par l'app.
 
 ## Autres
 - Aucun secret ni donnée personnelle dans les logs (les `console.warn` ne

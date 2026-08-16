@@ -9,9 +9,9 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Ori Challenge">
+  <meta name="apple-mobile-web-app-title" content="Fa'arapu">
   <link rel="icon" type="image/png" href="assets/icons/icon-192.png">
-  <title>Ori Challenge</title>
+  <title>Fa'arapu</title>
 
   <!--
     Content-Security-Policy (§14) — recensement exhaustif 2026-08-07 :
@@ -32,7 +32,9 @@
       manifest-src 'self'           → manifest.json
       object-src 'none' base-uri 'self' form-action 'self' → durcissement
     Aucun CDN runtime : MediaPipe est vendored (vendor/mediapipe/0.10.14/).
-    Seule dépendance réseau : Google Fonts (non bloquante, fallback système).
+    Dépendance réseau de contenu : Google Fonts (non bloquante, fallback système).
+    MediaPipe est embarqué localement ; sa documentation indique toutefois que
+    l'API peut transmettre des métriques techniques d'utilisation/performance.
   -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
@@ -94,7 +96,7 @@
     <header class="home-header">
       <div class="home-brand">
         <span class="home-brand-title">Fa'arapu</span>
-        <span class="home-brand-sub">Ori Challenge</span>
+        <span class="home-brand-sub">Danse tahitienne</span>
       </div>
       <div class="home-header-actions">
         <div class="home-streak-pill" id="home-streak-pill" role="status" aria-label="Série de jours">
@@ -135,6 +137,11 @@
 
       <!-- Zone Hero : Défi du jour & Recommandation -->
       <div class="home-hero">
+        <button class="home-start" data-action="start" aria-label="Danser maintenant, ouvrir la configuration Fa'arapu">
+          <span class="home-start-kicker">Ton moment de danse</span>
+          <span class="home-start-title">Danser maintenant <span aria-hidden="true">→</span></span>
+          <span class="home-start-note">15 secondes pour commencer, à ton rythme.</span>
+        </button>
         <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
           <div class="daily-header-row">
             <span class="daily-label">🌺 Défi du jour</span>
@@ -150,7 +157,7 @@
 
       <!-- Titre de section -->
       <div class="home-section-head">
-        <h2 class="home-section-title">Modes de jeu</h2>
+        <h2 class="home-section-title">Choisir une ambiance</h2>
       </div>
 
       <!-- Liste des modes (verticale, sans scroll horizontal) -->
@@ -179,7 +186,7 @@
     <header class="config-header">
       <button class="btn-icon" id="config-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title" id="config-mode-title">Ori Challenge</span>
+        <span class="config-title" id="config-mode-title">Défi Fa'arapu</span>
         <span class="config-record" id="config-record">—</span>
       </div>
     </header>
@@ -368,6 +375,10 @@
         <div class="result-label" id="result-label">fa'arapu</div>
       </div>
       <div class="result-record hidden" id="result-record">🏆 Nouveau record !</div>
+      <div class="result-coach" id="result-coach" role="status" aria-live="polite">
+        <span class="result-coach-icon" id="result-coach-icon" aria-hidden="true">🌺</span>
+        <div><strong id="result-coach-title">Bien dansé</strong><span class="result-coach-text" id="result-coach-text">Ton prochain pas apparaîtra ici.</span></div>
+      </div>
 
       <div class="result-replay hidden" id="result-replay">
         <video id="replay-video" playsinline muted loop></video>
@@ -411,6 +422,11 @@
     </header>
 
     <div class="stats-scroll">
+      <section class="stats-progress-hero" aria-labelledby="stats-progress-title">
+        <span class="stats-progress-eyebrow">Ton rythme</span>
+        <h2 id="stats-progress-title">Tu progresses</h2>
+        <p id="stats-progress-summary">Chaque session construit ton élan.</p>
+      </section>
       <div class="stats-overview" id="stats-overview"></div>
       <div class="stats-empty-state hidden" id="stats-empty" role="status" aria-live="polite">
         <span class="empty-icon" aria-hidden="true">🌺</span>
@@ -547,6 +563,12 @@
         </div>
       </div>
 
+      <button class="settings-advanced-toggle" id="settings-advanced-toggle" type="button" aria-expanded="false" aria-controls="settings-advanced">
+        Afficher les réglages avancés <span aria-hidden="true">⌄</span>
+      </button>
+
+      <div id="settings-advanced" hidden>
+
       <div class="config-section">
         <label class="config-label">Expérience & Défi</label>
         <div class="settings-row">
@@ -585,6 +607,8 @@
         <button class="btn-secondary" id="set-onboarding">Revoir le tutoriel</button>
       </div>
 
+      </div>
+
       <div class="config-section">
         <label class="config-label">Application</label>
         <button class="btn-secondary hidden" id="set-install">📲 Installer l’application</button>
@@ -621,10 +645,19 @@
           </p>
           <p class="privacy-item">
             <span class="privacy-icon" aria-hidden="true">🌐</span>
-            <span><strong>Aucun autre tiers :</strong> pas de tracking, pas d'analytics, pas de publicité. Tout le reste (moteur de pose, sons, effets) fonctionne hors-ligne.</span>
+            <span><strong>Mesures techniques :</strong> le traitement de la pose reste sur ton appareil. La documentation MediaPipe indique toutefois que ses APIs peuvent transmettre à Google des métriques d'utilisation et de performance, sans envoyer le flux vidéo. La CSP de Fa'arapu limite les connexions web de l'app à son origine ; elle ne doit pas être interprétée comme une garantie d'absence de télémétrie du fournisseur. Fa'arapu n'ajoute ni tracking, ni analytics, ni publicité.</span>
           </p>
         </div>
       </div>
+
+      <details class="glossary">
+        <summary>Petit glossaire</summary>
+        <dl>
+          <div><dt>Fa’arapu</dt><dd>Mouvement circulaire et continu des hanches.</dd></div>
+          <div><dt>’Ori Tahiti</dt><dd>Danse traditionnelle tahitienne, expressive et rythmée.</dd></div>
+          <div><dt>To’ere</dt><dd>Percussion en bois qui donne une impulsion vive au rythme.</dd></div>
+        </dl>
+      </details>
     </div>
   </section>
 
@@ -657,6 +690,12 @@
       <div class="camera-intro-icon" aria-hidden="true">📷</div>
       <h2 id="camera-intro-title">Prépare ta caméra</h2>
       <p>La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct. Un replay vidéo local peut être créé à la fin de la session et se désactive dans les réglages.</p>
+      <div class="ready-checklist" aria-label="Préparation de la session">
+        <span id="ready-camera">◌ Caméra à vérifier</span>
+        <span id="ready-sound">◌ Son</span>
+        <span id="ready-calibration">◌ Calibration</span>
+        <span id="ready-battery">◌ Batterie</span>
+      </div>
       <fieldset class="camera-choice">
         <legend>Caméra de départ</legend>
         <div class="camera-choice-options">

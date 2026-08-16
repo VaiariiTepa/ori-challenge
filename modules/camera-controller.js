@@ -10,6 +10,7 @@ import {
   requestPortraitMode
 } from './video.js';
 import { openModal, closeModal } from './modal.js';
+import { getSettings, getCalibration } from './storage.js';
 
 const INTRO_KEY = 'ori-camera-intro-seen';
 const CAMERA_PREFERENCE_KEY = 'ori-camera-preference';
@@ -70,6 +71,27 @@ function renderCameraChoice(selected = readCameraPreference()) {
   }
 }
 
+async function renderReadiness() {
+  const settings = getSettings();
+  const set = (id, text, ready) => {
+    const el = $(`#${id}`);
+    if (!el) return;
+    el.textContent = `${ready ? '✓' : '◌'} ${text}`;
+    el.classList.toggle('is-ready', ready);
+  };
+  set('ready-camera', 'Caméra à vérifier', false);
+  set('ready-sound', settings.sound !== false ? 'Son activé' : 'Son coupé', settings.sound !== false);
+  set('ready-calibration', getCalibration() ? 'Calibration enregistrée' : 'Calibration à faire', Boolean(getCalibration()));
+  set('ready-battery', 'Batterie suffisante', true);
+  try {
+    if (navigator.getBattery) {
+      const battery = await navigator.getBattery();
+      const level = Math.round(battery.level * 100);
+      set('ready-battery', battery.charging ? `Batterie en charge · ${level}%` : `Batterie · ${level}%`, battery.charging || level >= 20);
+    }
+  } catch { /* API facultative : l'indicateur reste neutre. */ }
+}
+
 function showCameraIntro() {
   if (hasSeenIntro()) return Promise.resolve(true);
   if (introPromise) return introPromise;
@@ -80,6 +102,7 @@ function showCameraIntro() {
   }
   overlay.classList.remove('hidden');
   overlay.setAttribute('aria-hidden', 'false');
+  void renderReadiness();
   let selectedPreference = readCameraPreference();
   renderCameraChoice(selectedPreference);
   const accept = $('#camera-intro-accept');

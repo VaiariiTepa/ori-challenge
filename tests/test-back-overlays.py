@@ -133,6 +133,7 @@ def main():
         page.wait_for_selector('#screen-home.active', timeout=5000)
         page.click('[data-action="settings"]')
         page.wait_for_selector('#screen-settings.active', timeout=3000)
+        page.click('#settings-advanced-toggle')
         page.click('#set-onboarding')
         page.wait_for_selector('#onboarding-overlay.open', timeout=3000)
         page.evaluate('history.back()')

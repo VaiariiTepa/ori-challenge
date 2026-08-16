@@ -310,6 +310,7 @@ def run():
         # ---------- H. Toggles des réglages (aller-retour + persistance) ----------
         page.click('[data-action="settings"]')
         assert wait_screen(page, 'settings')
+        page.click('#settings-advanced-toggle')
         toggles = [
             ('#set-sound', 'sound', False),
             ('#set-haptics', 'haptics', False),
@@ -380,6 +381,7 @@ def run():
         # ---------- J. Vie privée (P0 §5.10) + onboarding immédiat (§13) ----------
         page.click('[data-action="settings"]')
         assert wait_screen(page, 'settings')
+        page.click('#settings-advanced-toggle')
         # « Vider mes données » : confirmation acceptée → purge localStorage complète
         page.click('#set-purge-all')
         page.wait_for_selector('#confirm-overlay:not(.hidden)')
@@ -398,6 +400,7 @@ def run():
           && localStorage.getItem('ori-camera-intro-seen') === null''')
         step('vider mes données (purge complète locale)', j1)
         # « Revoir le tutoriel » : onboarding OUVERT immédiatement, sans rechargement
+        page.click('#settings-advanced-toggle')
         page.click('#set-onboarding')
         j2 = page.evaluate('''() =>
           document.getElementById('onboarding-overlay').classList.contains('open')''')
@@ -416,7 +419,7 @@ def run():
         g1 = wait_screen(page, 'home')
         # Back non-stop : 5 retours supplémentaires doivent rester sur home
         for _ in range(5):
-            page.evaluate('window.__router && window.__router.back()')
+            page.evaluate("import('./modules/router.js').then(({ router }) => router.back())")
             page.wait_for_timeout(120)
         g1 &= active_screen(page) == 'home'
         page.wait_for_timeout(300)
@@ -436,7 +439,7 @@ def run():
                 break
             page.wait_for_timeout(150)
         g2 = active_screen(page) == 'home'
-        g2 &= page.evaluate('''() => window.__router && window.__router.current === 'home' ''')
+        g2 &= page.evaluate("import('./modules/router.js').then(({ router }) => router.current === 'home')")
         page.wait_for_timeout(300)
         g2 &= active_screen(page) == 'home'  # y reste
         step('back non-stop matériel (6× go_back) -> home et y reste', g2,

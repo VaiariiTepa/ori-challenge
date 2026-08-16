@@ -65,7 +65,7 @@ def main():
         page.evaluate("document.querySelector('#visibility-pause').classList.add('hidden')")
 
         page.click('#camera-intro-cancel')
-        page.evaluate("window.__router.show('home', { replace: true })")
+        page.evaluate("import('./modules/router.js').then(({ router }) => router.show('home', { replace: true }))")
         page.wait_for_selector('#screen-home.active')
         page.click('[data-action="nav-stats"]')
         page.wait_for_selector('#screen-stats.active')

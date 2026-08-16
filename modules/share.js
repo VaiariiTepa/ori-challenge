@@ -9,7 +9,7 @@ import { getName } from './storage.js';
 import { arcadeRank } from './stats.js';
 
 const MODE_META = {
-  challenge: { label: 'Ori Challenge', icon: '🏆', color: '#FF2E7E', grad: ['#FF2E7E', '#FF8A00'] },
+  challenge: { label: "Défi Fa'arapu", icon: '🏆', color: '#FF2E7E', grad: ['#FF2E7E', '#FF8A00'] },
   fun:       { label: 'Mode Fun',      icon: '😂', color: '#FB7185', grad: ['#FB7185', '#F43F5E'] },
   rythme:    { label: 'Mode Rythmé',   icon: '🎵', color: '#00F0FF', grad: ['#00F0FF', '#8B5CF6'] }
 };
@@ -231,7 +231,7 @@ const SHARE_TIMEOUT_MS = 2500;
 
 async function shareFiles(files) {
   const shareData = {
-    title: 'Ori Challenge',
+    title: "Fa'arapu",
     files: files.map((f) => f.file)
   };
   let canWebShare = false;
@@ -286,12 +286,12 @@ async function shareVsChallenge(result) {
 
   const origin = window.location.origin + window.location.pathname;
   const url = `${origin}?vs=${score}&mode=${mode}&name=${encodeURIComponent(name)}&dur=${dur}`;
-  const text = `🌺 ${name} te défie sur Ori Challenge ! Bats son record de ${score} fa'arapu en ${dur}s ! 🔥`;
+  const text = `🌺 ${name} te défie sur Fa'arapu ! Bats son record de ${score} fa'arapu en ${dur}s ! 🔥`;
 
   if (navigator.share) {
     try {
       await navigator.share({
-        title: 'Ori Challenge — Défi VS !',
+        title: "Fa'arapu — Défi VS !",
         text,
         url
       });

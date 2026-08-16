@@ -58,6 +58,16 @@ function renderSettings() {
   updatePackTriggers();
   renderStorageUsage();
   $('#set-install')?.classList.toggle('hidden', !canInstall());
+  setAdvancedSettings(false);
+}
+
+function setAdvancedSettings(open) {
+  const panel = $('#settings-advanced');
+  const button = $('#settings-advanced-toggle');
+  if (!panel || !button) return;
+  panel.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  button.innerHTML = `${open ? 'Masquer' : 'Afficher'} les réglages avancés <span aria-hidden="true">${open ? '⌃' : '⌄'}</span>`;
 }
 
 function setToggle(id, on) {
@@ -148,6 +158,9 @@ function renderHttpsGuide() {
 
 function initSettings() {
   $('#settings-back')?.addEventListener('click', () => router.back());
+  $('#settings-advanced-toggle')?.addEventListener('click', () => {
+    setAdvancedSettings($('#settings-advanced')?.hidden);
+  });
 
   bindToggle('set-sound', (v) => saveSettings({ sound: v }));
   bindToggle('set-haptics', (v) => saveSettings({ haptics: v }));

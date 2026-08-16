@@ -7,7 +7,7 @@
 const MODES = {
   challenge: {
     id: 'challenge',
-    name: 'Ori Challenge',
+    name: "Défi Fa'arapu",
     emoji: '🏆',
     tagline: 'Défie-toi, bats tes records',
     durations: [15, 30, 60],

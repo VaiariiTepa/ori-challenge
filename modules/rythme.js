@@ -11,7 +11,7 @@ import { state } from './state.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
-  animateScore, renderArcadeRank, resetLiveCombo, updateLiveCombo, triggerHaptic
+  animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError,
@@ -789,6 +789,7 @@ function finishRythme({ interrupted = false } = {}) {
   $('#result-score').textContent = '0';
   animateScore(m.count);
   renderArcadeRank(result);
+  renderCoach({ ...result, recordBreak: isRecord, reg: m.reg });
   $('#result-label').textContent = 'fa’arapu';
   $('#result-record').classList.toggle('hidden', !isRecord);
   $('#result-cadence').textContent = `${m.avg.toFixed(1)} tours/s`;
