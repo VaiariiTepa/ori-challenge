@@ -205,12 +205,18 @@ function bindActions() {
           renderDaily();
           onSelectMode('challenge');
           break;
-        case 'nav-stats':
-          openStats();
+        case 'nav-stats': {
+          const rect = el.getBoundingClientRect();
+          const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          openStats(origin);
           break;
-        case 'nav-history':
-          openHistory();
+        }
+        case 'nav-history': {
+          const rect = el.getBoundingClientRect();
+          const origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+          openHistory(origin);
           break;
+        }
         case 'nav-magic':
           // Ouvre le sélecteur de pack d'effets (Mode Magique)
           openPackSheet();

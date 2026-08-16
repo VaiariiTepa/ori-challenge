@@ -39,6 +39,7 @@ class Router {
     this._history = []; // pile des écrans visités
     this._current = null;
     this._cleanups = new Map(); // id écran -> [fn, ...] (nettoyage au back)
+    this._morphOrigins = new Map(); // id écran -> { x, y } (point d'origine du morphing)
     this._confirmingAbandon = false;
 
     // État de base pour que le 1er back matériel soit intercepté
@@ -116,13 +117,17 @@ class Router {
     const prevEl = this._current ? this._el(this._current) : null;
     const isMorphing = transition === 'morph' || transition === 'morph-back';
 
-    // Position du point d'origine du morphing (bouton cliqué)
+    // Position du point d'origine du morphing (bouton cliqué ou mémorisé)
+    const effectiveOrigin = origin || this._morphOrigins.get(id) || null;
     if (origin) {
-      target.style.setProperty('--morph-x', `${origin.x}px`);
-      target.style.setProperty('--morph-y', `${origin.y}px`);
+      this._morphOrigins.set(id, origin);
+    }
+    if (effectiveOrigin) {
+      target.style.setProperty('--morph-x', `${effectiveOrigin.x}px`);
+      target.style.setProperty('--morph-y', `${effectiveOrigin.y}px`);
       if (prevEl) {
-        prevEl.style.setProperty('--morph-x', `${origin.x}px`);
-        prevEl.style.setProperty('--morph-y', `${origin.y}px`);
+        prevEl.style.setProperty('--morph-x', `${effectiveOrigin.x}px`);
+        prevEl.style.setProperty('--morph-y', `${effectiveOrigin.y}px`);
       }
     }
 
@@ -230,7 +235,7 @@ class Router {
     // P3b : un overlay ouvert (onboarding, sheet packs, confirm déjà géré
     // ci-dessus) doit se fermer au Back matériel — pas naviguer derrière.
     if (closeActiveModal()) return;
-    const isSettings = this._current === 'settings';
+    const isMorphScreen = this._current === 'settings' || this._current === 'stats' || this._current === 'history';
 
     if (TERMINAL.has(this._current)) {
       void this._confirmAbandon();
@@ -240,14 +245,16 @@ class Router {
     let prev;
     while ((prev = this._history.pop()) && TRANSIENT.has(prev)) {}
 
-    this._cleanup(this._current);
+    const leavingScreen = this._current;
+    this._cleanup(leavingScreen);
 
-    const backTrans = isSettings ? 'morph-back' : 'back';
+    const backTrans = isMorphScreen ? 'morph-back' : 'back';
+    const origin = this._morphOrigins.get(leavingScreen) || null;
 
     if (prev) {
-      this.show(prev, { transition: backTrans });
+      this.show(prev, { transition: backTrans, origin });
     } else if (this._current !== 'home') {
-      this.show('home', { transition: backTrans });
+      this.show('home', { transition: backTrans, origin });
     }
   }
 

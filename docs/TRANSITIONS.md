@@ -82,11 +82,15 @@ Retour   Retour    Retour   Retour
 | **Modal** (sheet) | Bas → Haut | Spring (damping 0.8) | 400ms |
 | **Dismiss** (fermeture) | Haut → Bas | Spring (damping 0.8) | 300ms |
 | **Splash → Home** | Fade | Cross-fade | 500ms |
+| **Shape Morphing (Réglages, Stats, Historique)** | Bouton source → Plein écran | Clip-path expansion + fluid spring | 400ms (in) / 360ms (out) |
 
-### 2.3 Hero Transitions
+### 2.3 Hero & Morphing Transitions
 
 | Élément | Écran source | Écran cible | Technique |
 |---------|--------------|-------------|-----------|
+| **⚙️ Réglages** | Header Home | Réglages | Shape Morphing (expansion depuis le bouton haut-droit) |
+| **📊 Stats** | Footer Home (gauche) | Stats | Shape Morphing (expansion depuis le bouton bas-gauche) |
+| **🕘 Historique** | Footer Home (centre) | Historique | Shape Morphing (expansion depuis le bouton bas-centre) |
 | **Carte mode** | Home | Config | FLIP (scale + translate) |
 | **Bouton Lancer** | Config | Run | Scale + fade overlay |
 | **Score** | Run | Résultat | Translate up + scale down |

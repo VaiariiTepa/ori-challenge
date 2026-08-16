@@ -197,18 +197,18 @@ function renderAchievements() {
 
 /* ---------- Init ---------- */
 
-function openStats() {
-  router.show('stats', { transition: 'forward' });
+function openStats(origin = null) {
   renderOverview();
   renderRange();
   renderChart();
   renderAchievements();
+  router.show('stats', { transition: 'morph', origin });
 }
 
-function openHistory() {
+function openHistory(origin = null) {
   renderFilters();
-  router.show('history', { transition: 'forward' });
   renderHistory();
+  router.show('history', { transition: 'morph', origin });
 }
 
 function initViews() {
