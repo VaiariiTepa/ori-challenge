@@ -20,7 +20,8 @@ Original prompt: Implémenter le plan complet de corrections et améliorations O
   résilience caméra : 3/3.
 - A11Y : audit global 9/9 et overlays 8/8.
 - Responsive caméra : 25/25, hors-ligne : OK, fuites : 12/12, performance : PASS.
-- Cache Service Worker actuel : `ori-challenge-v25`.
+- Cache Service Worker : **auto** (build.js → `ori-challenge-v<hash>`),
+  plus de bump manuel v25 ; SHELL auto-découverte (32 modules + bundle CSS).
 
 ## Correctif orientation caméra
 

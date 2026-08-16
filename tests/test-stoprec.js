@@ -137,5 +137,29 @@ console.log('Test P0 5.1 — stopRec idempotent');
   assert('petit blob vidéo non vide conservé', blob !== null);
 }
 
+/* --- 7. P4 : stopRec vide les chunks (le blob fusionné les porte) --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  r.chunks = [{ size: 5000 }, { size: 2000 }];
+  const fake = new FakeRecorder();
+  r.recorder = fake;
+  r.canvas = { width: 540, height: 960 };
+  const blob = await stopRec();
+  assert('blob produit', blob !== null && blob.size === 7000, `size=${blob?.size}`);
+  assert('chunks vidés après stop (P4 quota RAM)', r.chunks.length === 0, `chunks=${r.chunks.length}`);
+}
+
+/* --- 8. P4 : releaseRecordingBlob libère lastBlob + chunks --- */
+{
+  const m = await import('../modules/video.js');
+  const r = resetRecording(m);
+  r.lastBlob = { size: 9999 };
+  r.chunks = [{ size: 100 }];
+  m.releaseRecordingBlob();
+  assert('releaseRecordingBlob → lastBlob null', r.lastBlob === null);
+  assert('releaseRecordingBlob → chunks vidés', r.chunks.length === 0);
+}
+
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);

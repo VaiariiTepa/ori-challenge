@@ -75,7 +75,8 @@ const {
   getSettings, saveSettings, getCalibration, saveCalibration,
   getCalibrationForCamera, getVideoStorageUsage, exportStatsPayload, importStatsPayload,
   getName, setName, getHistory, saveSession, clearHistory,
-  saveVideo, listVideos, deleteVideo, trimVideos, clearVideos, purgeAllData
+  saveVideo, listVideos, deleteVideo, trimVideos, clearVideos, purgeAllData,
+  requestPersistentStorage, getStorageEstimate
 } = await import('../modules/storage.js');
 
 console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §5.9)');
@@ -187,6 +188,51 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   saveSession({ id: 's4', mode: 'challenge', score: 3, date: '2026-08-06T10:00:00.000Z' });
   clearHistory();
   assert('clearHistory vide l’historique', getHistory().length === 0);
+}
+
+/* --- 8. Quota : requestPersistentStorage + getStorageEstimate (P4) --- */
+{
+  // Node expose navigator en getter-only → redéfinition via defineProperty.
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const prevStorage = globalThis.navigator?.storage;
+  const setStorage = (storage) => {
+    Object.defineProperty(globalThis, 'navigator', { value: { storage }, configurable: true, writable: true });
+  };
+
+  // Sans navigator.storage → silencieux, jamais throw.
+  setStorage(undefined);
+  const p1 = await requestPersistentStorage();
+  const e1 = await getStorageEstimate();
+  assert('persist sans navigator.storage → false', p1 === false);
+  assert('estimate sans navigator.storage → null', e1 === null);
+
+  // Avec persist()/estimate() présents → valeurs propagées.
+  setStorage({
+    persist: async () => true,
+    estimate: async () => ({ usage: 12345, quota: 1000000 })
+  });
+  const p2 = await requestPersistentStorage();
+  const e2 = await getStorageEstimate();
+  assert('persist accepté → true', p2 === true);
+  assert('estimate → usage/quota', e2.usage === 12345 && e2.quota === 1000000, JSON.stringify(e2));
+
+  // persist() qui rejette → false sans throw.
+  setStorage({
+    persist: async () => { throw new Error('denied'); },
+    estimate: async () => null
+  });
+  const p3 = await requestPersistentStorage();
+  assert('persist rejeté → false sans throw', p3 === false);
+
+  // Restauration (défaut Node : navigator sans storage).
+  if (desc && desc.get) {
+    Object.defineProperty(globalThis, 'navigator', desc);
+    if (prevStorage !== undefined && globalThis.navigator) {
+      try { globalThis.navigator.storage = prevStorage; } catch { /* getter-only */ }
+    }
+  } else {
+    setStorage(undefined);
+  }
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

@@ -1,5 +1,8 @@
 /* ============================================================
-   ORI-CHALLENGE — SERVICE WORKER (Feature 6)
+   ORI-CHALLENGE — SERVICE WORKER (Feature 6) — GÉNÉRÉ par build.js
+   ⚠️ NE PAS ÉDITER sw.js DIRECTEMENT : éditer sw.template.js puis
+      `npm run build` (le nom de cache et la liste SHELL sont calculés
+      automatiquement depuis le contenu des sources — plus de v25 manuel).
    Stratégie cache-first pour TOUT le shell, y compris MediaPipe.
    OFFLINE RÉEL DÈS LE PREMIER LANCEMENT (voir OFFLINE-STATUS.md) :
    - shell + styles + modules JS locaux : précachés (cache-first) ;
@@ -14,60 +17,55 @@
    Mise à jour avec force update (PW-07).
    ============================================================ */
 
-const CACHE = 'ori-challenge-v25';
+// Nom de cache = empreinte du contenu des sources (build.js). Toute
+// modification d'un module/CSS/HTML change ce hash → nouveau cache →
+// les caches obsolètes sont purgés à l'activation. Plus jamais de
+// bump manuel « v25 ».
+const CACHE = 'ori-challenge-vd0e614ab33';
 const SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './assets/icons/icon-180.png',
-  './assets/icons/icon-192.png',
-  './assets/icons/icon-512.png',
-  './assets/icons/icon-512-maskable.png',
   './favicon.ico',
-  './styles/design-system.css',
-  './styles/components.css',
-  './styles/screens.css',
-  './styles/animations.css',
-  './styles/feature2.css',
-  './styles/feature5.css',
-  './styles/feature6.css',
-  './modules/main.js',
-  './modules/router.js',
-  './modules/state.js',
-  './modules/storage.js',
-  './modules/video.js',
+  './styles/app.css',
+  './modules/audio.js',
+  './modules/calibration.js',
   './modules/camera-controller.js',
+  './modules/challenge.js',
   './modules/confirm.js',
+  './modules/fun.js',
+  './modules/history.js',
+  './modules/magic.js',
+  './modules/main.js',
   './modules/modal.js',
   './modules/modes.js',
-  './modules/challenge.js',
-  './modules/rythme.js',
-  './modules/audio.js',
-  './modules/magic.js',
-  './modules/fun.js',
-  './modules/stats.js',
-  './modules/history.js',
-  './modules/views.js',
-  './modules/settings.js',
-  './modules/share.js',
+  './modules/move-types.js',
   './modules/onboarding.js',
   './modules/packs.js',
-  './modules/toast.js',
-  './modules/pwa.js',
-  './modules/visibility-pause.js',
-  './modules/calibration.js',
   './modules/pose-scheduler.js',
   './modules/pose-state.js',
-  './modules/pose-worker.js',
   './modules/pose-worker-client.js',
+  './modules/pose-worker.js',
+  './modules/pwa.js',
+  './modules/router.js',
+  './modules/rythme.js',
+  './modules/session-core.js',
+  './modules/settings.js',
+  './modules/share.js',
+  './modules/state.js',
+  './modules/stats.js',
+  './modules/storage.js',
+  './modules/toast.js',
   './modules/transform.js',
-  // MediaPipe versionné localement (offline réel au 1er lancement)
+  './modules/video.js',
+  './modules/views.js',
+  './modules/visibility-pause.js',
+  './vendor/mediapipe/0.10.14/pose_landmarker_lite.task',
   './vendor/mediapipe/0.10.14/vision_bundle.mjs',
   './vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.js',
   './vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.wasm',
   './vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.js',
   './vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.wasm',
-  './vendor/mediapipe/0.10.14/pose_landmarker_lite.task'
 ];
 
 self.addEventListener('install', (e) => {

@@ -340,6 +340,30 @@ async function getVideoStorageUsage() {
   return { count: videos.length, bytes };
 }
 
+/** Demande le stockage persistant (navigator.storage.persist) : le navigateur
+ *  ne doit pas évincer le store vidéos IndexedDB sous pression de quota
+ *  (P4). Renvoie false si non supporté/refusé — silencieux, non bloquant. */
+async function requestPersistentStorage() {
+  if (!navigator.storage?.persist) return false;
+  try {
+    return await navigator.storage.persist();
+  } catch {
+    return false;
+  }
+}
+
+/** Estimation usage/quota du navigateur (toutes origines confondues pour cet
+ *  enregistrement). null si non supporté. */
+async function getStorageEstimate() {
+  if (!navigator.storage?.estimate) return null;
+  try {
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    return { usage, quota };
+  } catch {
+    return null;
+  }
+}
+
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return '0 octet';
   const units = ['octets', 'Ko', 'Mo', 'Go'];
@@ -483,5 +507,6 @@ export {
   saveVideo,
   listVideos, deleteVideo, trimVideos,
   clearVideos, getVideoStorageUsage, formatBytes, purgeAllData,
+  requestPersistentStorage, getStorageEstimate,
   exportStatsPayload, importStatsPayload
 };

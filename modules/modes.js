@@ -190,7 +190,19 @@ let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurr
 
 function detectWithWorker(timestamp) {
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
-  void workerClient?.request(video, now);
+  // §6.1 : le cap Hz s'applique AUSSI au chemin worker. Sans lui,
+  // createImageBitmap + postMessage partent à CHAQUE frame vidéo (~30 Hz+),
+  // saturant le main thread (décodage bitmap) et le worker. canInfer limite à
+  // target Hz (24) comme le chemin main thread et alimente les métriques
+  // (rejets). endInference est appelé à l'arrivée du résultat (onResult).
+  if (scheduler.canInfer(now)) {
+    const sent = workerClient?.request(video, now);
+    if (!sent) {
+      // Frame non envoyée (bitmap échoué / worker fermé) : libère le gate
+      // pour ne pas verrouiller l'inférence pour le reste de la session.
+      scheduler.endInference(now);
+    }
+  }
   const peeked = poseState.peek(now);
   if (peeked) {
     lastLandmarks = peeked.result.landmarks;
@@ -234,6 +246,11 @@ function loadModel(onProgress) {
             wasmUrl: VENDOR_BASE + 'wasm/',
             modelUrl: MODEL_URL,
             onResult: (data) => {
+              // §6.1 : métriques worker — le round-trip (envoi → résultat) est
+              // enregistré comme coût d'inférence (p50/p95), une seule à la fois.
+              const arrival = performance && performance.now ? performance.now() : Date.now();
+              scheduler.endInference(arrival);
+              if (data.sentAt) scheduler.recordDuration(data.timestamp, arrival - data.sentAt);
               poseState.update({ landmarks: data.landmarks, worldLandmarks: data.worldLandmarks }, data.timestamp);
               lastLandmarks = data.landmarks || null;
               lastWLandmarks = data.worldLandmarks || null;

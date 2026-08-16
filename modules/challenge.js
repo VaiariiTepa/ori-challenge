@@ -9,7 +9,8 @@ import { state } from './state.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
 import {
   video, overlay, closeCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit
+  startRec, paintRec, stopRec, releaseRecordingBlob,
+  setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
@@ -19,9 +20,21 @@ import { magic } from './magic.js';
 import { shareCard, shareVideo } from './share.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import { showToast } from './toast.js';
-import { setVisibilityActive, isVisibilityPaused } from './visibility-pause.js';
+import { setVisibilityActive } from './visibility-pause.js';
 import { openModal, closeModal } from './modal.js';
 import { setPwaSessionActive } from './pwa.js';
+import {
+  attachVideo as coreAttachVideo,
+  attachVideoToStage as coreAttachVideoToStage,
+  updateMagicSurface as coreUpdateMagicSurface,
+  setupMagicLive as coreSetupMagicLive,
+  startCalLoop as coreStartCalLoop,
+  stopCalLoop as coreStopCalLoop,
+  startCountdown as coreStartCountdown,
+  startRunLoop as coreStartRunLoop,
+  stopRunLoop as coreStopRunLoop,
+  startWatchdog, fpsFrom
+} from './session-core.js';
 
 /* ---------- État de session ---------- */
 
@@ -65,11 +78,7 @@ function updateCalSkip() {
 }
 
 function getFps(t) {
-  session.fpsWindow.push(t);
-  if (session.fpsWindow.length > 45) session.fpsWindow.shift();
-  return session.fpsWindow.length < 8
-    ? 0
-    : (session.fpsWindow.length - 1) * 1000 / (session.fpsWindow.at(-1) - session.fpsWindow[0]);
+  return fpsFrom(session.fpsWindow, t);
 }
 
 /* ---------- Configuration ---------- */
@@ -159,8 +168,7 @@ function renderMagicToggle() {
 /* ---------- Calibration ---------- */
 
 let calibrationPhase = null; // null | 'learning' | 'done' | 'failed'
-let calRaf = null;
-let calVfc = null;
+const calHandles = { vfc: null, raf: null }; // handles rVFC/RAF (session-core)
 let calStart = 0;
 let calSessionToken = 0; // P0.B : ignore callbacks d'une session précédente
 let calValidFrames = 0;  // P0.C : fenêtre de frames valides
@@ -170,8 +178,8 @@ let launching = false; // anti double-trigger du départ direct
 let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false; // P1.D : finalisation en cours / faite
 let runFinishPromise = null;
-let countdownToken = 0;   // P0 5.2 : annulation du countdown (Back pendant 3/2/1/GO)
-let watchdog = null;      // P2-3 : watchdog de fin de run (Date.now, indépendant des frames)
+const countdownTok = { value: 0 }; // P0 5.2 : annulation du countdown (session-core)
+const watchdogRef = { id: null };  // P2-3 : watchdog de fin de run (session-core)
 
 document.addEventListener('ori-visibility-resumed', (event) => {
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
@@ -180,7 +188,7 @@ document.addEventListener('ori-visibility-resumed', (event) => {
       calStart += delta;
       startCalLoop();
     } else if (router.current === 'countdown') {
-      countdownToken++;
+      countdownTok.value++;
       startCountdown();
     }
     return;
@@ -192,7 +200,7 @@ document.addEventListener('ori-visibility-abort', () => {
   if (runRunning) finishRun({ interrupted: true });
   else if (calibrationPhase === 'learning' || router.current === 'countdown') {
     stopCalLoop();
-    countdownToken++;
+    countdownTok.value++;
     setVisibilityActive(false);
     closeCamera();
     router.show('home', { transition: 'back', replace: true });
@@ -216,7 +224,7 @@ let calStillFrames = 0;   // P2-1 : frames consécutives stables
 function enterCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
   stopCalLoop();
-  calRaf = calVfc = null;
+  calHandles.vfc = calHandles.raf = null;
   calStart = 0;
   calSessionToken++;
   const token = calSessionToken;
@@ -266,37 +274,16 @@ async function startCameraAndModel() {
 }
 
 function attachVideo() {
-  const host = $('#cal-video-host');
-  if (!host) return;
-  host.innerHTML = '';
-  video.className = 'cam-video';
-  host.appendChild(video);
-  host.appendChild(overlay);
-  applyCameraFit();
+  coreAttachVideo(video, overlay);
 }
 
 /** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
 function attachVideoToStage() {
-  const stage = $('#run-stage');
-  if (!stage) return;
-  video.className = 'cam-video';
-  stage.appendChild(video);
-  stage.appendChild(overlay);
-  applyCameraFit();
-  applyMirror(); // P0-4 : la classe miroir suit le conteneur
+  coreAttachVideoToStage(video, overlay, { withOverlay: true });
 }
 
 function startCalLoop() {
-  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-  const step = (t) => {
-    tickCalibration(t);
-    if (calibrationPhase === 'learning' || calibrationPhase === 'done') {
-      if (use) calVfc = video.requestVideoFrameCallback(step);
-      else calRaf = requestAnimationFrame(step);
-    }
-  };
-  if (use) calVfc = video.requestVideoFrameCallback(step);
-  else calRaf = requestAnimationFrame(step);
+  coreStartCalLoop(tickCalibration, () => calibrationPhase === 'learning' || calibrationPhase === 'done', calHandles);
 }
 
 let pendingOverlayRaf = null; // P2 audit : RAF de dessin possédé + annulable
@@ -311,10 +298,9 @@ function scheduleOverlayDraw() {
 }
 
 function stopCalLoop() {
-  if (calVfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(calVfc);
-  if (calRaf) cancelAnimationFrame(calRaf);
+  coreStopCalLoop(calHandles);
   if (pendingOverlayRaf) cancelAnimationFrame(pendingOverlayRaf);
-  calVfc = calRaf = pendingOverlayRaf = null;
+  pendingOverlayRaf = null;
 }
 
 function renderChecks() {
@@ -492,33 +478,7 @@ function tickCalibration(t) {
 function startCountdown() {
   stopCalLoop();
   router.show('countdown', { transition: 'forward', replace: true });
-  const nums = ['3', '2', '1'];
-  let i = 0;
-  const el = $('#countdown-num');
-  el.classList.remove('count-go');
-  // P0 5.2 : countdown annulable — un Back/retour pendant 3/2/1/GO ne doit
-  // JAMAIS lancer Run. Chaque tick vérifie le token + l'écran + le mode.
-  const token = ++countdownToken;
-  const alive = () =>
-    token === countdownToken &&
-    state.get().selectedMode === 'challenge' &&
-    router.current === 'countdown';
-  const tick = () => {
-    if (!alive()) return;
-    if (i < nums.length) {
-      el.textContent = nums[i];
-      el.classList.remove('count-pop');
-      void el.offsetWidth;
-      el.classList.add('count-pop');
-      i++;
-      setTimeout(tick, 800);
-    } else {
-      el.textContent = 'GO!';
-      el.classList.add('count-go');
-      setTimeout(() => { if (alive()) startRun(); }, 500);
-    }
-  };
-  tick();
+  coreStartCountdown({ mode: 'challenge', onGo: startRun, tokenRef: countdownTok });
 }
 
 /* ---------- Run ---------- */
@@ -533,9 +493,13 @@ function startRun() {
   session.startAt = Date.now();
   session.fpsWindow = [];
   // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
-  watchdog = setInterval(() => {
-    if (runRunning && !isVisibilityPaused() && Date.now() - session.startAt >= session.duration) finishRun();
-  }, 250);
+  startWatchdog({
+    startAt: () => session.startAt,
+    duration: () => session.duration,
+    isRunning: () => runRunning,
+    onFinish: () => finishRun(),
+    ref: watchdogRef
+  });
 
   const cal = getCalibrationForCamera(getCameraState());
   if (cal?.calAmp) counter.setCalibration(cal.calAmp);
@@ -557,55 +521,19 @@ function startRun() {
 
 /** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
 function updateMagicSurface() {
-  const stage = $('#run-stage');
-  if (!stage || !video.videoWidth) return;
-  const r = stage.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  magic.setSurface({
-    sourceWidth: video.videoWidth,
-    sourceHeight: video.videoHeight,
-    width: r.width,
-    height: r.height,
-    fit: getCameraState().fit || 'cover'
-  });
+  coreUpdateMagicSurface();
 }
 
 function setupMagicLive() {
-  const btn = $('#magic-live');
-  if (!btn) return;
-  btn.classList.remove('hidden');
-  btn.setAttribute('aria-checked', String(session.magic));
-
-  // Canvas magique sur le stage du run
-  let canvas = $('#magic-canvas');
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    canvas.id = 'magic-canvas';
-    const stage = $('#run-stage');
-    if (stage) stage.appendChild(canvas);
-  }
-  magic.attach(canvas);
-  applyMirror(); // P0-4 : le canvas magique hérite du miroir front
+  coreSetupMagicLive(session.magic);
 }
 
 function startRunLoop() {
-  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-  const step = (t) => {
-    if (!runRunning || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
-    tickRun(t);
-    if (!runRunning) return;          // fin lancée pendant le tick → stop NET
-    if (use) session.vfc = video.requestVideoFrameCallback(step);
-    else session.raf = requestAnimationFrame(step);
-  };
-  if (use) session.vfc = video.requestVideoFrameCallback(step);
-  else session.raf = requestAnimationFrame(step);
+  coreStartRunLoop({ tick: tickRun, isRunning: () => runRunning, handles: session });
 }
 
 function stopRunLoop() {
-  if (session.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(session.vfc);
-  if (session.raf) cancelAnimationFrame(session.raf);
-  if (watchdog) { clearInterval(watchdog); watchdog = null; }
-  session.vfc = session.raf = null;
+  coreStopRunLoop(session, watchdogRef);
 }
 
 function tickRun(t) {
@@ -884,6 +812,11 @@ function releaseReplay() {
     const v = $('#replay-video');
     if (v) v.src = '';
   }
+  // P4 : le résultat est quitté — libérer le doublon du blob enregistré
+  // (recording.lastBlob + chunks) et la référence du résultat, la vidéo vit
+  // déjà en IndexedDB et n'est plus nécessaire en RAM.
+  releaseRecordingBlob();
+  session.result = null;
 }
 
 function onReplayToggle() {

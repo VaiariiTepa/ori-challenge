@@ -653,6 +653,10 @@ function stopRec() {
       releaseCaptureStream();
       clearTimeout(safety);
       recording.lastBlob = blob;
+      // P4 : le blob fusionné porte déjà les données — les morceaux bruts ne
+      // servent plus. Les libérer ici évite de garder ~Mo de chunks en RAM
+      // entre deux sessions (ils n'étaient vidés qu'au startRec suivant).
+      recording.chunks = [];
       resolve(blob);
     };
     // N'écrase JAMAIS un onstop déjà détenu : ici c'est le premier/unique appel
@@ -678,6 +682,15 @@ function stopRec() {
   });
   stopPromise.finally(() => { stopPromise = null; });
   return stopPromise;
+}
+
+/** Libère la référence transitoire du dernier blob enregistré et les morceaux
+ *  bruts. Le résultat garde la sienne (session.result.blob / fun.result.blob /
+ *  rythme.result.blob) : supprimer ce doublon évite de retenir la vidéo deux
+ *  fois en RAM après la session (P4 — quota IndexedDB). */
+function releaseRecordingBlob() {
+  recording.lastBlob = null;
+  recording.chunks = [];
 }
 
 function pauseRec() {
@@ -714,6 +727,7 @@ export {
   overlay, recording,
   openCamera, closeCamera, nextCamera,
   requestPortraitMode, cameraError, startRec, pauseRec, resumeRec, paintRec, stopRec,
+  releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit,
   buildCameraConstraintProfiles, resolveCameraFit
 };

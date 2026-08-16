@@ -14,7 +14,8 @@ import {
 } from './storage.js';
 import {
   video, overlay, closeCamera, cameraError,
-  startRec, paintRec, stopRec, setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit
+  startRec, paintRec, stopRec, releaseRecordingBlob,
+  setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import { loadModel, detect, buildSignal, counter, OneEuro } from './modes.js';
@@ -24,7 +25,19 @@ import { shareCard, shareVideo } from './share.js';
 import { showToast } from './toast.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import { detectMoveTypes, MOVE_TYPES } from './move-types.js';
-import { setVisibilityActive, isVisibilityPaused } from './visibility-pause.js';
+import { setVisibilityActive } from './visibility-pause.js';
+import {
+  attachVideo as coreAttachVideo,
+  attachVideoToStage as coreAttachVideoToStage,
+  updateMagicSurface as coreUpdateMagicSurface,
+  attachMagicCanvas,
+  startCalLoop as coreStartCalLoop,
+  stopCalLoop as coreStopCalLoop,
+  startCountdown as coreStartCountdown,
+  startRunLoop as coreStartRunLoop,
+  stopRunLoop as coreStopRunLoop,
+  startWatchdog, fpsFrom
+} from './session-core.js';
 import { setPwaSessionActive } from './pwa.js';
 
 /* ---------- Défis surprises (CDC §5.3) — machine d'état P0 §7 ----------
@@ -131,8 +144,7 @@ function currentBoost(total) {
 /* ---------- Flux (calibration + countdown partagés) ---------- */
 
 let calPhase = null;
-let calRaf = null;
-let calVfc = null;
+const calHandles = { vfc: null, raf: null }; // handles rVFC/RAF (session-core)
 let calStart = 0;
 let calSessionToken = 0; // cause P0.B : ignore les callbacks/anciens de session précédente
 let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter
@@ -143,8 +155,8 @@ let launching = false; // anti double-trigger du départ direct
 let funRunning = false;   // P1.D : la boucle run tourne
 let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
 let funFinishPromise = null;
-let funCountdownToken = 0; // P0 5.2 : annulation du countdown Fun
-let funWatchdog = null;   // P2-3 : watchdog de fin de run (Date.now, indépendant des frames)
+const funCountdownTok = { value: 0 }; // P0 5.2 : annulation du countdown Fun (session-core)
+const funWatchdogRef = { id: null };  // P2-3 : watchdog de fin de run (session-core)
 
 document.addEventListener('ori-visibility-resumed', (event) => {
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
@@ -153,7 +165,7 @@ document.addEventListener('ori-visibility-resumed', (event) => {
       calStart += delta;
       startCalLoop();
     } else if (router.current === 'countdown') {
-      funCountdownToken++;
+      funCountdownTok.value++;
       startFunCountdown();
     }
     return;
@@ -167,7 +179,7 @@ document.addEventListener('ori-visibility-abort', () => {
   if (funRunning) finishFun({ interrupted: true });
   else if (calPhase === 'learning' || router.current === 'countdown') {
     stopCalLoop();
-    funCountdownToken++;
+    funCountdownTok.value++;
     setVisibilityActive(false);
     closeCamera();
     router.show('home', { transition: 'back', replace: true });
@@ -189,7 +201,7 @@ document.addEventListener('ori-analysis-error', () => {
 function enterFunCalibration(replace = false) {
   // --- Réinitialisation complète de l'état de calibration (P0.B) ---
   stopCalLoop();                 // coupe l'ancienne boucle + ses callbacks
-  calVfc = calRaf = null;
+  calHandles.vfc = calHandles.raf = null;
   counter.reset();               // zéro cycle, filtres remis à neuf
   counter.speed = 'standard';    // profil neutre pour la calibration
   calStart = 0;
@@ -240,38 +252,17 @@ async function startCamera() {
 }
 
 function attachVideo() {
-  const host = $('#cal-video-host');
-  if (!host) return;
-  host.innerHTML = '';
-  video.className = 'cam-video';
-  host.appendChild(video);
-  host.appendChild(overlay);
-  applyCameraFit();
+  coreAttachVideo(video, overlay);
 }
 
 /** Affiche la caméra live sur le stage du run (prévisualisation pendant la session). */
 function attachVideoToStage() {
-  const stage = $('#run-stage');
-  if (!stage) return;
-  video.className = 'cam-video';
-  stage.appendChild(video);
-  applyCameraFit();
-  applyMirror(); // P0-4 : la classe miroir suit le conteneur (canvas créés après inclus)
+  coreAttachVideoToStage(video, overlay);
 }
 
 /** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
 function updateMagicSurface() {
-  const stage = $('#run-stage');
-  if (!stage || !video.videoWidth) return;
-  const r = stage.getBoundingClientRect();
-  if (!r.width || !r.height) return;
-  magic.setSurface({
-    sourceWidth: video.videoWidth,
-    sourceHeight: video.videoHeight,
-    width: r.width,
-    height: r.height,
-    fit: getCameraState().fit || 'cover'
-  });
+  coreUpdateMagicSurface();
 }
 
 /** Dessine le squelette néon sur l'overlay canvas (calibration uniquement)
@@ -324,22 +315,11 @@ function updateCalSkip() {
 }
 
 function startCalLoop() {
-  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-  const step = (t) => {
-    tickCal(t);
-    if (calPhase === 'learning' || calPhase === 'done') {
-      if (use) calVfc = video.requestVideoFrameCallback(step);
-      else calRaf = requestAnimationFrame(step);
-    }
-  };
-  if (use) calVfc = video.requestVideoFrameCallback(step);
-  else calRaf = requestAnimationFrame(step);
+  coreStartCalLoop(tickCal, () => calPhase === 'learning' || calPhase === 'done', calHandles);
 }
 
 function stopCalLoop() {
-  if (calVfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(calVfc);
-  if (calRaf) cancelAnimationFrame(calRaf);
-  calVfc = calRaf = null;
+  coreStopCalLoop(calHandles);
 }
 
 // Réutilise le counter du mode Challenge pour la calibration (médiane 3 cycles)
@@ -471,32 +451,7 @@ function tickCal(t) {
 function startFunCountdown() {
   stopCalLoop();
   router.show('countdown', { transition: 'forward', replace: true });
-  const nums = ['3', '2', '1'];
-  let i = 0;
-  const el = $('#countdown-num');
-  el.classList.remove('count-go');
-  // P0 5.2 : countdown annulable — Back pendant 3/2/1/GO ne lance jamais Run.
-  const token = ++funCountdownToken;
-  const alive = () =>
-    token === funCountdownToken &&
-    state.get().selectedMode === 'fun' &&
-    router.current === 'countdown';
-  const tick = () => {
-    if (!alive()) return;
-    if (i < nums.length) {
-      el.textContent = nums[i];
-      el.classList.remove('count-pop');
-      void el.offsetWidth;
-      el.classList.add('count-pop');
-      i++;
-      setTimeout(tick, 800);
-    } else {
-      el.textContent = 'GO!';
-      el.classList.add('count-go');
-      setTimeout(() => { if (alive()) startFunRun(); }, 500);
-    }
-  };
-  tick();
+  coreStartCountdown({ mode: 'fun', onGo: startFunRun, tokenRef: funCountdownTok });
 }
 
 /* ---------- Run Fun ---------- */
@@ -535,54 +490,34 @@ function startFunRun() {
   updateMagicSurface();
 
   // Attacher le canvas magique au stage du run
-  let canvas = $('#magic-canvas');
-  if (!canvas) {
-    canvas = document.createElement('canvas');
-    canvas.id = 'magic-canvas';
-    const stage = $('#run-stage');
-    if (stage) stage.appendChild(canvas);
-  }
-  magic.attach(canvas);
-  applyMirror(); // P0-4 : le canvas magique hérite du miroir front
+  attachMagicCanvas();
 
   startRec();
   fun.audioIncluded = false;
   startFunLoop();
   // P2-3 : watchdog de fin de run — le timer ne doit PAS dépendre des frames
   // vidéo (si le flux se fige, la session se termine quand même).
-  funWatchdog = setInterval(() => {
-    if (funRunning && !isVisibilityPaused() && Date.now() - fun.startAt >= fun.duration) finishFun();
-  }, 250);
+  startWatchdog({
+    startAt: () => fun.startAt,
+    duration: () => fun.duration,
+    isRunning: () => funRunning,
+    onFinish: () => finishFun(),
+    ref: funWatchdogRef
+  });
   showToast('🎉 Danse libre ! Accumule des points Fun !', 2500);
   earcon('go');
 }
 
 function startFunLoop() {
-  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
-  const step = (t) => {
-    if (!funRunning || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
-    tickFun(t);
-    if (!funRunning) return;              // la fin a coupé pendant le tick → stop NET
-    if (use) fun.vfc = video.requestVideoFrameCallback(step);
-    else fun.raf = requestAnimationFrame(step);
-  };
-  if (use) fun.vfc = video.requestVideoFrameCallback(step);
-  else fun.raf = requestAnimationFrame(step);
+  coreStartRunLoop({ tick: tickFun, isRunning: () => funRunning, handles: fun });
 }
 
 function stopFunLoop() {
-  if (fun.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(fun.vfc);
-  if (fun.raf) cancelAnimationFrame(fun.raf);
-  if (funWatchdog) { clearInterval(funWatchdog); funWatchdog = null; }
-  fun.vfc = fun.raf = null;
+  coreStopRunLoop(fun, funWatchdogRef);
 }
 
 function funFps(t) {
-  fun.fpsWindow.push(t);
-  if (fun.fpsWindow.length > 45) fun.fpsWindow.shift();
-  return fun.fpsWindow.length < 8
-    ? 0
-    : (fun.fpsWindow.length - 1) * 1000 / (fun.fpsWindow.at(-1) - fun.fpsWindow[0]);
+  return fpsFrom(fun.fpsWindow, t);
 }
 
 /* ---------- Lissage OneEuro pour la détection (P2-4) ---------- */
@@ -925,6 +860,10 @@ function releaseFunReplay() {
     const v = $('#replay-video');
     if (v) v.src = '';
   }
+  // P4 : résultat quitté — libérer le doublon du blob enregistré et la
+  // référence du résultat (la vidéo vit déjà en IndexedDB).
+  releaseRecordingBlob();
+  fun.result = null;
 }
 
 function initFun() {

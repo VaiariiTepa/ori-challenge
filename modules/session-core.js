@@ -1,0 +1,193 @@
+/* ============================================================
+   ORI-CHALLENGE — SESSION-CORE (P4 : déduplication)
+   Boucles et plomberie partagées par les 3 modes (Challenge, Fun,
+   Rythmé). Avant, ~150 lignes étaient copiées ×3 avec des dérives
+   (ex. le guard de fraîcheur de pose P0-2 n'existait que dans un
+   fichier). Une seule implémentation = un seul endroit à corriger.
+
+   Contrat : ne dépend QUE des modules de bas niveau (video, magic,
+   router, state, visibility-pause) — jamais des fichiers de modes.
+   ============================================================ */
+
+import { video, getCameraState, applyMirror, applyCameraFit } from './video.js';
+import { magic } from './magic.js';
+import { isVisibilityPaused } from './visibility-pause.js';
+import { router } from './router.js';
+import { state } from './state.js';
+
+/* ---------- Caméra / canvas ---------- */
+
+/** Monte la caméra live dans le conteneur de calibration. */
+export function attachVideo(videoEl, overlayEl) {
+  const host = document.querySelector('#cal-video-host');
+  if (!host) return;
+  host.innerHTML = '';
+  videoEl.className = 'cam-video';
+  host.appendChild(videoEl);
+  host.appendChild(overlayEl);
+  applyCameraFit();
+}
+
+/** Affiche la caméra live sur le stage du run (prévisualisation pendant la
+ *  session). Le Challenge y monte aussi l'overlay (drawOverlay), pas Fun/Rythmé. */
+export function attachVideoToStage(videoEl, overlayEl, { withOverlay = false } = {}) {
+  const stage = document.querySelector('#run-stage');
+  if (!stage) return;
+  videoEl.className = 'cam-video';
+  stage.appendChild(videoEl);
+  if (withOverlay) stage.appendChild(overlayEl);
+  applyCameraFit();
+  applyMirror(); // P0-4 : la classe miroir suit le conteneur
+}
+
+/* ---------- Mode Magique ---------- */
+
+/** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
+export function updateMagicSurface() {
+  const stage = document.querySelector('#run-stage');
+  if (!stage || !video.videoWidth) return;
+  const r = stage.getBoundingClientRect();
+  if (!r.width || !r.height) return;
+  magic.setSurface({
+    sourceWidth: video.videoWidth,
+    sourceHeight: video.videoHeight,
+    width: r.width,
+    height: r.height,
+    fit: getCameraState().fit || 'cover'
+  });
+}
+
+/** Crée (si besoin) le canvas magique sur le run-stage et l'attache au système. */
+export function attachMagicCanvas() {
+  let canvas = document.querySelector('#magic-canvas');
+  if (!canvas) {
+    canvas = document.createElement('canvas');
+    canvas.id = 'magic-canvas';
+    const stage = document.querySelector('#run-stage');
+    if (stage) stage.appendChild(canvas);
+  }
+  magic.attach(canvas);
+  applyMirror(); // P0-4 : le canvas magique hérite du miroir front
+}
+
+/** Bouton live du Mode Magique (visible sur le run) + canvas magique. */
+export function setupMagicLive(enabled) {
+  const btn = document.querySelector('#magic-live');
+  if (!btn) return;
+  btn.classList.remove('hidden');
+  btn.setAttribute('aria-checked', String(enabled));
+  attachMagicCanvas();
+}
+
+/* ---------- Boucle de calibration (rVFC/RAF) ---------- */
+
+/**
+ * Lance la boucle de calibration. tick(t) est appelé à chaque frame tant que
+ * isActive() renvoie true (phase 'learning'/'done') — handles = { vfc, raf }.
+ */
+export function startCalLoop(tick, isActive, handles) {
+  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  const step = (t) => {
+    tick(t);
+    if (isActive()) {
+      if (use) handles.vfc = video.requestVideoFrameCallback(step);
+      else handles.raf = requestAnimationFrame(step);
+    }
+  };
+  if (use) handles.vfc = video.requestVideoFrameCallback(step);
+  else handles.raf = requestAnimationFrame(step);
+}
+
+/** Coupe la boucle de calibration (rVFC + RAF). */
+export function stopCalLoop(handles) {
+  if (handles.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(handles.vfc);
+  if (handles.raf) cancelAnimationFrame(handles.raf);
+  handles.vfc = handles.raf = null;
+}
+
+/* ---------- Countdown (P0 5.2 : annulable) ---------- */
+
+/**
+ * Compte à rebours 3/2/1/GO. Annulable : un Back/retour (ou une recalibration)
+ * pendant 3/2/1/GO ne lance JAMAIS le run — chaque tick vérifie tokenRef + mode
+ * + écran courant. tokenRef = { value } : incrémenté par l'appelant pour invalider.
+ * onGo() est appelé après GO si le countdown est toujours vivant.
+ */
+export function startCountdown({ mode, onGo, tokenRef }) {
+  const nums = ['3', '2', '1'];
+  let i = 0;
+  const el = document.querySelector('#countdown-num');
+  el.classList.remove('count-go');
+  const token = ++tokenRef.value;
+  const alive = () =>
+    token === tokenRef.value &&
+    state.get().selectedMode === mode &&
+    router.current === 'countdown';
+  const tick = () => {
+    if (!alive()) return;
+    if (i < nums.length) {
+      el.textContent = nums[i];
+      el.classList.remove('count-pop');
+      void el.offsetWidth;
+      el.classList.add('count-pop');
+      i++;
+      setTimeout(tick, 800);
+    } else {
+      el.textContent = 'GO!';
+      el.classList.add('count-go');
+      setTimeout(() => { if (alive()) onGo(); }, 500);
+    }
+  };
+  tick();
+}
+
+/* ---------- Boucle de run (rVFC/RAF + watchdog) ---------- */
+
+/**
+ * Lance la boucle de détection du run. tick(t) est appelé à chaque frame tant
+ * que isRunning() — coupe NET dès que la fin a été lancée pendant un tick.
+ * handles = { vfc, raf } (objet d'état du mode).
+ */
+export function startRunLoop({ tick, isRunning, handles }) {
+  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  const step = (t) => {
+    if (!isRunning() || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
+    tick(t);
+    if (!isRunning()) return;           // fin lancée pendant le tick → stop NET
+    if (use) handles.vfc = video.requestVideoFrameCallback(step);
+    else handles.raf = requestAnimationFrame(step);
+  };
+  if (use) handles.vfc = video.requestVideoFrameCallback(step);
+  else handles.raf = requestAnimationFrame(step);
+}
+
+/** Coupe la boucle de run (rVFC + RAF) et le watchdog éventuel. */
+export function stopRunLoop(handles, watchdogRef = null) {
+  if (handles.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(handles.vfc);
+  if (handles.raf) cancelAnimationFrame(handles.raf);
+  if (watchdogRef?.id) { clearInterval(watchdogRef.id); watchdogRef.id = null; }
+  handles.vfc = handles.raf = null;
+}
+
+/**
+ * Watchdog de fin de run (P2-3) : le timer ne doit PAS dépendre des frames
+ * vidéo (si le flux se fige, la session se termine quand même). ref = { id }.
+ */
+export function startWatchdog({ startAt, duration, isRunning, onFinish, ref }) {
+  if (ref.id) clearInterval(ref.id);
+  ref.id = setInterval(() => {
+    if (isRunning() && !isVisibilityPaused() && Date.now() - startAt() >= duration()) onFinish();
+  }, 250);
+  return ref.id;
+}
+
+/* ---------- FPS ---------- */
+
+/** FPS mesuré sur une fenêtre glissante (45 échantillons, min 8 pour un calcul). */
+export function fpsFrom(win, t) {
+  win.push(t);
+  if (win.length > 45) win.shift();
+  return win.length < 8
+    ? 0
+    : (win.length - 1) * 1000 / (win.at(-1) - win[0]);
+}

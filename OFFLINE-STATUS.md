@@ -10,7 +10,8 @@ Toutes les dépendances fonctionnelles sont **précachées à l'installation du
 Service Worker** (`sw.js`, cache `ori-challenge-v25`, cache-first) :
 
 - **Shell** : `/`, `index.html`, `manifest.json`, 4 icônes PNG.
-- **Styles** : les 7 fichiers `styles/*.css`.
+- **Styles** : `styles/app.css` — bundle des 7 feuilles généré par `build.js`
+  (7 requêtes → 1).
 - **Modules** : les modules JS `modules/*.js`, dont le gestionnaire de focus
   des dialogues `modal.js`, l’état de fraîcheur de pose et le Worker MediaPipe.
 - **MediaPipe versionné localement** (`vendor/mediapipe/0.10.14/`, 24,8 Mo,
@@ -44,8 +45,10 @@ C'est un **embellissement typographique seul** :
   (`Promise.allSettled`). Un échec isolé (quota, 404) **ne bloque pas**
   l'installation du SW ; le runtime cache de rattrapage (fetch handler) couvre
   les manques à la première navigation en ligne.
-- **Mise à jour** : version de cache `ori-challenge-v25` + `skipWaiting` ;
-  les caches obsolètes sont purgés à l'activation.
+- **Mise à jour** : version de cache **calculée automatiquement** par
+  `build.js` (empreinte sha256 du contenu des sources → `ori-challenge-v<hash>`, plus aucun bump manuel « v25 ») + `skipWaiting` ; les caches
+  obsolètes sont purgés à l'activation. `sw.js` est un artefact généré :
+  éditer `sw.template.js` puis lancer `npm run build` (CI : `build:check`).
 - **Blobs et réponses privées** : jamais cachés (pas de cache de données
   utilisateur) — c'est voulu.
 - Quota : ~25 Mo de shell + ~25 Mo de vidéos en IndexedDB → bien en-deçà des

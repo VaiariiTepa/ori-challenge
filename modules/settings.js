@@ -13,7 +13,7 @@ import {
   getCalibration, clearCalibration,
   getName, setName,
   getHistory,
-  clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
+  clearHistory, clearVideos, getVideoStorageUsage, getStorageEstimate, formatBytes,
   exportStatsPayload, importStatsPayload, purgeAllData
 } from './storage.js';
 import { updatePackTriggers } from './packs.js';
@@ -88,7 +88,15 @@ async function renderStorageUsage() {
   if (!el) return;
   try {
     const usage = await getVideoStorageUsage();
-    el.textContent = `Vidéos : ${usage.count} · ${formatBytes(usage.bytes)} utilisés (limite automatique : 5 vidéos)`;
+    let text = `Vidéos : ${usage.count} · ${formatBytes(usage.bytes)} utilisés (limite automatique : 5 vidéos)`;
+    // P4 : estimation usage/quota globale du navigateur (utile si les vidéos
+    // approchent de la limite — l'éviction est alors possible).
+    const estimate = await getStorageEstimate();
+    if (estimate?.quota) {
+      const pct = Math.round((estimate.usage / estimate.quota) * 100);
+      text += ` · Stockage : ${formatBytes(estimate.usage)} / ${formatBytes(estimate.quota)} (${pct}%)`;
+    }
+    el.textContent = text;
   } catch {
     el.textContent = 'Vidéos : stockage indisponible sur ce navigateur.';
   }

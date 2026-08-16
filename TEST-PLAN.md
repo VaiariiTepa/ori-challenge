@@ -345,11 +345,18 @@ La version affichée a **une seule source de vérité** : `VERSION` dans `module
    ```
    ⚠️ **Oubli fréquent** : le test échoue si ce fallback diverge de `VERSION`.
 
-3. **`sw.js`** — bumper le cache **dès qu'un fichier du SHELL change** (modules, CSS, index.html, manifest.json, icônes) :
-   ```js
-   const CACHE = 'ori-challenge-v25';   // vN → vN+1
+3. **`sw.js`** — **plus de bump manuel** : le cache est calculé automatiquement
+   par `build.js` (empreinte sha256 du contenu des sources). Après tout
+   changement de module/CSS/index.html, régénérer les artefacts :
+   ```bash
+   npm run build        # régénère sw.js + styles/app.css (bundle CSS 7→1)
    ```
-   → `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs reçoivent les fichiers à jour. Sans bump, le SW sert les anciens fichiers en cache-first.
+   → `CACHE = 'ori-challenge-v<hash>'` change dès qu'un fichier source change ;
+   `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs
+   reçoivent les fichiers à jour. `sw.js` est un **artefact généré** : éditer
+   `sw.template.js` pour la logique SW, jamais `sw.js` directement.
+   La CI (`.github/workflows/test.yml`) bloque si `npm run build` n'a pas été
+   lancé (`build:check` échoue).
 
 4. **Vérification automatisée** (serveur XAMPP actif) :
    ```bash

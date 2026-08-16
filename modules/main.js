@@ -6,7 +6,7 @@
 
 import { state, MODES } from './state.js';
 import { router } from './router.js';
-import { getSettings, getRecord, getHistory, defaultMetricKey } from './storage.js';
+import { getSettings, getRecord, getHistory, defaultMetricKey, requestPersistentStorage } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
@@ -210,6 +210,10 @@ function init() {
   // le premier appel audio arrive après le countdown (hors geste), sans unlock
   // la session démarre muette et playTrack se tait sans garde-fou.
   unlockAudio();
+
+  // P4 : demande le stockage persistant (les vidéos IndexedDB ne doivent pas
+  // être évincées sous pression de quota). Silencieux si refusé/non supporté.
+  void requestPersistentStorage();
 
   renderHome();
   renderDaily();

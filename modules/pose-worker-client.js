@@ -11,6 +11,7 @@ export class PoseWorkerClient {
     this.pending = false;
     this.token = 0;
     this.droppedFrames = 0;
+    this.sentAt = 0; // horloge d'envoi (durée aller-retour pour les métriques)
     this.closed = false;
     this._readyResolve = null;
     this._readyReject = null;
@@ -49,7 +50,9 @@ export class PoseWorkerClient {
     }
     if (data.type === 'result') {
       this.pending = false;
-      this.onResult?.(data);
+      // sentAt : horloge d'envoi — le consommateur (scheduler) mesure la durée
+      // aller-retour worker comme coût d'inférence (métriques p50/p95).
+      this.onResult?.({ ...data, sentAt: this.sentAt });
       return;
     }
     if (data.type === 'frame-error') {
@@ -77,6 +80,7 @@ export class PoseWorkerClient {
       return false;
     }
     this.pending = true;
+    this.sentAt = performance && performance.now ? performance.now() : Date.now();
     try {
       const bitmap = await createImageBitmap(video);
       if (!this.worker || this.closed) {
