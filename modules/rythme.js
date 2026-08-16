@@ -16,8 +16,9 @@ import {
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
-  setLastLandmarks, drawSkeleton, getCameraState
+  setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
+import { ghost } from './ghost.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
@@ -352,6 +353,22 @@ function drawOverlay(isCalibrating = false) {
     fit: getCameraState().fit || 'cover',
     mirrored: false
   }, { isCalibrating });
+
+  // Silhouette fantôme néon (Mode Ghost)
+  if (runRunning) {
+    const elapsedSec = (Date.now() - rythme.startAt) / 1000;
+    const ghostState = ghost.update(elapsedSec, counter.count, lm);
+    if (ghostState && ghostState.landmarks) {
+      drawGhostSkeleton(ctx, ghostState.landmarks, {
+        sourceWidth: video.videoWidth,
+        sourceHeight: video.videoHeight,
+        width: r.width,
+        height: r.height,
+        fit: getCameraState().fit || 'cover',
+        mirrored: false
+      }, { delta: ghostState.delta });
+    }
+  }
 }
 
 function setCalStatus(msg, isErr = false) {
@@ -567,6 +584,7 @@ function startRythmeRun() {
   setPwaSessionActive(true);
   runFinishing = false;
   resetLiveCombo();
+  ghost.init('rythme', metricKeyOf({ mode: 'rythme', duration: rythme.duration }), rythme.duration);
   setVisibilityActive(true);
   startRythmeLoop();
   // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
@@ -625,6 +643,8 @@ function tickRythme(t) {
   }
 
   // Squelette néon géré par paintRec() pendant le run
+
+  drawOverlay();
 
   // Score
   const count = counter.count;

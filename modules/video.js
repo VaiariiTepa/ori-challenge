@@ -634,6 +634,94 @@ function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
   ctx.restore();
 }
 
+/**
+ * Dessine la silhouette fantôme holographique néon (Mode Ghost de record)
+ */
+function drawGhostSkeleton(ctx, lm, tfOrBox, opts = {}) {
+  if (!ctx || !lm) return;
+  const { delta = 0 } = opts;
+  let tf;
+  if (tfOrBox && typeof tfOrBox.scale === 'number') {
+    tf = tfOrBox;
+  } else {
+    const box = tfOrBox || {};
+    tf = computeVideoTransform({
+      sourceWidth: video.videoWidth || box.sourceWidth || 1,
+      sourceHeight: video.videoHeight || box.sourceHeight || 1,
+      boxWidth: box.width ?? box.boxWidth ?? 1,
+      boxHeight: box.height ?? box.boxHeight ?? 1,
+      fit: box.fit || FIT.CONTAIN,
+      mirrored: box.mirrored !== undefined ? box.mirrored : (box.mirror ?? mirror)
+    });
+  }
+
+  const P = (i) => (lm[i] ? { ...mapLandmark(lm[i], tf), vis: lm[i].visibility ?? 1 } : null);
+
+  const nose = P(0), ls = P(11), rs = P(12), le = P(13), re = P(14), lw = P(15), rw = P(16);
+  const lh = P(23), rh = P(24), lk = P(25), rk = P(26), la = P(27), ra = P(28);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.55;
+
+  const connections = [
+    [ls, rs], [ls, le], [le, lw], [rs, re], [re, rw],
+    [ls, lh], [rs, rh], [lh, rh],
+    [lh, lk], [lk, la], [rh, rk], [rk, ra]
+  ];
+
+  // Lignes néon dorées translucides
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([4, 4]); // Effet hologramme pointillé subtil
+  ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
+  ctx.shadowColor = '#FFD700';
+  ctx.shadowBlur = 12;
+
+  ctx.beginPath();
+  for (const [p1, p2] of connections) {
+    if (p1 && p2 && p1.vis > 0.35 && p2.vis > 0.35) {
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Hanches du fantôme (ligne ambre)
+  if (lh && rh && lh.vis > 0.35 && rh.vis > 0.35) {
+    ctx.beginPath();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#FFA500';
+    ctx.shadowColor = '#FFA500';
+    ctx.shadowBlur = 10;
+    ctx.moveTo(lh.x, lh.y);
+    ctx.lineTo(rh.x, rh.y);
+    ctx.stroke();
+  }
+
+  // Tête du fantôme + Badge delta
+  if (nose && nose.vis > 0.35) {
+    ctx.beginPath();
+    ctx.arc(nose.x, nose.y, 10, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFD700';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Badge d'avance/retard en direct
+    const badgeText = delta >= 0 ? `👻 +${delta}` : `👻 ${delta}`;
+    const badgeColor = delta >= 0 ? '#22C55E' : '#EF4444';
+    ctx.font = 'bold 13px Archivo, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = badgeColor;
+    ctx.shadowColor = badgeColor;
+    ctx.shadowBlur = 6;
+    ctx.fillText(badgeText, nose.x, nose.y - 18);
+  }
+
+  ctx.restore();
+}
+
+
 let stopPromise = null; // P0.5.1 : stopRec idempotent — tous les appels partagent la même promesse
 
 function stopRec() {
@@ -735,6 +823,6 @@ export {
   openCamera, closeCamera, nextCamera,
   requestPortraitMode, cameraError, startRec, pauseRec, resumeRec, paintRec, stopRec,
   releaseRecordingBlob,
-  setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit,
+  setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState, applyMirror, applyCameraFit,
   buildCameraConstraintProfiles, resolveCameraFit
 };

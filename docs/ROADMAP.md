@@ -223,6 +223,20 @@ Finalisation, installation, robustesse.
 
 ---
 
+## 🎮 FEATURE 7 : GAMIFICATION, RÉTENTION, STORY CARD & GHOST MODE (v0.3.0)
+
+| # | Module | Fonctionnalité | Description |
+|---|--------|----------------|-------------|
+| 7.1 | `result-effects.js` | Compteur Odomètre | Défilement `easeOutCubic` en 800ms sur l'écran Résultat |
+| 7.2 | `stats.js` + `result-effects.js` | Grades Arcade | Tampon visuel `S+`, `S`, `A`, `B`, `C` avec titres honorifiques |
+| 7.3 | `result-effects.js` | Combo Live & Auras | Bannières in-run `✨ BON TEMPO`, `🔥 EN FEU`, `⚡ TAMURE LEGEND` et auras |
+| 7.4 | `stats.js` + `main.js` | Streak & Défi Quotidien | Calcul timezone `Pacific/Tahiti` + validation en direct |
+| 7.5 | `router.js` + `animations.css` | Shape Morphing Plein Écran | Expansion/rétraction fluide depuis les boutons Réglages, Stats et Historique |
+| 7.6 | `share.js` | Story Card 9:16 (Instant Flex) | Carte verticale 1080×1920 HD avec Grade Arcade, motifs néon et partage 1-clic |
+| 7.7 | `ghost.js` + `video.js` | Mode Ghost (Fantôme de Record) | Double néon holographique en direct calé sur la cadence du record personnel |
+
+---
+
 ## 📅 PLANNING RÉVISÉ
 
 ```

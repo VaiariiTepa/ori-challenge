@@ -98,12 +98,43 @@ Attribution automatique d'un rang avec titre honorifique polynésien :
    * Contraste des couleurs validé sur le thème sombre et clair (≥ 4.5:1).
    * Respect de `prefers-reduced-motion` : les animations complexes se désactivent proprement si l'utilisateur l'a configuré.
 3. **Optimisation GPU & Mobile** :
-   * Zéro fuite mémoire (`requestAnimationFrame` proprement nettoyé avec `cancelAnimationFrame`).
-   * Rendu CSS hardware-accelerated (`transform`, `opacity`, `filter`).
+   * Pas de reflow layout pendant les animations (utilisation exclusive de `transform`, `opacity`, `filter`).
+   * Zéro fuite de timers `requestAnimationFrame` lors du changement d'écran.
 
 ---
 
-## 7. 🧪 Validation & Tests
+## 7. 📸 Story Card 9:16 (Partage Instant Flex)
+
+* **Module** : `modules/share.js` (`generateShareCard`, `shareCard`).
+* **Format Haute Définition** : `1080 × 1920 px` (ratio 9:16 standard Stories Instagram, TikTok, Snapchat et WhatsApp).
+* **Composition Graphique** :
+  * Dégradé luxueux sombre néon avec vagues géométriques polynésiennes (motifs Tiki abstraits).
+  * **Grade Arcade géant** estampillé au centre avec couleur thématique et lueur néon.
+  * **Score géant + Unité** avec ombre portée lumineuse.
+  * **Cartes de statistiques** : Cadence moyenne (`X.X t/s`), Régularité (`XX%`), Temps dansé (`XXs`).
+  * **Mention Record Battu** : Badge doré clignotant si nouveau record personnel.
+  * **Personnalisation** : Nom du danseur, date locale, hashtag officiel et sticker d'appel à l'action.
+* **Partage 1-clic** :
+  * `navigator.share({ files: [pngFile] })` ouvrant directement le tiroir natif mobile.
+  * Fallback téléchargement direct PNG sur desktop ou navigateurs restreints.
+
+---
+
+## 8. 👻 Mode Ghost / Fantôme de Record (Battez votre double)
+
+* **Module** : `modules/ghost.js` & `modules/video.js` (`drawGhostSkeleton`).
+* **Principe** :
+  * En mode Challenge et Rythmé, si l'utilisateur possède un record personnel (ou une cadence cible), un **fantôme néon holographique doré** danse en direct sur l'écran.
+  * Le fantôme simule un mouvement cinématique parfait de *fa'arapu* orbital calé rigoureusement sur la cadence du record à battre.
+* **Rendu Visuel** :
+  * Squelette semi-transparent (`globalAlpha: 0.55`) en néon doré avec lignes pointillées holographiques (`setLineDash([4, 4])`) et halo ambré.
+  * **Badge Delta en temps réel** : Affiché au-dessus de la tête du fantôme (`👻 +3` en vert émeraude si le joueur a de l'avance, `👻 -2` en rouge s'il a du retard).
+* **Contrôle Utilisateur** :
+  * Toggle dédié dans l'écran des Réglages : *« Fantôme de record »* (`getSettings().ghostMode`).
+
+---
+
+## 9. 🧪 Validation & Tests
 
 * `npm run lint:modules` : 100% validé sur les 33 modules.
 * `python tests/audit-css.py` : 257 classes définies, 27 keyframes, **0 classe morte, 0 classe non définie**.

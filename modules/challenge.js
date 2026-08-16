@@ -14,8 +14,9 @@ import {
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
-  setLastLandmarks, drawSkeleton, getCameraState
+  setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
+import { ghost } from './ghost.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
@@ -333,7 +334,7 @@ function drawOverlay() {
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
   if (!lm) return;
-  // Box en coordonnées CSS (la vidéo est en object-fit:cover → alignée au conteneur)
+  // Squelette réel du joueur
   drawSkeleton(ctx, lm, {
     sourceWidth: video.videoWidth,
     sourceHeight: video.videoHeight,
@@ -342,6 +343,22 @@ function drawOverlay() {
     fit: getCameraState().fit || 'cover',
     mirrored: false // le miroir front est déjà appliqué via CSS scaleX sur la vidéo + le canvas
   }, { isCalibrating: calibrationPhase === 'learning' || calibrationPhase === 'done' });
+
+  // Silhouette fantôme néon (Mode Ghost calé sur le record personnel)
+  if (runRunning && session) {
+    const elapsedSec = (Date.now() - session.startAt) / 1000;
+    const ghostState = ghost.update(elapsedSec, counter.count, lm);
+    if (ghostState && ghostState.landmarks) {
+      drawGhostSkeleton(ctx, ghostState.landmarks, {
+        sourceWidth: video.videoWidth,
+        sourceHeight: video.videoHeight,
+        width: r.width,
+        height: r.height,
+        fit: getCameraState().fit || 'cover',
+        mirrored: false
+      }, { delta: ghostState.delta });
+    }
+  }
 }
 
 function tickCalibration(t) {
@@ -520,6 +537,7 @@ function startRun() {
   setPwaSessionActive(true);
   runFinishing = false;
   resetLiveCombo();
+  ghost.init('challenge', session.metricKey, session.duration);
   setVisibilityActive(true);
   startRunLoop();
 }

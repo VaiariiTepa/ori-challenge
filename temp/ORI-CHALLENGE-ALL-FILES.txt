@@ -1,12 +1,12 @@
 ==============================================================================
 ORI-CHALLENGE — ASSEMBLAGE UNIQUE DE TOUS LES FICHIERS (état final)
-Généré le 2026-08-15 20:22
+Généré le 2026-08-15 20:44
 Racine : C:\xampp\htdocs\ori-challenge
 Assemblage unique de TOUS les fichiers texte (code + docs + tests), préfixés de
 leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task, images, audio).
 ==============================================================================
 
-### INDEX DES FICHIERS (121)
+### INDEX DES FICHIERS (122)
   .gitattributes
   .github/workflows/test.yml
   .gitignore
@@ -128,6 +128,7 @@ leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task
   vendor/mediapipe/0.10.14/vision_bundle.mjs
   vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.js
   vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.js
+  modules/ghost.js
 
 ##############################################################################
 ### FICHIER : .gitattributes
@@ -5145,6 +5146,20 @@ Finalisation, installation, robustesse.
 
 ---
 
+## 🎮 FEATURE 7 : GAMIFICATION, RÉTENTION, STORY CARD & GHOST MODE (v0.3.0)
+
+| # | Module | Fonctionnalité | Description |
+|---|--------|----------------|-------------|
+| 7.1 | `result-effects.js` | Compteur Odomètre | Défilement `easeOutCubic` en 800ms sur l'écran Résultat |
+| 7.2 | `stats.js` + `result-effects.js` | Grades Arcade | Tampon visuel `S+`, `S`, `A`, `B`, `C` avec titres honorifiques |
+| 7.3 | `result-effects.js` | Combo Live & Auras | Bannières in-run `✨ BON TEMPO`, `🔥 EN FEU`, `⚡ TAMURE LEGEND` et auras |
+| 7.4 | `stats.js` + `main.js` | Streak & Défi Quotidien | Calcul timezone `Pacific/Tahiti` + validation en direct |
+| 7.5 | `router.js` + `animations.css` | Shape Morphing Plein Écran | Expansion/rétraction fluide depuis les boutons Réglages, Stats et Historique |
+| 7.6 | `share.js` | Story Card 9:16 (Instant Flex) | Carte verticale 1080×1920 HD avec Grade Arcade, motifs néon et partage 1-clic |
+| 7.7 | `ghost.js` + `video.js` | Mode Ghost (Fantôme de Record) | Double néon holographique en direct calé sur la cadence du record personnel |
+
+---
+
 ## 📅 PLANNING RÉVISÉ
 
 ```
@@ -6284,12 +6299,43 @@ Attribution automatique d'un rang avec titre honorifique polynésien :
    * Contraste des couleurs validé sur le thème sombre et clair (≥ 4.5:1).
    * Respect de `prefers-reduced-motion` : les animations complexes se désactivent proprement si l'utilisateur l'a configuré.
 3. **Optimisation GPU & Mobile** :
-   * Zéro fuite mémoire (`requestAnimationFrame` proprement nettoyé avec `cancelAnimationFrame`).
-   * Rendu CSS hardware-accelerated (`transform`, `opacity`, `filter`).
+   * Pas de reflow layout pendant les animations (utilisation exclusive de `transform`, `opacity`, `filter`).
+   * Zéro fuite de timers `requestAnimationFrame` lors du changement d'écran.
 
 ---
 
-## 7. 🧪 Validation & Tests
+## 7. 📸 Story Card 9:16 (Partage Instant Flex)
+
+* **Module** : `modules/share.js` (`generateShareCard`, `shareCard`).
+* **Format Haute Définition** : `1080 × 1920 px` (ratio 9:16 standard Stories Instagram, TikTok, Snapchat et WhatsApp).
+* **Composition Graphique** :
+  * Dégradé luxueux sombre néon avec vagues géométriques polynésiennes (motifs Tiki abstraits).
+  * **Grade Arcade géant** estampillé au centre avec couleur thématique et lueur néon.
+  * **Score géant + Unité** avec ombre portée lumineuse.
+  * **Cartes de statistiques** : Cadence moyenne (`X.X t/s`), Régularité (`XX%`), Temps dansé (`XXs`).
+  * **Mention Record Battu** : Badge doré clignotant si nouveau record personnel.
+  * **Personnalisation** : Nom du danseur, date locale, hashtag officiel et sticker d'appel à l'action.
+* **Partage 1-clic** :
+  * `navigator.share({ files: [pngFile] })` ouvrant directement le tiroir natif mobile.
+  * Fallback téléchargement direct PNG sur desktop ou navigateurs restreints.
+
+---
+
+## 8. 👻 Mode Ghost / Fantôme de Record (Battez votre double)
+
+* **Module** : `modules/ghost.js` & `modules/video.js` (`drawGhostSkeleton`).
+* **Principe** :
+  * En mode Challenge et Rythmé, si l'utilisateur possède un record personnel (ou une cadence cible), un **fantôme néon holographique doré** danse en direct sur l'écran.
+  * Le fantôme simule un mouvement cinématique parfait de *fa'arapu* orbital calé rigoureusement sur la cadence du record à battre.
+* **Rendu Visuel** :
+  * Squelette semi-transparent (`globalAlpha: 0.55`) en néon doré avec lignes pointillées holographiques (`setLineDash([4, 4])`) et halo ambré.
+  * **Badge Delta en temps réel** : Affiché au-dessus de la tête du fantôme (`👻 +3` en vert émeraude si le joueur a de l'avance, `👻 -2` en rouge s'il a du retard).
+* **Contrôle Utilisateur** :
+  * Toggle dédié dans l'écran des Réglages : *« Fantôme de record »* (`getSettings().ghostMode`).
+
+---
+
+## 9. 🧪 Validation & Tests
 
 * `npm run lint:modules` : 100% validé sur les 33 modules.
 * `python tests/audit-css.py` : 257 classes définies, 27 keyframes, **0 classe morte, 0 classe non définie**.
@@ -6898,6 +6944,17 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
       </div>
 
       <div class="config-section">
+        <label class="config-label">Expérience & Défi</label>
+        <div class="settings-row">
+          <div class="config-row-text">
+            <span class="config-row-title">Fantôme de record (Ghost)</span>
+            <span class="config-row-sub">Silhouette néon calée sur ton meilleur score</span>
+          </div>
+          <button class="toggle" id="set-ghost" role="switch" aria-checked="true" aria-label="Fantôme de record"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
         <label class="config-label">Accessibilité</label>
         <div class="settings-row">
           <span class="config-row-title">Réduire les animations</span>
@@ -7090,6 +7147,7 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
   <link rel="modulepreload" href="./modules/challenge.js">
   <link rel="modulepreload" href="./modules/confirm.js">
   <link rel="modulepreload" href="./modules/fun.js">
+  <link rel="modulepreload" href="./modules/ghost.js">
   <link rel="modulepreload" href="./modules/history.js">
   <link rel="modulepreload" href="./modules/magic.js">
   <link rel="modulepreload" href="./modules/modal.js">
@@ -7636,6 +7694,17 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
         <div class="settings-row">
           <span class="config-row-title">Boucle replay</span>
           <button class="toggle" id="set-loop" role="switch" aria-checked="true" aria-label="Boucle replay"></button>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Expérience & Défi</label>
+        <div class="settings-row">
+          <div class="config-row-text">
+            <span class="config-row-title">Fantôme de record (Ghost)</span>
+            <span class="config-row-sub">Silhouette néon calée sur ton meilleur score</span>
+          </div>
+          <button class="toggle" id="set-ghost" role="switch" aria-checked="true" aria-label="Fantôme de record"></button>
         </div>
       </div>
 
@@ -8898,8 +8967,9 @@ import {
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
-  setLastLandmarks, drawSkeleton, getCameraState
+  setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
+import { ghost } from './ghost.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
@@ -9217,7 +9287,7 @@ function drawOverlay() {
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
   if (!lm) return;
-  // Box en coordonnées CSS (la vidéo est en object-fit:cover → alignée au conteneur)
+  // Squelette réel du joueur
   drawSkeleton(ctx, lm, {
     sourceWidth: video.videoWidth,
     sourceHeight: video.videoHeight,
@@ -9226,6 +9296,22 @@ function drawOverlay() {
     fit: getCameraState().fit || 'cover',
     mirrored: false // le miroir front est déjà appliqué via CSS scaleX sur la vidéo + le canvas
   }, { isCalibrating: calibrationPhase === 'learning' || calibrationPhase === 'done' });
+
+  // Silhouette fantôme néon (Mode Ghost calé sur le record personnel)
+  if (runRunning && session) {
+    const elapsedSec = (Date.now() - session.startAt) / 1000;
+    const ghostState = ghost.update(elapsedSec, counter.count, lm);
+    if (ghostState && ghostState.landmarks) {
+      drawGhostSkeleton(ctx, ghostState.landmarks, {
+        sourceWidth: video.videoWidth,
+        sourceHeight: video.videoHeight,
+        width: r.width,
+        height: r.height,
+        fit: getCameraState().fit || 'cover',
+        mirrored: false
+      }, { delta: ghostState.delta });
+    }
+  }
 }
 
 function tickCalibration(t) {
@@ -9404,6 +9490,7 @@ function startRun() {
   setPwaSessionActive(true);
   runFinishing = false;
   resetLiveCombo();
+  ghost.init('challenge', session.metricKey, session.duration);
   setVisibilityActive(true);
   startRunLoop();
 }
@@ -14495,8 +14582,9 @@ import {
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
-  setLastLandmarks, drawSkeleton, getCameraState
+  setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
+import { ghost } from './ghost.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
 import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
@@ -14831,6 +14919,22 @@ function drawOverlay(isCalibrating = false) {
     fit: getCameraState().fit || 'cover',
     mirrored: false
   }, { isCalibrating });
+
+  // Silhouette fantôme néon (Mode Ghost)
+  if (runRunning) {
+    const elapsedSec = (Date.now() - rythme.startAt) / 1000;
+    const ghostState = ghost.update(elapsedSec, counter.count, lm);
+    if (ghostState && ghostState.landmarks) {
+      drawGhostSkeleton(ctx, ghostState.landmarks, {
+        sourceWidth: video.videoWidth,
+        sourceHeight: video.videoHeight,
+        width: r.width,
+        height: r.height,
+        fit: getCameraState().fit || 'cover',
+        mirrored: false
+      }, { delta: ghostState.delta });
+    }
+  }
 }
 
 function setCalStatus(msg, isErr = false) {
@@ -15046,6 +15150,7 @@ function startRythmeRun() {
   setPwaSessionActive(true);
   runFinishing = false;
   resetLiveCombo();
+  ghost.init('rythme', metricKeyOf({ mode: 'rythme', duration: rythme.duration }), rythme.duration);
   setVisibilityActive(true);
   startRythmeLoop();
   // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
@@ -15104,6 +15209,8 @@ function tickRythme(t) {
   }
 
   // Squelette néon géré par paintRec() pendant le run
+
+  drawOverlay();
 
   // Score
   const count = counter.count;
@@ -15725,6 +15832,7 @@ function renderSettings() {
   setToggle('set-record-replay', s.recordReplay !== false);
   setToggle('set-motion', s.reducedMotion);
   setToggle('set-dark', s.darkMode !== false);
+  setToggle('set-ghost', s.ghostMode !== false);
   setRange('set-music-volume', Number(s.musicVolume ?? 0.9) * 100);
   setRange('set-effects-volume', Number(s.effectsVolume ?? 1) * 100);
   $('#set-name').value = getName();
@@ -15837,11 +15945,12 @@ function initSettings() {
   bindToggle('set-sound', (v) => saveSettings({ sound: v }));
   bindToggle('set-haptics', (v) => saveSettings({ haptics: v }));
   bindToggle('set-loop', (v) => saveSettings({ loopVideo: v }));
-  bindToggle('set-record-replay', (v) => saveSettings({ recordReplay: v }));
-  bindToggle('set-motion', (v) => saveSettings({ reducedMotion: v }));
-  bindToggle('set-dark', (v) => {
-    saveSettings({ darkMode: v });
-    document.documentElement.dataset.theme = v ? 'dark' : 'light';
+  bindToggle('set-record-replay', (on) => saveSettings({ recordReplay: on }));
+  bindToggle('set-motion', (on) => saveSettings({ reducedMotion: on }));
+  bindToggle('set-ghost', (on) => saveSettings({ ghostMode: on }));
+  bindToggle('set-dark', (on) => {
+    saveSettings({ darkMode: on });
+    document.documentElement.dataset.theme = on ? 'dark' : 'light';
   });
 
   $('#set-music-volume')?.addEventListener('input', (e) => {
@@ -15991,11 +16100,12 @@ export { initSettings, renderSettings, applySettingsEffects, VERSION };
 
 import { recording } from './video.js';
 import { getName } from './storage.js';
+import { arcadeRank } from './stats.js';
 
 const MODE_META = {
-  challenge: { label: 'Ori Challenge', icon: '🏆', color: '#E11D48' },
-  fun:       { label: 'Fun',           icon: '😂', color: '#FB7185' },
-  rythme:    { label: 'Rythmé',        icon: '🎵', color: '#8B5CF6' }
+  challenge: { label: 'Ori Challenge', icon: '🏆', color: '#FF2E7E', grad: ['#FF2E7E', '#FF8A00'] },
+  fun:       { label: 'Mode Fun',      icon: '😂', color: '#FB7185', grad: ['#FB7185', '#F43F5E'] },
+  rythme:    { label: 'Mode Rythmé',   icon: '🎵', color: '#00F0FF', grad: ['#00F0FF', '#8B5CF6'] }
 };
 
 function fmtDate(d) {
@@ -16004,77 +16114,188 @@ function fmtDate(d) {
   } catch { return ''; }
 }
 
-/** Génère une carte PNG stylisée (900×1280) à partir du résultat de session */
+/**
+ * Génère une Story Card PNG 9:16 haute définition (1080×1920)
+ * Optimisée pour Instagram Stories, TikTok, Snapchat et WhatsApp Status.
+ */
 function generateShareCard(result) {
   const meta = MODE_META[result.mode] || MODE_META.challenge;
+  const rank = arcadeRank(result);
   const canvas = document.createElement('canvas');
-  canvas.width = 900;
-  canvas.height = 1280;
+  canvas.width = 1080;
+  canvas.height = 1920;
   const ctx = canvas.getContext('2d');
 
-  // Fond sombre avec dégradé
-  const grad = ctx.createLinearGradient(0, 0, 0, 1280);
-  grad.addColorStop(0, '#0A0A0A');
-  grad.addColorStop(1, '#1A0A1A');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 900, 1280);
+  // 1. Fond sombre luxueux avec dégradé spectral
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 1920);
+  bgGrad.addColorStop(0, '#060309');
+  bgGrad.addColorStop(0.5, '#120718');
+  bgGrad.addColorStop(1, '#08030D');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 1080, 1920);
 
-  // Halo primaire
-  ctx.beginPath();
-  ctx.arc(450, 300, 360, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(225,29,72,0.12)';
-  ctx.fill();
+  // 2. Halos lumineux d'ambiance néon
+  const glow1 = ctx.createRadialGradient(540, 480, 50, 540, 480, 500);
+  glow1.addColorStop(0, 'rgba(255, 46, 126, 0.22)');
+  glow1.addColorStop(1, 'rgba(255, 46, 126, 0)');
+  ctx.fillStyle = glow1;
+  ctx.fillRect(0, 0, 1080, 1920);
 
-  // Mode + icône
-  ctx.font = 'bold 36px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = meta.color;
-  ctx.textAlign = 'center';
-  ctx.fillText(`${meta.icon} ${meta.label}`, 450, 150);
+  const glow2 = ctx.createRadialGradient(540, 1100, 40, 540, 1100, 450);
+  glow2.addColorStop(0, `${rank.color}26`); // 15% opacité
+  glow2.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow2;
+  ctx.fillRect(0, 0, 1080, 1920);
 
-  // Score géant
-  ctx.font = '850 260px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#FAFAFA';
-  ctx.fillText(String(Math.round(result.score)), 450, 560);
-
-  // Unité
-  ctx.font = '500 44px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#A3A3A3';
-  ctx.fillText(result.metric === 'peak' ? 'tours/s (max)' : result.mode === 'fun' ? 'points Fun' : 'fa’arapu', 450, 640);
-
-  // Séparateur
-  ctx.beginPath();
-  ctx.moveTo(300, 700);
-  ctx.lineTo(600, 700);
-  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  // 3. Motifs polynésiens géométriques d'arrière-plan (Vagues Tiki abstraites)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
   ctx.lineWidth = 2;
+  for (let y = 100; y < 1920; y += 180) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 1080; x += 120) {
+      ctx.quadraticCurveTo(x + 30, y - 25, x + 60, y);
+      ctx.quadraticCurveTo(x + 90, y + 25, x + 120, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4. Header : Nom de l'app + date
+  ctx.textAlign = 'center';
+  ctx.font = '800 38px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.letterSpacing = '2px';
+  ctx.fillText('🌺 ORI CHALLENGE • FA\'ARAPU', 540, 140);
+
+  // 5. Badge du Mode
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.beginPath();
+  ctx.roundRect(360, 180, 360, 60, 30);
+  ctx.fill();
+  ctx.strokeStyle = meta.color;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Cadence + régularité
-  ctx.font = '600 32px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#FAFAFA';
-  ctx.fillText(`Cadence : ${(result.avg ?? 0).toFixed(1)} tours/s`, 450, 770);
-  ctx.fillText(`Régularité : ${Math.round((result.reg ?? 0) * 100)}%`, 450, 830);
+  ctx.font = '700 26px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = meta.color;
+  ctx.fillText(`${meta.icon} ${meta.label.toUpperCase()}`, 540, 220);
 
-  // Footer — nom du danseur (texte canvas : aucun risque d'injection HTML)
-  const name = (getName() || 'Danseur').slice(0, 20);
-  ctx.font = '600 28px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#FAFAFA';
-  ctx.fillText(`Bravo ${name} !`, 450, 1130);
-  ctx.font = '500 26px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#A3A3A3';
-  ctx.fillText('Ori Challenge • Fa’arapu', 450, 1180);
-  ctx.font = '400 22px Archivo, system-ui, sans-serif';
-  ctx.fillText(fmtDate(result.date), 450, 1220);
+  // 6. Grade Arcade Géant (Stamp)
+  ctx.save();
+  ctx.translate(540, 430);
+  ctx.rotate(-0.04); // Légère inclinaison dynamique -2.5°
+
+  // Boîte du grade
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.strokeStyle = rank.color;
+  ctx.lineWidth = 5;
+  ctx.shadowColor = rank.color;
+  ctx.shadowBlur = 30;
+  ctx.beginPath();
+  ctx.roundRect(-160, -90, 320, 180, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Texte du rang (S+, S, A, B, C)
+  ctx.font = '900 110px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = rank.color;
+  ctx.shadowBlur = 15;
+  ctx.fillText(rank.rank, 0, 35);
+
+  // Titre honorifique sous le badge
+  ctx.restore();
+  ctx.font = '800 34px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = rank.color;
+  ctx.fillText(rank.title.toUpperCase(), 540, 580);
+
+  // 7. Score Central Géant
+  const scoreVal = result.metric === 'peak' ? Number(result.score).toFixed(1) : String(Math.round(result.score));
+  ctx.font = '900 240px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+  ctx.shadowBlur = 25;
+  ctx.fillText(scoreVal, 540, 890);
+  ctx.shadowBlur = 0;
+
+  // Unité
+  const unitLabel = result.metric === 'peak' ? 'TOURS / S (MAX)' : result.mode === 'fun' ? 'POINTS FUN' : 'FA\'ARAPU';
+  ctx.font = '800 42px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FF8A00';
+  ctx.fillText(unitLabel, 540, 960);
+
+  // 8. Cartes Stats Secondaires (Cadence, Régularité, Durée)
+  const statsY = 1080;
+  const cards = [
+    { label: 'CADENCE', val: `${(result.avg ?? 0).toFixed(1)} t/s` },
+    { label: 'RÉGULARITÉ', val: `${Math.round((result.reg ?? 0) * 100)}%` },
+    { label: 'TEMPS', val: `${Math.round((result.duration ?? 15000) / 1000)}s` }
+  ];
+
+  cards.forEach((c, idx) => {
+    const cx = 220 + idx * 320;
+    // Carte fond
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 135, statsY, 270, 160, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    // Label
+    ctx.font = '700 22px Archivo, system-ui, sans-serif';
+    ctx.fillStyle = '#A1A1AA';
+    ctx.fillText(c.label, cx, statsY + 50);
+
+    // Valeur
+    ctx.font = '850 42px Archivo, system-ui, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(c.val, cx, statsY + 115);
+  });
+
+  // 9. Mention spéciale si record battu
+  if (result.recordBreak) {
+    ctx.font = '850 36px Archivo, system-ui, sans-serif';
+    ctx.fillStyle = '#FFD700';
+    ctx.shadowColor = 'rgba(255, 215, 0, 0.6)';
+    ctx.shadowBlur = 15;
+    ctx.fillText('🏆 NOUVEAU RECORD PERSONNEL !', 540, 1340);
+    ctx.shadowBlur = 0;
+  }
+
+  // 10. Footer Personnalisé & Signature
+  const name = (getName() || 'Danseur').slice(0, 25);
+  ctx.font = '700 36px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(`Danseur : ${name}`, 540, 1650);
+
+  ctx.font = '500 28px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#A1A1AA';
+  ctx.fillText(`${fmtDate(result.date)} • Prêt pour le Heiva 🌴`, 540, 1705);
+
+  // Sticker bas de page
+  ctx.fillStyle = 'rgba(255, 46, 126, 0.15)';
+  ctx.beginPath();
+  ctx.roundRect(290, 1760, 500, 60, 30);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 46, 126, 0.4)';
+  ctx.stroke();
+
+  ctx.font = '800 24px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FF2E7E';
+  ctx.fillText('TAG @ORICHALLENGE EN STORY 📸', 540, 1800);
 
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/png');
   });
 }
 
-/** Partage une carte PNG via Web Share (fallback download) */
+/** Partage une Story Card PNG 9:16 via Web Share (fallback download) */
 async function shareCard(result) {
   const blob = await generateShareCard(result);
-  const file = new File([blob], `oricha-${result.mode}-${result.score}.png`, { type: 'image/png' });
+  const file = new File([blob], `ori-challenge-story-${Date.now()}.png`, { type: 'image/png' });
   return shareFiles([{ file, name: file.name }]);
 }
 
@@ -17778,6 +17999,94 @@ function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
   ctx.restore();
 }
 
+/**
+ * Dessine la silhouette fantôme holographique néon (Mode Ghost de record)
+ */
+function drawGhostSkeleton(ctx, lm, tfOrBox, opts = {}) {
+  if (!ctx || !lm) return;
+  const { delta = 0 } = opts;
+  let tf;
+  if (tfOrBox && typeof tfOrBox.scale === 'number') {
+    tf = tfOrBox;
+  } else {
+    const box = tfOrBox || {};
+    tf = computeVideoTransform({
+      sourceWidth: video.videoWidth || box.sourceWidth || 1,
+      sourceHeight: video.videoHeight || box.sourceHeight || 1,
+      boxWidth: box.width ?? box.boxWidth ?? 1,
+      boxHeight: box.height ?? box.boxHeight ?? 1,
+      fit: box.fit || FIT.CONTAIN,
+      mirrored: box.mirrored !== undefined ? box.mirrored : (box.mirror ?? mirror)
+    });
+  }
+
+  const P = (i) => (lm[i] ? { ...mapLandmark(lm[i], tf), vis: lm[i].visibility ?? 1 } : null);
+
+  const nose = P(0), ls = P(11), rs = P(12), le = P(13), re = P(14), lw = P(15), rw = P(16);
+  const lh = P(23), rh = P(24), lk = P(25), rk = P(26), la = P(27), ra = P(28);
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.55;
+
+  const connections = [
+    [ls, rs], [ls, le], [le, lw], [rs, re], [re, rw],
+    [ls, lh], [rs, rh], [lh, rh],
+    [lh, lk], [lk, la], [rh, rk], [rk, ra]
+  ];
+
+  // Lignes néon dorées translucides
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([4, 4]); // Effet hologramme pointillé subtil
+  ctx.strokeStyle = 'rgba(255, 215, 0, 0.75)';
+  ctx.shadowColor = '#FFD700';
+  ctx.shadowBlur = 12;
+
+  ctx.beginPath();
+  for (const [p1, p2] of connections) {
+    if (p1 && p2 && p1.vis > 0.35 && p2.vis > 0.35) {
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+    }
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Hanches du fantôme (ligne ambre)
+  if (lh && rh && lh.vis > 0.35 && rh.vis > 0.35) {
+    ctx.beginPath();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#FFA500';
+    ctx.shadowColor = '#FFA500';
+    ctx.shadowBlur = 10;
+    ctx.moveTo(lh.x, lh.y);
+    ctx.lineTo(rh.x, rh.y);
+    ctx.stroke();
+  }
+
+  // Tête du fantôme + Badge delta
+  if (nose && nose.vis > 0.35) {
+    ctx.beginPath();
+    ctx.arc(nose.x, nose.y, 10, 0, Math.PI * 2);
+    ctx.strokeStyle = '#FFD700';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    // Badge d'avance/retard en direct
+    const badgeText = delta >= 0 ? `👻 +${delta}` : `👻 ${delta}`;
+    const badgeColor = delta >= 0 ? '#22C55E' : '#EF4444';
+    ctx.font = 'bold 13px Archivo, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = badgeColor;
+    ctx.shadowColor = badgeColor;
+    ctx.shadowBlur = 6;
+    ctx.fillText(badgeText, nose.x, nose.y - 18);
+  }
+
+  ctx.restore();
+}
+
+
 let stopPromise = null; // P0.5.1 : stopRec idempotent — tous les appels partagent la même promesse
 
 function stopRec() {
@@ -17879,7 +18188,7 @@ export {
   openCamera, closeCamera, nextCamera,
   requestPortraitMode, cameraError, startRec, pauseRec, resumeRec, paintRec, stopRec,
   releaseRecordingBlob,
-  setLastLandmarks, drawSkeleton, getCameraState, applyMirror, applyCameraFit,
+  setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState, applyMirror, applyCameraFit,
   buildCameraConstraintProfiles, resolveCameraFit
 };
 
@@ -18261,7 +18570,7 @@ export { setVisibilityActive, isVisibilityPaused };
     "test:py": "python tests/audit-exports.py && python tests/audit-css.py && python tests/test-version.py && python tests/check-boot.py && python tests/audit-a11y-overlays.py && python tests/test-modal-flows.py && python tests/test-back-overlays.py && python tests/test-settings-effects.py && python tests/test-camera-failure.py && python tests/test-camera-portrait.py && python tests/test-history-ux.py && python tests/test-pack-scroll.py && python tests/test-pwa-install.py && python tests/test-visibility-pause.py && python tests/test-ux-visual.py && python tests/test-offline-first-launch.py",
     "test:e2e": "python tests/test-modal-flows.py && python tests/test-back-overlays.py && python tests/test-settings-effects.py && python tests/test-camera-failure.py && python tests/test-camera-portrait.py && python tests/test-history-ux.py && python tests/test-pack-scroll.py && python tests/test-pwa-install.py && python tests/test-back-full.py && python tests/test-fun-rythme-e2e.py && python tests/test-fun-fps-e2e.py && python tests/test-worker-cap.py && python tests/test-camera-resilience.py && python tests/test-ux-visual.py && python tests/test-offline-first-launch.py",
     "test:resilience": "python tests/test-camera-resilience.py",
-    "lint:modules": "node --check modules/transform.js && node --check modules/video.js && node --check modules/camera-controller.js && node --check modules/confirm.js && node --check modules/modal.js && node --check modules/modes.js && node --check modules/challenge.js && node --check modules/fun.js && node --check modules/rythme.js && node --check modules/magic.js && node --check modules/main.js && node --check modules/audio.js && node --check modules/storage.js && node --check modules/router.js && node --check modules/state.js && node --check modules/settings.js && node --check modules/history.js && node --check modules/stats.js && node --check modules/share.js && node --check modules/toast.js && node --check modules/pwa.js && node --check modules/views.js && node --check modules/onboarding.js && node --check modules/packs.js && node --check modules/calibration.js && node --check modules/pose-scheduler.js && node --check modules/pose-state.js && node --check modules/pose-worker.js && node --check modules/pose-worker-client.js && node --check modules/visibility-pause.js && node --check modules/session-core.js && node --check modules/pose-share.js && node --check modules/result-effects.js"
+    "lint:modules": "node --check modules/transform.js && node --check modules/video.js && node --check modules/camera-controller.js && node --check modules/confirm.js && node --check modules/modal.js && node --check modules/modes.js && node --check modules/challenge.js && node --check modules/fun.js && node --check modules/rythme.js && node --check modules/magic.js && node --check modules/main.js && node --check modules/audio.js && node --check modules/storage.js && node --check modules/router.js && node --check modules/state.js && node --check modules/settings.js && node --check modules/history.js && node --check modules/stats.js && node --check modules/share.js && node --check modules/toast.js && node --check modules/pwa.js && node --check modules/views.js && node --check modules/onboarding.js && node --check modules/packs.js && node --check modules/calibration.js && node --check modules/pose-scheduler.js && node --check modules/pose-state.js && node --check modules/pose-worker.js && node --check modules/pose-worker-client.js && node --check modules/visibility-pause.js && node --check modules/session-core.js && node --check modules/pose-share.js && node --check modules/result-effects.js && node --check modules/ghost.js"
   }
 }
 
@@ -25668,7 +25977,7 @@ html[data-motion="reduced"] *::after {
 // modification d'un module/CSS/HTML change ce hash → nouveau cache →
 // les caches obsolètes sont purgés à l'activation. Plus jamais de
 // bump manuel « v25 ».
-const CACHE = 'ori-challenge-v543db6481c';
+const CACHE = 'ori-challenge-v1c730f8ab8';
 const SHELL = [
   './',
   './index.html',
@@ -25681,6 +25990,7 @@ const SHELL = [
   './modules/challenge.js',
   './modules/confirm.js',
   './modules/fun.js',
+  './modules/ghost.js',
   './modules/history.js',
   './modules/magic.js',
   './modules/main.js',
@@ -32469,3 +32779,111 @@ if (typeof exports === 'object' && typeof module === 'object')
   module.exports = ModuleFactory;
 else if (typeof define === 'function' && define['amd'])
   define([], () => ModuleFactory);
+
+##############################################################################
+### FICHIER : modules/ghost.js
+##############################################################################
+/* ============================================================
+   ORI-CHALLENGE — GHOST / FANTÔME DE RECORD
+   Générateur cinématique de silhouette fantôme néon calée sur la
+   cadence et le score du record personnel pour un défi en direct.
+   ============================================================ */
+
+import { getRecord, defaultMetricKey, getSettings } from './storage.js';
+
+class GhostEngine {
+  constructor() {
+    this.enabled = true;
+    this.targetScore = 0;
+    this.targetCadence = 2.5; // Cadence par défaut (tours/s)
+    this.startAt = 0;
+    this.duration = 15000;
+  }
+
+  /** Initialise le fantôme pour un run donné */
+  init(mode, metricKey, durationMs) {
+    const s = getSettings();
+    this.enabled = s.ghostMode !== false;
+    this.duration = durationMs || 15000;
+    this.startAt = Date.now();
+
+    const rec = getRecord(mode, metricKey || defaultMetricKey(mode));
+    if (rec > 0) {
+      this.targetScore = rec;
+      this.targetCadence = Math.max(1.2, rec / (this.duration / 1000));
+    } else {
+      // Pas de record : cadence de référence motivante (2.2 tours/s)
+      this.targetScore = Math.round(2.2 * (this.duration / 1000));
+      this.targetCadence = 2.2;
+    }
+  }
+
+  /**
+   * Calcule les repères anatomiques du fantôme et l'écart (delta) en direct
+   * @param {number} elapsedSec - Temps écoulé en secondes
+   * @param {number} currentScore - Score actuel du danseur
+   * @param {Array} userLandmarks - Repères réels du danseur (pour ancrage)
+   */
+  update(elapsedSec, currentScore, userLandmarks = null) {
+    if (!this.enabled) return null;
+
+    const ghostScore = Math.min(this.targetScore, this.targetCadence * elapsedSec);
+    const delta = Math.round(currentScore - ghostScore);
+
+    // Angle de rotation orbitale des hanches (Fa'arapu)
+    const angle = elapsedSec * this.targetCadence * Math.PI * 2;
+    const radiusX = 0.045; // Amplitude latérale
+    const radiusY = 0.025; // Amplitude verticale
+
+    // Si on a les landmarks du joueur, on ancre le fantôme à côté ou par-dessus
+    let cx = 0.5;
+    let cy = 0.55;
+    let scale = 1.0;
+
+    if (userLandmarks && userLandmarks[23] && userLandmarks[24]) {
+      const lh = userLandmarks[23];
+      const rh = userLandmarks[24];
+      cx = (lh.x + rh.x) / 2;
+      cy = (lh.y + rh.y) / 2;
+    }
+
+    const hipOffsetDx = Math.cos(angle) * radiusX;
+    const hipOffsetDy = Math.sin(angle) * radiusY;
+
+    // Synthèse d'un squelette complet (33 points MediaPipe)
+    const ghostLm = new Array(33).fill(null);
+
+    // Tête & Épaules (stables et gracieuses)
+    ghostLm[0] = { x: cx, y: cy - 0.38, z: 0, visibility: 0.9 }; // Nez
+    ghostLm[11] = { x: cx - 0.12, y: cy - 0.28, z: 0, visibility: 0.9 }; // Épaule G
+    ghostLm[12] = { x: cx + 0.12, y: cy - 0.28, z: 0, visibility: 0.9 }; // Épaule D
+
+    // Bras (gestuelle tahitienne haute et souple)
+    ghostLm[13] = { x: cx - 0.22, y: cy - 0.24, z: 0, visibility: 0.9 }; // Coude G
+    ghostLm[14] = { x: cx + 0.22, y: cy - 0.24, z: 0, visibility: 0.9 }; // Coude D
+    ghostLm[15] = { x: cx - 0.26, y: cy - 0.32, z: 0, visibility: 0.9 }; // Poignet G
+    ghostLm[16] = { x: cx + 0.26, y: cy - 0.32, z: 0, visibility: 0.9 }; // Poignet D
+
+    // Hanches en rotation Fa'arapu
+    ghostLm[23] = { x: cx - 0.08 + hipOffsetDx, y: cy + hipOffsetDy, z: 0, visibility: 0.95 }; // Hanche G
+    ghostLm[24] = { x: cx + 0.08 + hipOffsetDx, y: cy - hipOffsetDy, z: 0, visibility: 0.95 }; // Hanche D
+
+    // Genoux fléchis en opposition
+    const kneeFlex = Math.sin(angle) * 0.015;
+    ghostLm[25] = { x: cx - 0.07, y: cy + 0.20 + kneeFlex, z: 0, visibility: 0.9 }; // Genou G
+    ghostLm[26] = { x: cx + 0.07, y: cy + 0.20 - kneeFlex, z: 0, visibility: 0.9 }; // Genou D
+
+    // Chevilles ancrées au sol
+    ghostLm[27] = { x: cx - 0.06, y: cy + 0.38, z: 0, visibility: 0.9 }; // Cheville G
+    ghostLm[28] = { x: cx + 0.06, y: cy + 0.38, z: 0, visibility: 0.9 }; // Cheville D
+
+    return {
+      landmarks: ghostLm,
+      delta,
+      ghostScore: Math.round(ghostScore),
+      targetCadence: this.targetCadence
+    };
+  }
+}
+
+export const ghost = new GhostEngine();

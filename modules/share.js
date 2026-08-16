@@ -6,11 +6,12 @@
 
 import { recording } from './video.js';
 import { getName } from './storage.js';
+import { arcadeRank } from './stats.js';
 
 const MODE_META = {
-  challenge: { label: 'Ori Challenge', icon: '🏆', color: '#E11D48' },
-  fun:       { label: 'Fun',           icon: '😂', color: '#FB7185' },
-  rythme:    { label: 'Rythmé',        icon: '🎵', color: '#8B5CF6' }
+  challenge: { label: 'Ori Challenge', icon: '🏆', color: '#FF2E7E', grad: ['#FF2E7E', '#FF8A00'] },
+  fun:       { label: 'Mode Fun',      icon: '😂', color: '#FB7185', grad: ['#FB7185', '#F43F5E'] },
+  rythme:    { label: 'Mode Rythmé',   icon: '🎵', color: '#00F0FF', grad: ['#00F0FF', '#8B5CF6'] }
 };
 
 function fmtDate(d) {
@@ -19,77 +20,188 @@ function fmtDate(d) {
   } catch { return ''; }
 }
 
-/** Génère une carte PNG stylisée (900×1280) à partir du résultat de session */
+/**
+ * Génère une Story Card PNG 9:16 haute définition (1080×1920)
+ * Optimisée pour Instagram Stories, TikTok, Snapchat et WhatsApp Status.
+ */
 function generateShareCard(result) {
   const meta = MODE_META[result.mode] || MODE_META.challenge;
+  const rank = arcadeRank(result);
   const canvas = document.createElement('canvas');
-  canvas.width = 900;
-  canvas.height = 1280;
+  canvas.width = 1080;
+  canvas.height = 1920;
   const ctx = canvas.getContext('2d');
 
-  // Fond sombre avec dégradé
-  const grad = ctx.createLinearGradient(0, 0, 0, 1280);
-  grad.addColorStop(0, '#0A0A0A');
-  grad.addColorStop(1, '#1A0A1A');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, 900, 1280);
+  // 1. Fond sombre luxueux avec dégradé spectral
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, 1920);
+  bgGrad.addColorStop(0, '#060309');
+  bgGrad.addColorStop(0.5, '#120718');
+  bgGrad.addColorStop(1, '#08030D');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, 1080, 1920);
 
-  // Halo primaire
-  ctx.beginPath();
-  ctx.arc(450, 300, 360, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(225,29,72,0.12)';
-  ctx.fill();
+  // 2. Halos lumineux d'ambiance néon
+  const glow1 = ctx.createRadialGradient(540, 480, 50, 540, 480, 500);
+  glow1.addColorStop(0, 'rgba(255, 46, 126, 0.22)');
+  glow1.addColorStop(1, 'rgba(255, 46, 126, 0)');
+  ctx.fillStyle = glow1;
+  ctx.fillRect(0, 0, 1080, 1920);
 
-  // Mode + icône
-  ctx.font = 'bold 36px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = meta.color;
-  ctx.textAlign = 'center';
-  ctx.fillText(`${meta.icon} ${meta.label}`, 450, 150);
+  const glow2 = ctx.createRadialGradient(540, 1100, 40, 540, 1100, 450);
+  glow2.addColorStop(0, `${rank.color}26`); // 15% opacité
+  glow2.addColorStop(1, 'transparent');
+  ctx.fillStyle = glow2;
+  ctx.fillRect(0, 0, 1080, 1920);
 
-  // Score géant
-  ctx.font = '850 260px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#FAFAFA';
-  ctx.fillText(String(Math.round(result.score)), 450, 560);
-
-  // Unité
-  ctx.font = '500 44px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#A3A3A3';
-  ctx.fillText(result.metric === 'peak' ? 'tours/s (max)' : result.mode === 'fun' ? 'points Fun' : 'fa’arapu', 450, 640);
-
-  // Séparateur
-  ctx.beginPath();
-  ctx.moveTo(300, 700);
-  ctx.lineTo(600, 700);
-  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  // 3. Motifs polynésiens géométriques d'arrière-plan (Vagues Tiki abstraites)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
   ctx.lineWidth = 2;
+  for (let y = 100; y < 1920; y += 180) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    for (let x = 0; x <= 1080; x += 120) {
+      ctx.quadraticCurveTo(x + 30, y - 25, x + 60, y);
+      ctx.quadraticCurveTo(x + 90, y + 25, x + 120, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 4. Header : Nom de l'app + date
+  ctx.textAlign = 'center';
+  ctx.font = '800 38px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.letterSpacing = '2px';
+  ctx.fillText('🌺 ORI CHALLENGE • FA\'ARAPU', 540, 140);
+
+  // 5. Badge du Mode
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+  ctx.beginPath();
+  ctx.roundRect(360, 180, 360, 60, 30);
+  ctx.fill();
+  ctx.strokeStyle = meta.color;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Cadence + régularité
-  ctx.font = '600 32px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#FAFAFA';
-  ctx.fillText(`Cadence : ${(result.avg ?? 0).toFixed(1)} tours/s`, 450, 770);
-  ctx.fillText(`Régularité : ${Math.round((result.reg ?? 0) * 100)}%`, 450, 830);
+  ctx.font = '700 26px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = meta.color;
+  ctx.fillText(`${meta.icon} ${meta.label.toUpperCase()}`, 540, 220);
 
-  // Footer — nom du danseur (texte canvas : aucun risque d'injection HTML)
-  const name = (getName() || 'Danseur').slice(0, 20);
-  ctx.font = '600 28px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#FAFAFA';
-  ctx.fillText(`Bravo ${name} !`, 450, 1130);
-  ctx.font = '500 26px Archivo, system-ui, sans-serif';
-  ctx.fillStyle = '#A3A3A3';
-  ctx.fillText('Ori Challenge • Fa’arapu', 450, 1180);
-  ctx.font = '400 22px Archivo, system-ui, sans-serif';
-  ctx.fillText(fmtDate(result.date), 450, 1220);
+  // 6. Grade Arcade Géant (Stamp)
+  ctx.save();
+  ctx.translate(540, 430);
+  ctx.rotate(-0.04); // Légère inclinaison dynamique -2.5°
+
+  // Boîte du grade
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  ctx.strokeStyle = rank.color;
+  ctx.lineWidth = 5;
+  ctx.shadowColor = rank.color;
+  ctx.shadowBlur = 30;
+  ctx.beginPath();
+  ctx.roundRect(-160, -90, 320, 180, 24);
+  ctx.fill();
+  ctx.stroke();
+
+  // Texte du rang (S+, S, A, B, C)
+  ctx.font = '900 110px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = rank.color;
+  ctx.shadowBlur = 15;
+  ctx.fillText(rank.rank, 0, 35);
+
+  // Titre honorifique sous le badge
+  ctx.restore();
+  ctx.font = '800 34px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = rank.color;
+  ctx.fillText(rank.title.toUpperCase(), 540, 580);
+
+  // 7. Score Central Géant
+  const scoreVal = result.metric === 'peak' ? Number(result.score).toFixed(1) : String(Math.round(result.score));
+  ctx.font = '900 240px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+  ctx.shadowBlur = 25;
+  ctx.fillText(scoreVal, 540, 890);
+  ctx.shadowBlur = 0;
+
+  // Unité
+  const unitLabel = result.metric === 'peak' ? 'TOURS / S (MAX)' : result.mode === 'fun' ? 'POINTS FUN' : 'FA\'ARAPU';
+  ctx.font = '800 42px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FF8A00';
+  ctx.fillText(unitLabel, 540, 960);
+
+  // 8. Cartes Stats Secondaires (Cadence, Régularité, Durée)
+  const statsY = 1080;
+  const cards = [
+    { label: 'CADENCE', val: `${(result.avg ?? 0).toFixed(1)} t/s` },
+    { label: 'RÉGULARITÉ', val: `${Math.round((result.reg ?? 0) * 100)}%` },
+    { label: 'TEMPS', val: `${Math.round((result.duration ?? 15000) / 1000)}s` }
+  ];
+
+  cards.forEach((c, idx) => {
+    const cx = 220 + idx * 320;
+    // Carte fond
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(cx - 135, statsY, 270, 160, 20);
+    ctx.fill();
+    ctx.stroke();
+
+    // Label
+    ctx.font = '700 22px Archivo, system-ui, sans-serif';
+    ctx.fillStyle = '#A1A1AA';
+    ctx.fillText(c.label, cx, statsY + 50);
+
+    // Valeur
+    ctx.font = '850 42px Archivo, system-ui, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(c.val, cx, statsY + 115);
+  });
+
+  // 9. Mention spéciale si record battu
+  if (result.recordBreak) {
+    ctx.font = '850 36px Archivo, system-ui, sans-serif';
+    ctx.fillStyle = '#FFD700';
+    ctx.shadowColor = 'rgba(255, 215, 0, 0.6)';
+    ctx.shadowBlur = 15;
+    ctx.fillText('🏆 NOUVEAU RECORD PERSONNEL !', 540, 1340);
+    ctx.shadowBlur = 0;
+  }
+
+  // 10. Footer Personnalisé & Signature
+  const name = (getName() || 'Danseur').slice(0, 25);
+  ctx.font = '700 36px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillText(`Danseur : ${name}`, 540, 1650);
+
+  ctx.font = '500 28px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#A1A1AA';
+  ctx.fillText(`${fmtDate(result.date)} • Prêt pour le Heiva 🌴`, 540, 1705);
+
+  // Sticker bas de page
+  ctx.fillStyle = 'rgba(255, 46, 126, 0.15)';
+  ctx.beginPath();
+  ctx.roundRect(290, 1760, 500, 60, 30);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 46, 126, 0.4)';
+  ctx.stroke();
+
+  ctx.font = '800 24px Archivo, system-ui, sans-serif';
+  ctx.fillStyle = '#FF2E7E';
+  ctx.fillText('TAG @ORICHALLENGE EN STORY 📸', 540, 1800);
 
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/png');
   });
 }
 
-/** Partage une carte PNG via Web Share (fallback download) */
+/** Partage une Story Card PNG 9:16 via Web Share (fallback download) */
 async function shareCard(result) {
   const blob = await generateShareCard(result);
-  const file = new File([blob], `oricha-${result.mode}-${result.score}.png`, { type: 'image/png' });
+  const file = new File([blob], `ori-challenge-story-${Date.now()}.png`, { type: 'image/png' });
   return shareFiles([{ file, name: file.name }]);
 }
 

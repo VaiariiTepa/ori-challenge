@@ -39,6 +39,7 @@ function renderSettings() {
   setToggle('set-record-replay', s.recordReplay !== false);
   setToggle('set-motion', s.reducedMotion);
   setToggle('set-dark', s.darkMode !== false);
+  setToggle('set-ghost', s.ghostMode !== false);
   setRange('set-music-volume', Number(s.musicVolume ?? 0.9) * 100);
   setRange('set-effects-volume', Number(s.effectsVolume ?? 1) * 100);
   $('#set-name').value = getName();
@@ -151,11 +152,12 @@ function initSettings() {
   bindToggle('set-sound', (v) => saveSettings({ sound: v }));
   bindToggle('set-haptics', (v) => saveSettings({ haptics: v }));
   bindToggle('set-loop', (v) => saveSettings({ loopVideo: v }));
-  bindToggle('set-record-replay', (v) => saveSettings({ recordReplay: v }));
-  bindToggle('set-motion', (v) => saveSettings({ reducedMotion: v }));
-  bindToggle('set-dark', (v) => {
-    saveSettings({ darkMode: v });
-    document.documentElement.dataset.theme = v ? 'dark' : 'light';
+  bindToggle('set-record-replay', (on) => saveSettings({ recordReplay: on }));
+  bindToggle('set-motion', (on) => saveSettings({ reducedMotion: on }));
+  bindToggle('set-ghost', (on) => saveSettings({ ghostMode: on }));
+  bindToggle('set-dark', (on) => {
+    saveSettings({ darkMode: on });
+    document.documentElement.dataset.theme = on ? 'dark' : 'light';
   });
 
   $('#set-music-volume')?.addEventListener('input', (e) => {
