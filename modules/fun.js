@@ -12,6 +12,10 @@ import {
   getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord, getSettings,
   get, set, saveVideo, trimVideos, metricKeyOf
 } from './storage.js';
+import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
+import {
+  animateScore, renderArcadeRank, resetLiveCombo, updateLiveCombo, triggerHaptic
+} from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
@@ -268,7 +272,7 @@ function updateMagicSurface() {
 /** Dessine le squelette néon sur l'overlay canvas (calibration uniquement)
  *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
 function drawOverlay(isCalibrating = false) {
-  const lm = window.__lastLm;
+  const lm = getSharedLm();
   if (!overlay) return;
   const host = overlay.parentElement;
   if (!host) return;
@@ -328,7 +332,7 @@ const CAL_REQUIRED_VALID = 10; // frames stables requises avant d'accepter un é
 function tickCal(t) {
   const res = detect(t);
   const lm = res?.landmarks;
-  window.__lastLm = lm;
+  setSharedLm(lm);
   drawOverlay(true);
   if (!lm) {
     if (calPhase !== 'learning') return;
@@ -482,6 +486,7 @@ function startFunRun() {
   funRunning = true;      // P1.D : cycle de vie de la boucle
   setPwaSessionActive(true);
   funFinishing = false;
+  resetLiveCombo();
   setVisibilityActive(true);
 
   // Mode Magique : non désactivable en Fun, toujours actif, 2× (CDC §13.2/§13.6)
@@ -593,7 +598,7 @@ function tickFun(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
-  window.__lastLm = lm;
+  setSharedLm(lm);
   if (lm) {
     const funRequired = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
     if (funRequired.some((i) => !lm[i] || !Number.isFinite(lm[i].x) || !Number.isFinite(lm[i].y))) {
@@ -670,6 +675,7 @@ function tickFun(t) {
       if (nowTens > prevTens) {
         fun.points += 10;
         magic.explosionAtNormalized(anchor, 12, effort);
+        triggerHaptic([20, 40, 20]);
         earcon('dizaine');
         showToast('🎉 +10 dizaine !', 2500);
       }
@@ -738,6 +744,7 @@ function advanceChallenge(types, now) {
     ch.state = 'succeeded';
     fun.challengeDone = true;
     fun.points += 50; // bonus réel de réussite (≠ "défi encore affiché")
+    triggerHaptic([30, 50, 30]);
     earcon('tada');
     showToast(`🎯 Défi réussi : +50 !`, 2500);
     return true;
@@ -751,6 +758,7 @@ function finishFun({ interrupted = false } = {}) {
   if (funFinishing) return funFinishPromise;
   funFinishing = true;
   funRunning = false;
+  resetLiveCombo();
   setVisibilityActive(false);
   setPwaSessionActive(false);
   stopFunLoop();
@@ -800,7 +808,9 @@ function finishFun({ interrupted = false } = {}) {
   };
   fun.result = result;
 
-  $('#result-score').textContent = String(total);
+  $('#result-score').textContent = '0';
+  animateScore(total);
+  renderArcadeRank(result);
   $('#result-label').textContent = 'points Fun';
   $('#result-record').classList.toggle('hidden', !isRecord);
   $('#result-cadence').textContent = `${newCumul} pts cumulés`;

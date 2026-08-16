@@ -66,7 +66,8 @@ function registerSW() {
 
 function setPwaSessionActive(value) {
   sessionActive = Boolean(value);
-  window.__oriSessionActive = sessionActive;
+  // Exposé uniquement en mode développement (window.__oriDev = true) pour les tests E2E.
+  if (typeof window !== 'undefined' && window.__oriDev) window.__oriSessionActive = sessionActive;
   if (!sessionActive && updateWaitingForSession) {
     updateWaitingForSession = false;
     window.location.reload();

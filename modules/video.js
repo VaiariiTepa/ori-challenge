@@ -210,6 +210,7 @@ function unlockOrientation() {
 }
 
 let openPromise = null; // anti double-ouverture concurrente (P1.E)
+let flipPromise = null;  // P0 5.3 : anti-flip concurrent (un seul flip à la fois)
 
 async function openCamera(opts = {}) {
   // Empêcher deux ouvertures concurrentes (P1.E)
@@ -307,6 +308,10 @@ async function openCamera(opts = {}) {
 }
 
 async function nextCamera() {
+  // P0 5.3 : un flip en cours → attendre sa résolution avant de relancer.
+  // Sans ce guard, deux flips rapides ouvraient deux streams simultanément.
+  if (flipPromise) return flipPromise;
+  flipPromise = (async () => {
   if (cameras.length === 0) await listCameras();
   if (cameras.length > 1) {
     const targetFacing = facing === 'user' ? 'environment' : 'user';
@@ -330,6 +335,8 @@ async function nextCamera() {
     await openCamera({ facing: targetFacing });
   }
   return { mirror, facing, deviceId: currentDeviceId };
+  })().finally(() => { flipPromise = null; });
+  return flipPromise;
 }
 
 function closeCamera() {

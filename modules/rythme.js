@@ -9,6 +9,10 @@
 import { router } from './router.js';
 import { state } from './state.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, get, set, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
+import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
+import {
+  animateScore, renderArcadeRank, resetLiveCombo, updateLiveCombo, triggerHaptic
+} from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
@@ -325,7 +329,7 @@ function updateMagicSurface() {
 /** Dessine le squelette néon sur l'overlay canvas (calibration uniquement)
  *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
 function drawOverlay(isCalibrating = false) {
-  const lm = window.__lastLm;
+  const lm = getSharedLm();
   if (!overlay) return;
   const host = overlay.parentElement;
   if (!host) return;
@@ -381,7 +385,7 @@ function stopCalLoop() {
 function tickCal(t) {
   const res = detect(t);
   const lm = res?.landmarks;
-  window.__lastLm = lm;
+  setSharedLm(lm);
   drawOverlay(true);
   if (!lm) {
     if (calPhase !== 'learning') return;
@@ -562,6 +566,7 @@ function startRythmeRun() {
   runRunning = true;      // P1.D : cycle de vie boucle run
   setPwaSessionActive(true);
   runFinishing = false;
+  resetLiveCombo();
   setVisibilityActive(true);
   startRythmeLoop();
   // P2-3 : watchdog de fin de run (le timer ne doit pas dépendre des frames)
@@ -600,7 +605,7 @@ function tickRythme(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
-  window.__lastLm = lm;
+  setSharedLm(lm);
   let hit = false;
   let p2p = 0;
   if (lm) {
@@ -624,6 +629,8 @@ function tickRythme(t) {
   // Score
   const count = counter.count;
   $('#run-score').textContent = String(count);
+  const curElapsed = Math.max(1, (Date.now() - rythme.startAt) / 1000);
+  updateLiveCombo({ count, cadence: count / curElapsed });
 
   // Mode Magique : spawn sur roulement (intensité cadence)
   if (magic.enabled && lm && hit) {
@@ -672,6 +679,7 @@ function finishRythme({ interrupted = false } = {}) {
   if (runFinishing) return runFinishPromise;
   runFinishing = true;
   runRunning = false;
+  resetLiveCombo();
   setVisibilityActive(false);
   setPwaSessionActive(false);
   stopRythmeLoop();
@@ -708,9 +716,10 @@ function finishRythme({ interrupted = false } = {}) {
   // à la performance vs record (cohérence globale de l'effort) : premier run
   // ou record battu → explosion max (intensity 1), sinon ratio score/record.
   if (magic.enabled) {
-    if (window.__lastLm) {
+    const _lastLm = getSharedLm();
+    if (_lastLm) {
       const finalIntensity = rec > 0 ? Math.min(1, m.count / rec) : 1;
-      magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
+      magic.explosionAtNormalized(_lastLm[23], 20, finalIntensity);
       setTimeout(() => magic.setEnabled(false), 800);
     } else {
       magic.setEnabled(false);
@@ -738,7 +747,9 @@ function finishRythme({ interrupted = false } = {}) {
   };
   rythme.result = result;
 
-  $('#result-score').textContent = String(m.count);
+  $('#result-score').textContent = '0';
+  animateScore(m.count);
+  renderArcadeRank(result);
   $('#result-label').textContent = 'fa’arapu';
   $('#result-record').classList.toggle('hidden', !isRecord);
   $('#result-cadence').textContent = `${m.avg.toFixed(1)} tours/s`;

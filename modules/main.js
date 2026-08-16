@@ -17,13 +17,24 @@ import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
 import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
-import { unlockAudio } from './audio.js';
+import { streak, dayKeyTahiti } from './stats.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
 /* ---------- Rendu Home ---------- */
 
+function renderStreak() {
+  const str = streak();
+  const countEl = document.getElementById('home-streak-count');
+  const pillEl = document.getElementById('home-streak-pill');
+  if (!countEl || !pillEl) return;
+  countEl.textContent = `${str} j`;
+  pillEl.classList.toggle('has-streak', str > 0);
+  pillEl.setAttribute('aria-label', str > 0 ? `Série active : ${str} jour${str > 1 ? 's' : ''} consécutifs` : 'Aucune série active');
+}
+
 function renderHome() {
+  renderStreak();
   const strip = document.getElementById('mode-strip');
   if (!strip) return;
   strip.innerHTML = '';
@@ -67,11 +78,30 @@ function dailySeed() {
 function renderDaily() {
   const title = document.getElementById('daily-title');
   const hint = document.getElementById('daily-hint');
+  const badge = document.getElementById('daily-badge');
   if (!title || !hint) return;
 
   const n = 20 + (dailySeed() % 41); // 20-60, stable par jour
   title.textContent = `${n} en 15s`;
-  hint.textContent = 'Ta dose d’ori du jour 🌺';
+
+  // Vérifie si le défi a été validé aujourd'hui
+  const todayKey = dayKeyTahiti(new Date());
+  const todaySessions = getHistory().filter((s) => s.date && dayKeyTahiti(s.date) === todayKey);
+  const isDoneToday = todaySessions.some((s) => (s.score || s.count || 0) >= n);
+
+  if (isDoneToday) {
+    if (badge) {
+      badge.textContent = '✓ Réussi !';
+      badge.classList.add('daily-done');
+    }
+    hint.textContent = 'Défi accompli ! Reviens demain pour le prochain 🌺';
+  } else {
+    if (badge) {
+      badge.textContent = 'Sprint';
+      badge.classList.remove('daily-done');
+    }
+    hint.textContent = 'Ta dose d’ori du jour 🌺';
+  }
 }
 
 /* ---------- Mode "Pour toi" (DE-08) ---------- */
@@ -270,9 +300,15 @@ function prewarmModel() {
   } catch { /* préchauffage optionnel */ }
 }
 
-// Version sur splash
-document.addEventListener('DOMContentLoaded', () => {
+function startApp() {
   const ver = document.querySelector('.splash-version');
   if (ver) ver.textContent = `v${VERSION}`;
   init();
-});
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', startApp, { once: true });
+} else {
+  startApp();
+}
+

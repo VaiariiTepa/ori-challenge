@@ -96,7 +96,8 @@ function isVisibilityPaused() {
   return paused;
 }
 
-if (typeof window !== 'undefined') {
+// Exposé uniquement en mode développement (window.__oriDev = true) pour les tests E2E.
+if (typeof window !== 'undefined' && window.__oriDev) {
   window.__visibilityPause = { setVisibilityActive, isVisibilityPaused };
 }
 

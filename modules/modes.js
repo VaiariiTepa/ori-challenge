@@ -239,7 +239,7 @@ function loadModel(onProgress) {
   if (onProgress) onProgress('Chargement du modèle…');
   loadPromise = (async () => {
     try {
-      if (!window.__oriDisablePoseWorker) {
+      if (!(typeof window !== 'undefined' && window.__oriDev && window.__oriDisablePoseWorker)) {
         try {
           let client;
           client = new PoseWorkerClient({

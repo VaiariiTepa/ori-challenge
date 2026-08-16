@@ -834,6 +834,44 @@ html[data-motion="reduced"] *::after {
   display: none !important;
 }
 
+/* --- Section Vie privée (Réglages) --- */
+.privacy-notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-sm) 0;
+}
+
+.privacy-item {
+  display: flex;
+  gap: var(--space-sm);
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.privacy-icon {
+  font-size: 16px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.privacy-item strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.privacy-item code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  background: var(--surface-raised);
+  padding: 1px 4px;
+  border-radius: 4px;
+  color: var(--text);
+}
+
 /* ===== screens.css (source) ===== */
 
 /* ============================================================
@@ -1556,6 +1594,159 @@ html[data-motion="reduced"] *::after {
   to   { opacity: 1; }
 }
 
+/* ============================================================
+   GAMIFICATION & GAME-FEEL (Streak, Combo, Grade Arcade)
+   ============================================================ */
+
+/* --- Header Home : Actions & Streak Pill --- */
+.home-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.home-streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-muted);
+  transition: all var(--dur-fast) var(--ease-spring-standard);
+}
+
+.home-streak-pill.has-streak {
+  background: rgba(255, 107, 0, 0.15);
+  border-color: rgba(255, 107, 0, 0.4);
+  color: #FF8A00;
+  box-shadow: 0 0 12px rgba(255, 107, 0, 0.25);
+}
+
+.home-streak-icon {
+  font-size: 14px;
+}
+
+.home-streak-text {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+
+/* --- Badge Défi validé --- */
+.daily-badge.daily-done {
+  background: linear-gradient(135deg, #22C55E, #16A34A) !important;
+  color: #FFFFFF !important;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.4) !important;
+}
+
+/* --- In-Run Live Combo Banner --- */
+.run-combo-banner {
+  position: absolute;
+  top: calc(var(--safe-top) + 60px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  pointer-events: none;
+}
+
+.run-combo-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 16px;
+  border-radius: var(--radius-full);
+  font-size: 14px;
+  font-weight: 850;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform var(--dur-fast) var(--ease-spring-standard);
+}
+
+.combo-tier-1 {
+  background: rgba(0, 240, 255, 0.2);
+  border: 1px solid rgba(0, 240, 255, 0.5);
+  color: #00F0FF;
+  box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
+}
+
+.combo-tier-2 {
+  background: rgba(255, 107, 0, 0.25);
+  border: 1px solid rgba(255, 107, 0, 0.7);
+  color: #FF8A00;
+  box-shadow: 0 0 20px rgba(255, 107, 0, 0.5);
+}
+
+.combo-tier-3 {
+  background: rgba(255, 46, 126, 0.3);
+  border: 1px solid rgba(255, 46, 126, 0.8);
+  color: #FF2E7E;
+  box-shadow: 0 0 25px rgba(255, 46, 126, 0.6), 0 0 40px rgba(255, 215, 0, 0.4);
+}
+
+/* --- Stage On Fire & Legend glow --- */
+.run-stage.stage-on-fire {
+  box-shadow: inset 0 0 35px rgba(255, 107, 0, 0.45);
+}
+
+.run-stage.stage-legend {
+  box-shadow: inset 0 0 45px rgba(255, 46, 126, 0.6), inset 0 0 80px rgba(255, 215, 0, 0.3);
+}
+
+/* --- Écran Résultat : Grade Arcade --- */
+.result-rank-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: var(--space-xs);
+}
+
+.result-rank-stamp {
+  font-family: var(--font-display);
+  font-size: 38px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 6px 20px;
+  border: 3px solid currentColor;
+  border-radius: var(--radius-md);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  transform: rotate(-4deg);
+  display: inline-block;
+  background: rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+.result-rank-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* --- Bouton Rejouer Héroïque --- */
+.btn-heroic {
+  position: relative;
+  overflow: hidden;
+  animation: heroBreathing 2.4s ease-in-out infinite;
+}
+
+@keyframes heroBreathing {
+  0%, 100% {
+    box-shadow: 0 0 15px rgba(225, 29, 72, 0.4), var(--shadow-md);
+  }
+  50% {
+    box-shadow: 0 0 28px rgba(225, 29, 72, 0.75), var(--shadow-lg);
+    transform: scale(1.02);
+  }
+}
+
 /* ===== animations.css (source) ===== */
 
 /* ============================================================
@@ -1859,6 +2050,48 @@ html[data-motion="reduced"] *::after {
   }
   .glass-shimmer {
     display: none;
+  }
+}
+
+/* --- Animation du Tampon Arcade (Grade Stamp) --- */
+.stamp-animate {
+  animation: stampIn 600ms cubic-bezier(0.175, 0.885, 0.32, 1.275) both;
+}
+
+@keyframes stampIn {
+  0% {
+    opacity: 0;
+    transform: scale(2.8) rotate(-18deg);
+    filter: blur(8px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.92) rotate(-4deg);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-4deg);
+    filter: blur(0);
+  }
+}
+
+/* --- Animation Pop du Combo --- */
+.combo-pop-anim {
+  animation: comboPop 400ms var(--ease-spring-standard) both;
+}
+
+@keyframes comboPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) translateY(10px);
+  }
+  50% {
+    transform: scale(1.15) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
   }
 }
 

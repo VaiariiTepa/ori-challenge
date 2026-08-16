@@ -7,6 +7,10 @@
 import { router } from './router.js';
 import { state } from './state.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
+import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
+import {
+  animateScore, renderArcadeRank, resetLiveCombo, updateLiveCombo, triggerHaptic
+} from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError,
   startRec, paintRec, stopRec, releaseRecordingBlob,
@@ -311,7 +315,7 @@ function renderChecks() {
 }
 
 function drawOverlay() {
-  const lm = window.__lastLm;
+  const lm = getSharedLm();
   if (!overlay) return;
   const host = overlay.parentElement;
   if (!host) return;
@@ -344,7 +348,7 @@ function tickCalibration(t) {
   getFps(t);
   const res = detect(t);
   const lm = res?.landmarks;
-  window.__lastLm = lm;
+  setSharedLm(lm);
   if (!lm) {
     if (calibrationPhase !== 'learning') { scheduleOverlayDraw(); return; }
     calValidFrames = 0; // pose perdue → re-arme la fenêtre
@@ -515,6 +519,7 @@ function startRun() {
   runRunning = true;      // P1.D : cycle de vie boucle run
   setPwaSessionActive(true);
   runFinishing = false;
+  resetLiveCombo();
   setVisibilityActive(true);
   startRunLoop();
 }
@@ -567,11 +572,14 @@ function tickRun(t) {
 
   const count = counter.count;
   $('#run-score').textContent = String(count);
+  const curElapsed = Math.max(1, (Date.now() - session.startAt) / 1000);
+  updateLiveCombo({ count, cadence: count / curElapsed });
 
   // Mode Magique : giclée d'émojis à chaque roulement de hanches
   if (magic.enabled && lm && hit) {
     const intensity = Math.min(5, Math.max(1, Math.round(p2p / (counter.calAmp || 0.05))));
     magic.trigger(lm[23], intensity);
+    triggerHaptic(5);
   }
 
   const elapsed = Date.now() - session.startAt;
@@ -591,6 +599,7 @@ function finishRun({ interrupted = false } = {}) {
   if (runFinishing) return runFinishPromise;
   runFinishing = true;
   runRunning = false;
+  resetLiveCombo();
   setVisibilityActive(false);
   setPwaSessionActive(false);
   stopRunLoop();
@@ -627,11 +636,12 @@ function finishRun({ interrupted = false } = {}) {
     metric: tempos[session.tempo].metric
   });
   if (magic.enabled) {
-    if (window.__lastLm) {
+    const _lastLm = getSharedLm();
+    if (_lastLm) {
       const score = tempos[session.tempo].metric === 'peak' ? Math.round(m.peak * 10) / 10 : m.count;
       const rec0 = getRecord('challenge', runKey);
       const finalIntensity = rec0 > 0 ? Math.min(1, score / rec0) : 1;
-      magic.explosionAtNormalized(window.__lastLm[23], 20, finalIntensity);
+      magic.explosionAtNormalized(_lastLm[23], 20, finalIntensity);
       setTimeout(() => magic.setEnabled(false), 800);
     } else {
       magic.setEnabled(false);
@@ -667,7 +677,10 @@ function showResult() {
   const rec = getRecord('challenge', r.metricKey);
   const isRecord = r.score > rec;
 
-  $('#result-score').textContent = r.metric === 'peak' ? r.score.toFixed(1) : String(r.score);
+  $('#result-score').textContent = '0';
+  animateScore(r.metric === 'peak' ? r.score : r.score, r.metric === 'peak');
+  renderArcadeRank(r);
+
   $('#result-label').textContent = r.metric === 'peak' ? 'tours/s (max)' : 'fa’arapu';
   $('#result-record').classList.toggle('hidden', !isRecord);
   $('#result-cadence').textContent = `${r.avg.toFixed(1)} tours/s`;

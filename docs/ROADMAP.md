@@ -289,7 +289,24 @@ ori-challenge/
 
 ---
 
+## 📋 FEATURE 7 : GAMIFICATION & RÉTENTION ARCADE (v0.3.0)
+
+### Objectif
+Maximiser l'engagement, la sensation de jeu (*game-feel*) et la rétention quotidienne 100% on-device.
+
+### Modules & Implémentation
+- [x] **`result-effects.js`** : Moteur centralisé de game-feel (odomètre, grades, combo live, haptique).
+- [x] **Streak Quotidien** : Calculé en fuseau Tahiti (`Pacific/Tahiti`) avec badge dynamique dans le header Home.
+- [x] **Validation Défi du Jour** : Détection automatique des objectifs atteints avec badge `✓ Réussi !`.
+- [x] **Combo Live In-Run** : Paliers `✨ Bon tempo !`, `🔥 En feu !`, `⚡ TAMURE LEGEND !` avec auras de scène.
+- [x] **Compteur Odomètre Animé** : Roll-up de score en 800ms (`easeOutCubic`) sur l'écran Résultat.
+- [x] **Grades Arcade** : Tampon animé S+ (*Taote Fa'arapu*), S, A, B, C avec titres et styles thématiques.
+- [x] **Bouton Rejouer Héroïque** : Effet de pulsation lumineuse (*breathing effect*).
+
+---
+
 ## ✅ CHECKLIST GLOBALE
+
 
 ### Backend
 - [ ] Router fonctionnel (forward/back)

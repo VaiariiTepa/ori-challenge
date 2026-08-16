@@ -3,6 +3,18 @@
 > Corrections appliquées lors de la mission « corriger le mode Fun et les défauts partagés ».
 > Chaque entrée : cause racine → correction → fichier(s) → test.
 
+## Passe v0.3.0 — Audit Sécurité, RGPD, Gamification & UX (2026-08-15)
+
+- **Politique de confidentialité & RGPD** : Ajout de la section « Vie privée » dans Réglages détaillant le traitement 100% local, la caméra sans export serveur, les vidéos IndexedDB et le rôle de Google Fonts.
+- **Sécurisation des globals de production** : Remplacement de `window.__lastLm` par le module ESM [`pose-share.js`](file:///c:/xampp/htdocs/ori-challenge/modules/pose-share.js) ; suppression de `window.__router` et conditionnement des flags de test à `window.__oriDev`.
+- **Résilience caméra (P0 5.3)** : Ajout d'un guard `flipPromise` dans [`video.js`](file:///c:/xampp/htdocs/ori-challenge/modules/video.js) évitant les race conditions de double flux lors des flips rapides.
+- **Rétention & Gamification (Feature 7)** :
+  - Nouveau module [`result-effects.js`](file:///c:/xampp/htdocs/ori-challenge/modules/result-effects.js) : compteur odomètre animé (`easeOutCubic`), moteur de combo live (3 paliers textuels et auras de scène), vibration haptique mobile.
+  - Calcul et affichage du **Grade Arcade S+/S/A/B/C** avec tampon animé et titres polynésiens (*Taote Fa'arapu*).
+  - Badge de **Streak Quotidien** sur l'écran Home (calculé en fuseau Tahiti).
+  - Statut dynamique de validation du **Défi du Jour** (`✓ Réussi !`).
+  - Animation de lueur pulsante (*breathing effect*) sur le bouton Rejouer.
+
 ## Passe caméra et calibration — 2026-08-15
 
 - **Source frontale trop zoomée** : contraintes progressives 9:16 (`aspectRatio`

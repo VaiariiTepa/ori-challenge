@@ -260,6 +260,33 @@ function downloadCSV() {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
+/* ---------- Système de Grades Arcade (Résultats) ---------- */
+
+const ARCADE_RANKS = [
+  { rank: 'S+', title: "Taote Fa'arapu", minCadence: 3.6, minScore: 50, color: '#FFD700', glow: 'rgba(255, 215, 0, 0.6)' },
+  { rank: 'S',  title: 'Danseur Étoile', minCadence: 2.8, minScore: 35, color: '#FF2E7E', glow: 'rgba(255, 46, 126, 0.6)' },
+  { rank: 'A',  title: "Ari'i du Rythme", minCadence: 2.0, minScore: 22, color: '#00F0FF', glow: 'rgba(0, 240, 255, 0.6)' },
+  { rank: 'B',  title: 'Apprenti Danseur', minCadence: 1.3, minScore: 12, color: '#22C55E', glow: 'rgba(34, 197, 94, 0.6)' },
+  { rank: 'C',  title: 'Échauffement',   minCadence: 0,   minScore: 0,  color: '#A1A1AA', glow: 'rgba(161, 161, 170, 0.4)' }
+];
+
+function arcadeRank(session = {}) {
+  if (session.recordBreak) {
+    return ARCADE_RANKS[0]; // S+ automatique si record battu !
+  }
+  const cadence = Number(session.cadence) || 0;
+  const score = Number(session.score) || 0;
+  // Fun score est sur échelle différente (ex. 100+ pts)
+  const effectiveScore = session.mode === 'fun' ? (session.pointsFun || score) / 2.5 : score;
+
+  for (const r of ARCADE_RANKS) {
+    if (cadence >= r.minCadence || effectiveScore >= r.minScore) {
+      return r;
+    }
+  }
+  return ARCADE_RANKS[ARCADE_RANKS.length - 1];
+}
+
 /* ---------- Historique (filtres, suppression) ---------- */
 
 function sessionsByMode(mode) {
@@ -270,6 +297,6 @@ function sessionsByMode(mode) {
 export {
   records, streak, totalTime, avgPerMode, progression,
   achievements, downloadCSV, sessionsByMode,
-  MODE_LABELS, masteryLevel,
+  MODE_LABELS, masteryLevel, arcadeRank,
   dayKeyTahiti, __setNow
 };

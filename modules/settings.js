@@ -25,6 +25,7 @@ import { confirmDialog } from './confirm.js';
 
 const $ = (s) => document.querySelector(s);
 
+// Source de vérité : package.json (build.js l'injecte aussi dans index.html via __APP_VERSION__).
 const VERSION = '0.3.0';
 
 /* ---------- Rendu ---------- */

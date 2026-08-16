@@ -26,6 +26,9 @@ import { dirname, join } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)));
 
+// Version applicative lue depuis package.json (source unique de vérité).
+const APP_VERSION = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version || '0.0.0';
+
 const CHECK = process.argv.includes('--check');
 
 /* ---------- 1. Découverte des sources ---------- */
@@ -170,13 +173,16 @@ function buildSw(version, shell) {
 // __MODULE_PRELOAD__) : aucune manipulation regex fragile, le résultat ne
 // dépend que des sources → strictement idempotent.
 const INDEX_PLACEHOLDER = '__MODULE_PRELOAD__';
+const VERSION_PLACEHOLDER = '__APP_VERSION__';
 function buildIndexHtml() {
   const preloadBlock = buildModulePreloadBlock();
   const tmpl = readFileSync(join(ROOT, 'index.template.html'), 'utf8');
   if (!tmpl.includes(INDEX_PLACEHOLDER)) {
     throw new Error('[build] index.template.html : placeholder __MODULE_PRELOAD__ introuvable');
   }
-  return tmpl.replace(INDEX_PLACEHOLDER, preloadBlock);
+  return tmpl
+    .replace(INDEX_PLACEHOLDER, preloadBlock)
+    .replace(new RegExp(VERSION_PLACEHOLDER.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), APP_VERSION);
 }
 const indexHtml = buildIndexHtml();
 

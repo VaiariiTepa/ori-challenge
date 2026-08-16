@@ -85,7 +85,7 @@
       </div>
     </div>
     <!-- Fallback statique : main.js surcharge avec VERSION (source unique settings.js) -->
-    <div class="splash-version">v0.3.0</div>
+    <div class="splash-version">v__APP_VERSION__</div>
   </section>
 
   <!-- ==================== HOME ==================== -->
@@ -96,7 +96,13 @@
         <span class="home-brand-title">Fa'arapu</span>
         <span class="home-brand-sub">Ori Challenge</span>
       </div>
-      <button class="btn-icon" data-action="settings" aria-label="Réglages">⚙️</button>
+      <div class="home-header-actions">
+        <div class="home-streak-pill" id="home-streak-pill" role="status" aria-label="Série de jours">
+          <span class="home-streak-icon" aria-hidden="true">🔥</span>
+          <span class="home-streak-text" id="home-streak-count">0 j</span>
+        </div>
+        <button class="btn-icon" data-action="settings" aria-label="Réglages">⚙️</button>
+      </div>
     </header>
 
     <div class="home-scroll">
@@ -105,7 +111,7 @@
         <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
           <div class="daily-header-row">
             <span class="daily-label">🌺 Défi du jour</span>
-            <span class="daily-badge">Sprint</span>
+            <span class="daily-badge" id="daily-badge">Sprint</span>
           </div>
           <span class="daily-title" id="daily-title">—</span>
           <span class="daily-hint" id="daily-hint">Ta dose d'ori du jour 🌺</span>
@@ -295,6 +301,9 @@
   <section id="screen-run" class="screen">
       <div class="run-stage" id="run-stage">
         <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
+        <div class="run-combo-banner hidden" id="run-combo-banner" role="status" aria-live="polite">
+          <span class="run-combo-badge" id="run-combo-badge">🔥 EN FEU !</span>
+        </div>
         <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
         <div class="run-wave hidden" id="run-wave" aria-hidden="true">
           <canvas id="run-wave-canvas"></canvas>
@@ -321,6 +330,12 @@
   <section id="screen-result" class="screen">
     <div class="result-scroll">
       <div class="result-mode" id="result-mode">—</div>
+      
+      <div class="result-rank-wrap" id="result-rank-wrap">
+        <div class="result-rank-stamp" id="result-rank-stamp">S+</div>
+        <div class="result-rank-title" id="result-rank-title">Taote Fa'arapu</div>
+      </div>
+
       <div class="result-score-wrap">
         <div class="result-score" id="result-score">0</div>
         <div class="result-label" id="result-label">fa'arapu</div>
@@ -341,7 +356,7 @@
       </div>
 
       <div class="result-actions">
-        <button class="btn-primary" id="result-retry">Rejouer</button>
+        <button class="btn-primary btn-heroic" id="result-retry">Rejouer</button>
         <button class="btn-secondary" id="result-home">Accueil</button>
       </div>
 
@@ -543,6 +558,28 @@
         <button class="btn-secondary" id="set-clear-videos">🗑️ Supprimer uniquement les vidéos</button>
         <button class="btn-secondary danger" id="set-clear-history">🗑️ Vider l'historique</button>
         <button class="btn-secondary danger" id="set-purge-all">🗑️ Vider mes données</button>
+      </div>
+
+      <div class="config-section">
+        <label class="config-label">Vie privée</label>
+        <div class="privacy-notice" id="set-privacy">
+          <p class="privacy-item">
+            <span class="privacy-icon" aria-hidden="true">📷</span>
+            <span><strong>Caméra :</strong> le flux vidéo est analysé en temps réel sur ton appareil par MediaPipe. Aucune image ni vidéo n'est envoyée à un serveur externe.</span>
+          </p>
+          <p class="privacy-item">
+            <span class="privacy-icon" aria-hidden="true">💾</span>
+            <span><strong>Données locales :</strong> tes sessions, replays vidéo, calibration et préférences sont stockés uniquement sur cet appareil (localStorage + IndexedDB). Tu peux tout supprimer via « Vider mes données ».</span>
+          </p>
+          <p class="privacy-item">
+            <span class="privacy-icon" aria-hidden="true">🔤</span>
+            <span><strong>Google Fonts :</strong> les polices Archivo et JetBrains Mono sont chargées depuis <code>fonts.googleapis.com</code> (non bloquant, fallback système si hors-ligne). Google peut traiter l'adresse IP lors de ce chargement.</span>
+          </p>
+          <p class="privacy-item">
+            <span class="privacy-icon" aria-hidden="true">🌐</span>
+            <span><strong>Aucun autre tiers :</strong> pas de tracking, pas d'analytics, pas de publicité. Tout le reste (moteur de pose, sons, effets) fonctionne hors-ligne.</span>
+          </p>
+        </div>
       </div>
     </div>
   </section>
