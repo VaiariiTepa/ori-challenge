@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — DOCUMENTATION COMPLÈTE DU PROJET
-Généré le 2026-08-15 20:44
+Généré le 2026-08-15 20:47
 Racine : C:\xampp\htdocs\ori-challenge
 Documentation : CDC, design system, roadmap, transitions, motion, effets, test plan,
 CHANGELOG des corrections, AUDIT-CLOSURE (matrice Exigence→Code→Test→Statut).

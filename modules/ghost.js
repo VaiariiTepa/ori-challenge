@@ -13,6 +13,7 @@ class GhostEngine {
     this.targetCadence = 2.5; // Cadence par défaut (tours/s)
     this.startAt = 0;
     this.duration = 15000;
+    this.hasRecord = false;
   }
 
   /** Initialise le fantôme pour un run donné */
@@ -24,12 +25,14 @@ class GhostEngine {
 
     const rec = getRecord(mode, metricKey || defaultMetricKey(mode));
     if (rec > 0) {
+      this.hasRecord = true;
       this.targetScore = rec;
-      this.targetCadence = Math.max(1.2, rec / (this.duration / 1000));
+      this.targetCadence = Math.max(0.8, rec / (this.duration / 1000));
     } else {
-      // Pas de record : cadence de référence motivante (2.2 tours/s)
-      this.targetScore = Math.round(2.2 * (this.duration / 1000));
-      this.targetCadence = 2.2;
+      // Première utilisation : pas encore de record → pas de fantôme (création du baseline)
+      this.hasRecord = false;
+      this.targetScore = 0;
+      this.targetCadence = 0;
     }
   }
 
@@ -40,7 +43,7 @@ class GhostEngine {
    * @param {Array} userLandmarks - Repères réels du danseur (pour ancrage)
    */
   update(elapsedSec, currentScore, userLandmarks = null) {
-    if (!this.enabled) return null;
+    if (!this.enabled || !this.hasRecord) return null;
 
     const ghostScore = Math.min(this.targetScore, this.targetCadence * elapsedSec);
     const delta = Math.round(currentScore - ghostScore);
