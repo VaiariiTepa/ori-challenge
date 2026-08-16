@@ -134,8 +134,54 @@ Attribution automatique d'un rang avec titre honorifique polynésien :
 
 ---
 
-## 9. 🧪 Validation & Tests
+## 9. 🖐️ Hands-Free Pose Launch & Audio Countdown To'ere
 
-* `npm run lint:modules` : 100% validé sur les 33 modules.
-* `python tests/audit-css.py` : 257 classes définies, 27 keyframes, **0 classe morte, 0 classe non définie**.
-* `npm run test:ci` : 37 tests storage, 11 tests timezone/streak, 11 tests maîtrise, 27 tests magic, 62 tests triggers, 29 tests records (100% OK).
+* **Modules** : `modules/challenge.js`, `modules/rythme.js`, `modules/audio.js`, `modules/session-core.js`.
+* **Principe** :
+  * En phase de calibration, le joueur n'a plus besoin de toucher son écran : lever simplement les 2 mains au-dessus de la tête (`wrists.y < nose.y`) pendant 0.8s déclenche automatiquement le compte à rebours.
+  * Décompte sonore polynésien : sons percutants de *To'ere* sur 3, 2, 1 et frappe lourde résonnante de *Pahu* sur GO !
+
+---
+
+## 10. 🎬 Matrix Slow-Motion Replay (0.5x / 0.25x / 1.0x)
+
+* **Modules** : `modules/challenge.js`, `modules/rythme.js`, `index.template.html`.
+* **Principe** :
+  * Sélecteur de vitesse sous la vidéo de replay (`#replay-video`) : `1.0x`, `0.5x Ralenti 🎬`, `0.25x`.
+  * Permet l'analyse technique fine de la rotation du bassin, de l'alignement dorsal et des genoux.
+
+---
+
+## 11. 🌺 Pluie de Fleurs de Tiare (Victoire & Record S+)
+
+* **Module** : `modules/result-effects.js` (`triggerTiareCelebration`).
+* **Principe** :
+  * Déclenche une pluie spectaculaire de 28 fleurs et pétales de Tiare Tahiti (`🌺`, `🌸`, `🌼`, `✨`, `🌴`) sur l'écran Résultat en cas de Grade S+ ou de Nouveau Record battu.
+
+---
+
+## 12. 🧭 Passeport du Danseur (Couronne & Niveaux XP)
+
+* **Modules** : `modules/stats.js` (`dancerPassport`), `modules/main.js`, `index.template.html`.
+* **Progression Dynamique** :
+  * 🥉 **Niveau 1 : Tāura (Initié)** — 0 à 250 XP
+  * 🥈 **Niveau 2 : Ari'i (Virtuose)** — 250 à 1000 XP
+  * 👑 **Niveau 3 : Taote Fa'arapu (Légende)** — > 1000 XP
+* Affiché sur la Home avec couronne néon et jauge de progression en temps réel.
+
+---
+
+## 13. ⚔️ Système de Défi Viral VS (Lien de Défi Asynchrone)
+
+* **Modules** : `modules/share.js` (`shareVsChallenge`), `modules/main.js`.
+* **Principe** :
+  * Bouton `⚔️ Défier un(e) ami(e)` générant un lien URL avec paramètres (`?vs=45&mode=challenge&name=Vaitea&dur=15`).
+  * À l'ouverture du lien, bannière d'accueil défi et chargement automatique du score cible dans le **Mode Ghost** !
+
+---
+
+## 14. 🧪 Validation & Tests
+
+* `npm run lint:modules` : 100% validé.
+* `python tests/audit-css.py` : 0 classe morte, 0 classe non définie.
+* `npm run test:ci` : 100% des suites de tests validées (0 FAIL).

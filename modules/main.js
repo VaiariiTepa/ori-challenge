@@ -6,7 +6,7 @@
 
 import { state, MODES } from './state.js';
 import { router } from './router.js';
-import { getSettings, getRecord, getHistory, defaultMetricKey, requestPersistentStorage } from './storage.js';
+import { getSettings, getRecord, getHistory, getName, defaultMetricKey, requestPersistentStorage } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
@@ -17,11 +17,56 @@ import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
 import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
-import { streak, dayKeyTahiti } from './stats.js';
+import { streak, dayKeyTahiti, dancerPassport } from './stats.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
 /* ---------- Rendu Home ---------- */
+
+function renderPassport() {
+  const p = dancerPassport();
+  const name = getName() || 'Danseur';
+  const nameEl = document.getElementById('passport-name');
+  const crownEl = document.getElementById('passport-crown');
+  const rankEl = document.getElementById('passport-rank');
+  const xpEl = document.getElementById('passport-xp');
+  const fillEl = document.getElementById('passport-bar-fill');
+
+  if (nameEl) nameEl.textContent = name;
+  if (crownEl) crownEl.textContent = p.crown;
+  if (rankEl) rankEl.textContent = p.rank;
+  if (xpEl) xpEl.textContent = `${p.totalXP} XP`;
+  if (fillEl) fillEl.style.width = `${p.progressPct}%`;
+}
+
+function checkVsUrlParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const vsScore = Number(params.get('vs'));
+    if (vsScore > 0) {
+      const challengerName = params.get('name') || 'Un ami';
+      const mode = params.get('mode') || 'challenge';
+      const dur = Number(params.get('dur')) || 15;
+
+      const banner = document.getElementById('home-vs-banner');
+      const title = document.getElementById('vs-banner-title');
+      const sub = document.getElementById('vs-banner-sub');
+      const btn = document.getElementById('vs-banner-accept');
+
+      if (banner && title && sub && btn) {
+        banner.classList.remove('hidden');
+        title.textContent = `⚔️ Défi de ${challengerName}`;
+        sub.textContent = `Objectif : ${vsScore} fa'arapu en ${dur}s !`;
+
+        btn.onclick = () => {
+          banner.classList.add('hidden');
+          onSelectMode(mode);
+          showToast(`Défi lancé : bats les ${vsScore} fa'arapu de ${challengerName} ! 🔥`);
+        };
+      }
+    }
+  } catch { /* URLSearchParams indisponible */ }
+}
 
 function renderStreak() {
   const str = streak();
@@ -35,6 +80,8 @@ function renderStreak() {
 
 function renderHome() {
   renderStreak();
+  renderPassport();
+  checkVsUrlParams();
   const strip = document.getElementById('mode-strip');
   if (!strip) return;
   strip.innerHTML = '';

@@ -287,6 +287,38 @@ function arcadeRank(session = {}) {
   return ARCADE_RANKS[ARCADE_RANKS.length - 1];
 }
 
+/* ---------- Passeport du Danseur (XP & Niveaux) ---------- */
+
+function dancerPassport() {
+  const h = allSessions();
+  let totalXP = 0;
+  for (const s of h) {
+    const pts = s.mode === 'fun' ? Math.round((s.pointsFun || 0) / 2) : (s.score || 0);
+    totalXP += 50 + pts; // 50 XP de base par run + score
+  }
+
+  let rank = 'Tāura (Initié)';
+  let crown = '🥉';
+  let nextRankXP = 250;
+  let progressPct = 0;
+
+  if (totalXP >= 1000) {
+    rank = "Taote Fa'arapu";
+    crown = '👑';
+    nextRankXP = 2500;
+    progressPct = Math.min(100, Math.round(((totalXP - 1000) / 1500) * 100));
+  } else if (totalXP >= 250) {
+    rank = "Ari'i (Virtuose)";
+    crown = '🥈';
+    nextRankXP = 1000;
+    progressPct = Math.min(100, Math.round(((totalXP - 250) / 750) * 100));
+  } else {
+    progressPct = Math.min(100, Math.round((totalXP / 250) * 100));
+  }
+
+  return { totalXP, rank, crown, nextRankXP, progressPct };
+}
+
 /* ---------- Historique (filtres, suppression) ---------- */
 
 function sessionsByMode(mode) {
@@ -297,6 +329,6 @@ function sessionsByMode(mode) {
 export {
   records, streak, totalTime, avgPerMode, progression,
   achievements, downloadCSV, sessionsByMode,
-  MODE_LABELS, masteryLevel, arcadeRank,
+  MODE_LABELS, masteryLevel, arcadeRank, dancerPassport,
   dayKeyTahiti, __setNow
 };

@@ -14,6 +14,7 @@ import { magic } from './magic.js';
 import { isVisibilityPaused } from './visibility-pause.js';
 import { router } from './router.js';
 import { state } from './state.js';
+import { earcon } from './audio.js';
 
 /* ---------- Caméra / canvas ---------- */
 
@@ -130,11 +131,13 @@ export function startCountdown({ mode, onGo, tokenRef }) {
       el.classList.remove('count-pop');
       void el.offsetWidth;
       el.classList.add('count-pop');
+      earcon(i === 2 ? 'toere-high' : 'toere');
       i++;
       setTimeout(tick, 800);
     } else {
       el.textContent = 'GO!';
       el.classList.add('count-go');
+      earcon('pahu');
       setTimeout(() => { if (alive()) onGo(); }, 500);
     }
   };

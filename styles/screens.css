@@ -870,3 +870,190 @@
     transform: scale(1.02);
   }
 }
+
+/* ============================================================
+   PASSEPORT DU DANSEUR (HOME XP & RANG)
+   ============================================================ */
+.home-passport-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 12px var(--space-md);
+  margin-bottom: var(--space-md);
+  background: var(--surface-raised);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-sm);
+}
+
+.passport-avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+}
+
+.passport-crown {
+  font-size: 26px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6));
+}
+
+.passport-rank-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.passport-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.passport-level-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.passport-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.passport-xp {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.passport-bar-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.passport-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FF2E7E, #FF8A00);
+  border-radius: 3px;
+  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 8px rgba(255, 46, 126, 0.5);
+}
+
+/* ============================================================
+   BANNIÈRE DÉFI VS REÇU (HOME)
+   ============================================================ */
+.home-vs-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.25), rgba(139, 92, 246, 0.25));
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.3);
+  animation: pulse 2s infinite ease-in-out;
+}
+
+.vs-banner-icon {
+  font-size: 32px;
+}
+
+.vs-banner-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.vs-banner-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFF;
+}
+
+.vs-banner-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.vs-banner-btn {
+  padding: 8px 16px !important;
+  font-size: 13px !important;
+  min-height: 38px !important;
+}
+
+/* ============================================================
+   SÉLECTEUR DE VITESSE RALENTI REPLAY
+   ============================================================ */
+.replay-speeds {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-top: 8px;
+}
+
+.speed-pill {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.speed-pill.is-active {
+  background: var(--primary);
+  color: #FFF;
+  border-color: var(--primary);
+  box-shadow: 0 0 10px rgba(225, 29, 72, 0.5);
+}
+
+/* ============================================================
+   PLUIE DE FLEURS DE TIARE (CÉLÉBRATION RÉSULTAT)
+   ============================================================ */
+.tiare-celebration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 100;
+}
+
+.tiare-petal {
+  position: absolute;
+  top: -40px;
+  animation: tiareFall 3s linear forwards;
+  opacity: 0.95;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+}
+
+@keyframes tiareFall {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(0.8);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(110vh) rotate(360deg) scale(1.1);
+    opacity: 0;
+  }
+}

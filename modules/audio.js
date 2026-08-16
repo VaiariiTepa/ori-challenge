@@ -553,6 +553,36 @@ function stopAudioCapture() {
 
 /* ---------- Earcons (sons d'interaction, CDC §11.2) ---------- */
 
+function synthToere(dest, t0, freq = 820, vol = 0.5) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  const bp = ctx.createBiquadFilter();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(freq, t0);
+  o.frequency.exponentialRampToValueAtTime(freq * 0.85, t0 + 0.08);
+  bp.type = 'bandpass';
+  bp.frequency.value = freq * 1.2;
+  bp.Q.value = 4.0;
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+  o.connect(bp).connect(g).connect(dest);
+  o.start(t0);
+  o.stop(t0 + 0.1);
+}
+
+function synthPahu(dest, t0, vol = 0.8) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(120, t0);
+  o.frequency.exponentialRampToValueAtTime(42, t0 + 0.25);
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.35);
+  o.connect(g).connect(dest);
+  o.start(t0);
+  o.stop(t0 + 0.38);
+}
+
 function earcon(kind) {
   if (!soundEnabled()) return;
   const c = ensureCtx();
@@ -563,6 +593,16 @@ function earcon(kind) {
   g.connect(masterGain);
 
   switch (kind) {
+    case 'toere':     // Claquement sec To'ere
+      synthToere(g, t0, 780, 0.6);
+      break;
+    case 'toere-high': // To'ere aigu
+      synthToere(g, t0, 940, 0.65);
+      break;
+    case 'pahu':      // Frappe résonnante Pahu (GO!)
+      synthPahu(g, t0, 0.9);
+      synthToere(g, t0, 880, 0.4);
+      break;
     case 'tick':      // roulement — 760 Hz
       synthNote(g, t0, 760, 0.08, { type: 'sine', vol: 0.3 });
       break;
@@ -575,8 +615,7 @@ function earcon(kind) {
       synthNote(g, t0 + 0.24, 1320, 0.2, { type: 'triangle', vol: 0.4 });
       break;
     case 'go':        // 660 Hz percussif
-      synthKick(g, t0, 0.5);
-      synthNote(g, t0, 660, 0.15, { type: 'square', vol: 0.15 });
+      synthPahu(g, t0, 0.85);
       break;
     case 'fin':       // 660→440 descendant
       synthNote(g, t0, 660, 0.25, { type: 'sine', vol: 0.35 });

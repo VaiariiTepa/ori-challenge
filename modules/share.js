@@ -277,4 +277,37 @@ async function shareFiles(files) {
   return { ok: true, method: 'download' };
 }
 
-export { shareCard, shareVideo };
+/** Génère un lien de défi multijoueur asynchrone (URL VS) et le partage */
+async function shareVsChallenge(result) {
+  const name = getName() || 'Un(e) danseur(se)';
+  const score = Math.round(result.score || 0);
+  const mode = result.mode || 'challenge';
+  const dur = Math.round((result.duration || 15000) / 1000);
+
+  const origin = window.location.origin + window.location.pathname;
+  const url = `${origin}?vs=${score}&mode=${mode}&name=${encodeURIComponent(name)}&dur=${dur}`;
+  const text = `🌺 ${name} te défie sur Ori Challenge ! Bats son record de ${score} fa'arapu en ${dur}s ! 🔥`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'Ori Challenge — Défi VS !',
+        text,
+        url
+      });
+      return { ok: true, method: 'webshare' };
+    } catch (e) {
+      if (e.name === 'AbortError') return { ok: false, reason: 'cancelled' };
+    }
+  }
+
+  // Fallback : Copie dans le presse-papier
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    return { ok: true, method: 'clipboard' };
+  } catch {
+    return { ok: false, reason: 'clipboard-denied' };
+  }
+}
+
+export { shareCard, shareVideo, shareVsChallenge };

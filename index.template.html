@@ -106,6 +106,33 @@
     </header>
 
     <div class="home-scroll">
+      <!-- Passeport du Danseur (Couronne & Progression XP) -->
+      <div class="home-passport-card" id="home-passport">
+        <div class="passport-avatar-wrap">
+          <span class="passport-crown" id="passport-crown">🥉</span>
+          <span class="passport-rank-badge" id="passport-rank">Tāura (Initié)</span>
+        </div>
+        <div class="passport-info">
+          <div class="passport-level-row">
+            <span class="passport-name" id="passport-name">Danseur</span>
+            <span class="passport-xp" id="passport-xp">0 XP</span>
+          </div>
+          <div class="passport-bar-track">
+            <div class="passport-bar-fill" id="passport-bar-fill" style="width: 15%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bannière Défi VS reçu (si URL avec ?vs=...) -->
+      <div class="home-vs-banner hidden" id="home-vs-banner">
+        <div class="vs-banner-icon">⚔️</div>
+        <div class="vs-banner-content">
+          <span class="vs-banner-title" id="vs-banner-title">Défi reçu !</span>
+          <span class="vs-banner-sub" id="vs-banner-sub">Bats son record</span>
+        </div>
+        <button class="btn-primary vs-banner-btn" id="vs-banner-accept">Relever ⚔️</button>
+      </div>
+
       <!-- Zone Hero : Défi du jour & Recommandation -->
       <div class="home-hero">
         <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
@@ -345,6 +372,11 @@
       <div class="result-replay hidden" id="result-replay">
         <video id="replay-video" playsinline muted loop></video>
         <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+        <div class="replay-speeds" id="replay-speeds" role="group" aria-label="Vitesse du ralenti">
+          <button class="speed-pill is-active" data-speed="1">1.0x</button>
+          <button class="speed-pill" data-speed="0.5">0.5x Ralenti 🎬</button>
+          <button class="speed-pill" data-speed="0.25">0.25x</button>
+        </div>
       </div>
       <p class="result-replay-empty hidden" id="result-replay-empty">Replay indisponible. Ton score est conservé.</p>
 
@@ -361,7 +393,8 @@
       </div>
 
       <div class="result-share">
-        <button class="btn-secondary" id="share-card">🖼️ Partager carte</button>
+        <button class="btn-secondary" id="share-card">📸 Story 9:16</button>
+        <button class="btn-secondary" id="share-vs">⚔️ Défier un(e) ami(e)</button>
         <button class="btn-secondary" id="share-video">📤 Partager vidéo</button>
       </div>
     </div>

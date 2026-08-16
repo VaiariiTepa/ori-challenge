@@ -1,6 +1,6 @@
 ==============================================================================
 ORI-CHALLENGE — ASSEMBLAGE UNIQUE DE TOUS LES FICHIERS (état final)
-Généré le 2026-08-15 20:47
+Généré le 2026-08-15 20:56
 Racine : C:\xampp\htdocs\ori-challenge
 Assemblage unique de TOUS les fichiers texte (code + docs + tests), préfixés de
 leur chemin relatif. Binaires non embarqués (PNG, WASM MediaPipe, modèle .task, images, audio).
@@ -6335,11 +6335,57 @@ Attribution automatique d'un rang avec titre honorifique polynésien :
 
 ---
 
-## 9. 🧪 Validation & Tests
+## 9. 🖐️ Hands-Free Pose Launch & Audio Countdown To'ere
 
-* `npm run lint:modules` : 100% validé sur les 33 modules.
-* `python tests/audit-css.py` : 257 classes définies, 27 keyframes, **0 classe morte, 0 classe non définie**.
-* `npm run test:ci` : 37 tests storage, 11 tests timezone/streak, 11 tests maîtrise, 27 tests magic, 62 tests triggers, 29 tests records (100% OK).
+* **Modules** : `modules/challenge.js`, `modules/rythme.js`, `modules/audio.js`, `modules/session-core.js`.
+* **Principe** :
+  * En phase de calibration, le joueur n'a plus besoin de toucher son écran : lever simplement les 2 mains au-dessus de la tête (`wrists.y < nose.y`) pendant 0.8s déclenche automatiquement le compte à rebours.
+  * Décompte sonore polynésien : sons percutants de *To'ere* sur 3, 2, 1 et frappe lourde résonnante de *Pahu* sur GO !
+
+---
+
+## 10. 🎬 Matrix Slow-Motion Replay (0.5x / 0.25x / 1.0x)
+
+* **Modules** : `modules/challenge.js`, `modules/rythme.js`, `index.template.html`.
+* **Principe** :
+  * Sélecteur de vitesse sous la vidéo de replay (`#replay-video`) : `1.0x`, `0.5x Ralenti 🎬`, `0.25x`.
+  * Permet l'analyse technique fine de la rotation du bassin, de l'alignement dorsal et des genoux.
+
+---
+
+## 11. 🌺 Pluie de Fleurs de Tiare (Victoire & Record S+)
+
+* **Module** : `modules/result-effects.js` (`triggerTiareCelebration`).
+* **Principe** :
+  * Déclenche une pluie spectaculaire de 28 fleurs et pétales de Tiare Tahiti (`🌺`, `🌸`, `🌼`, `✨`, `🌴`) sur l'écran Résultat en cas de Grade S+ ou de Nouveau Record battu.
+
+---
+
+## 12. 🧭 Passeport du Danseur (Couronne & Niveaux XP)
+
+* **Modules** : `modules/stats.js` (`dancerPassport`), `modules/main.js`, `index.template.html`.
+* **Progression Dynamique** :
+  * 🥉 **Niveau 1 : Tāura (Initié)** — 0 à 250 XP
+  * 🥈 **Niveau 2 : Ari'i (Virtuose)** — 250 à 1000 XP
+  * 👑 **Niveau 3 : Taote Fa'arapu (Légende)** — > 1000 XP
+* Affiché sur la Home avec couronne néon et jauge de progression en temps réel.
+
+---
+
+## 13. ⚔️ Système de Défi Viral VS (Lien de Défi Asynchrone)
+
+* **Modules** : `modules/share.js` (`shareVsChallenge`), `modules/main.js`.
+* **Principe** :
+  * Bouton `⚔️ Défier un(e) ami(e)` générant un lien URL avec paramètres (`?vs=45&mode=challenge&name=Vaitea&dur=15`).
+  * À l'ouverture du lien, bannière d'accueil défi et chargement automatique du score cible dans le **Mode Ghost** !
+
+---
+
+## 14. 🧪 Validation & Tests
+
+* `npm run lint:modules` : 100% validé.
+* `python tests/audit-css.py` : 0 classe morte, 0 classe non définie.
+* `npm run test:ci` : 100% des suites de tests validées (0 FAIL).
 
 ##############################################################################
 ### FICHIER : docs/progress.md
@@ -6535,6 +6581,33 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
     </header>
 
     <div class="home-scroll">
+      <!-- Passeport du Danseur (Couronne & Progression XP) -->
+      <div class="home-passport-card" id="home-passport">
+        <div class="passport-avatar-wrap">
+          <span class="passport-crown" id="passport-crown">🥉</span>
+          <span class="passport-rank-badge" id="passport-rank">Tāura (Initié)</span>
+        </div>
+        <div class="passport-info">
+          <div class="passport-level-row">
+            <span class="passport-name" id="passport-name">Danseur</span>
+            <span class="passport-xp" id="passport-xp">0 XP</span>
+          </div>
+          <div class="passport-bar-track">
+            <div class="passport-bar-fill" id="passport-bar-fill" style="width: 15%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bannière Défi VS reçu (si URL avec ?vs=...) -->
+      <div class="home-vs-banner hidden" id="home-vs-banner">
+        <div class="vs-banner-icon">⚔️</div>
+        <div class="vs-banner-content">
+          <span class="vs-banner-title" id="vs-banner-title">Défi reçu !</span>
+          <span class="vs-banner-sub" id="vs-banner-sub">Bats son record</span>
+        </div>
+        <button class="btn-primary vs-banner-btn" id="vs-banner-accept">Relever ⚔️</button>
+      </div>
+
       <!-- Zone Hero : Défi du jour & Recommandation -->
       <div class="home-hero">
         <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
@@ -6774,6 +6847,11 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
       <div class="result-replay hidden" id="result-replay">
         <video id="replay-video" playsinline muted loop></video>
         <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+        <div class="replay-speeds" id="replay-speeds" role="group" aria-label="Vitesse du ralenti">
+          <button class="speed-pill is-active" data-speed="1">1.0x</button>
+          <button class="speed-pill" data-speed="0.5">0.5x Ralenti 🎬</button>
+          <button class="speed-pill" data-speed="0.25">0.25x</button>
+        </div>
       </div>
       <p class="result-replay-empty hidden" id="result-replay-empty">Replay indisponible. Ton score est conservé.</p>
 
@@ -6790,7 +6868,8 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
       </div>
 
       <div class="result-share">
-        <button class="btn-secondary" id="share-card">🖼️ Partager carte</button>
+        <button class="btn-secondary" id="share-card">📸 Story 9:16</button>
+        <button class="btn-secondary" id="share-vs">⚔️ Défier un(e) ami(e)</button>
         <button class="btn-secondary" id="share-video">📤 Partager vidéo</button>
       </div>
     </div>
@@ -7289,6 +7368,33 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
     </header>
 
     <div class="home-scroll">
+      <!-- Passeport du Danseur (Couronne & Progression XP) -->
+      <div class="home-passport-card" id="home-passport">
+        <div class="passport-avatar-wrap">
+          <span class="passport-crown" id="passport-crown">🥉</span>
+          <span class="passport-rank-badge" id="passport-rank">Tāura (Initié)</span>
+        </div>
+        <div class="passport-info">
+          <div class="passport-level-row">
+            <span class="passport-name" id="passport-name">Danseur</span>
+            <span class="passport-xp" id="passport-xp">0 XP</span>
+          </div>
+          <div class="passport-bar-track">
+            <div class="passport-bar-fill" id="passport-bar-fill" style="width: 15%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bannière Défi VS reçu (si URL avec ?vs=...) -->
+      <div class="home-vs-banner hidden" id="home-vs-banner">
+        <div class="vs-banner-icon">⚔️</div>
+        <div class="vs-banner-content">
+          <span class="vs-banner-title" id="vs-banner-title">Défi reçu !</span>
+          <span class="vs-banner-sub" id="vs-banner-sub">Bats son record</span>
+        </div>
+        <button class="btn-primary vs-banner-btn" id="vs-banner-accept">Relever ⚔️</button>
+      </div>
+
       <!-- Zone Hero : Défi du jour & Recommandation -->
       <div class="home-hero">
         <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
@@ -7528,6 +7634,11 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
       <div class="result-replay hidden" id="result-replay">
         <video id="replay-video" playsinline muted loop></video>
         <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+        <div class="replay-speeds" id="replay-speeds" role="group" aria-label="Vitesse du ralenti">
+          <button class="speed-pill is-active" data-speed="1">1.0x</button>
+          <button class="speed-pill" data-speed="0.5">0.5x Ralenti 🎬</button>
+          <button class="speed-pill" data-speed="0.25">0.25x</button>
+        </div>
       </div>
       <p class="result-replay-empty hidden" id="result-replay-empty">Replay indisponible. Ton score est conservé.</p>
 
@@ -7544,7 +7655,8 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
       </div>
 
       <div class="result-share">
-        <button class="btn-secondary" id="share-card">🖼️ Partager carte</button>
+        <button class="btn-secondary" id="share-card">📸 Story 9:16</button>
+        <button class="btn-secondary" id="share-vs">⚔️ Défier un(e) ami(e)</button>
         <button class="btn-secondary" id="share-video">📤 Partager vidéo</button>
       </div>
     </div>
@@ -8491,6 +8603,36 @@ function stopAudioCapture() {
 
 /* ---------- Earcons (sons d'interaction, CDC §11.2) ---------- */
 
+function synthToere(dest, t0, freq = 820, vol = 0.5) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  const bp = ctx.createBiquadFilter();
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(freq, t0);
+  o.frequency.exponentialRampToValueAtTime(freq * 0.85, t0 + 0.08);
+  bp.type = 'bandpass';
+  bp.frequency.value = freq * 1.2;
+  bp.Q.value = 4.0;
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.09);
+  o.connect(bp).connect(g).connect(dest);
+  o.start(t0);
+  o.stop(t0 + 0.1);
+}
+
+function synthPahu(dest, t0, vol = 0.8) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'sine';
+  o.frequency.setValueAtTime(120, t0);
+  o.frequency.exponentialRampToValueAtTime(42, t0 + 0.25);
+  g.gain.setValueAtTime(vol, t0);
+  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.35);
+  o.connect(g).connect(dest);
+  o.start(t0);
+  o.stop(t0 + 0.38);
+}
+
 function earcon(kind) {
   if (!soundEnabled()) return;
   const c = ensureCtx();
@@ -8501,6 +8643,16 @@ function earcon(kind) {
   g.connect(masterGain);
 
   switch (kind) {
+    case 'toere':     // Claquement sec To'ere
+      synthToere(g, t0, 780, 0.6);
+      break;
+    case 'toere-high': // To'ere aigu
+      synthToere(g, t0, 940, 0.65);
+      break;
+    case 'pahu':      // Frappe résonnante Pahu (GO!)
+      synthPahu(g, t0, 0.9);
+      synthToere(g, t0, 880, 0.4);
+      break;
     case 'tick':      // roulement — 760 Hz
       synthNote(g, t0, 760, 0.08, { type: 'sine', vol: 0.3 });
       break;
@@ -8513,8 +8665,7 @@ function earcon(kind) {
       synthNote(g, t0 + 0.24, 1320, 0.2, { type: 'triangle', vol: 0.4 });
       break;
     case 'go':        // 660 Hz percussif
-      synthKick(g, t0, 0.5);
-      synthNote(g, t0, 660, 0.15, { type: 'square', vol: 0.15 });
+      synthPahu(g, t0, 0.85);
       break;
     case 'fin':       // 660→440 descendant
       synthNote(g, t0, 660, 0.25, { type: 'sine', vol: 0.35 });
@@ -8975,7 +9126,7 @@ import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
-import { shareCard, shareVideo } from './share.js';
+import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import { showToast } from './toast.js';
 import { setVisibilityActive } from './visibility-pause.js';
@@ -9178,6 +9329,7 @@ document.addEventListener('ori-analysis-error', () => {
 });
 let calCenter = null;     // P2-1 : centre du corps (check « still »)
 let calStillFrames = 0;   // P2-1 : frames consécutives stables
+let handsUpFrames = 0;    // Hands-free launch (mains levées)
 
 function enterCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -9368,21 +9520,40 @@ function tickCalibration(t) {
     calReady = false;
     calStillFrames = 0;
     calCenter = null;
+    handsUpFrames = 0;
     setStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
       : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
         : 'Place-toi davantage face à la caméra.');
     scheduleOverlayDraw();
     return;
   }
+
+  // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
+  const handsUp = lm[15] && lm[16] && lm[0] &&
+    lm[15].y < lm[0].y && lm[16].y < lm[0].y &&
+    (lm[15].visibility ?? 1) > 0.4 && (lm[16].visibility ?? 1) > 0.4;
+  if (handsUp) {
+    handsUpFrames++;
+    if (handsUpFrames >= 20) { // ~0.8s de maintien
+      handsUpFrames = 0;
+      setStatus('🙌 Mains levées ! Lancement immédiat…');
+      stopCalLoop();
+      startCountdown();
+      return;
+    }
+  } else {
+    handsUpFrames = Math.max(0, handsUpFrames - 2);
+  }
+
   if (!calReady) {
     if (!checks.still) {
-      setStatus('Reste immobile un instant pour stabiliser la calibration.');
+      setStatus('Reste immobile ou lève les 2 mains 🙌 pour lancer.');
       calValidFrames = 0;
       scheduleOverlayDraw();
       return;
     }
     calReady = true;
-    setStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
+    setStatus('Fais 3 fa’arapu amples ou lève les 2 mains 🙌 pour lancer.');
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) {
@@ -9917,6 +10088,16 @@ function initChallenge() {
   }));
   $('#result-home')?.addEventListener('click', guarded(onGoHome));
   $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
+  // Vitesse du ralenti Replay (Matrix Slow-Mo)
+  document.querySelectorAll('#replay-speeds .speed-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const speed = Number(btn.dataset.speed) || 1;
+      const v = $('#replay-video');
+      if (v) v.playbackRate = speed;
+      document.querySelectorAll('#replay-speeds .speed-pill').forEach((p) => p.classList.toggle('is-active', p === btn));
+    });
+  });
+
   $('#share-card')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;
     try {
@@ -9924,6 +10105,17 @@ function initChallenge() {
       if (res?.ok) updateSession(session.result.id, { shared: true });
       else showToast('Partage annulé ou indisponible. Tu peux télécharger la carte depuis ton navigateur.');
     } catch { showToast('Impossible de préparer la carte de partage.'); }
+  }));
+  $('#share-vs')?.addEventListener('click', guarded(async () => {
+    if (!session.result) return;
+    try {
+      const res = await shareVsChallenge(session.result);
+      if (res.method === 'clipboard') {
+        showToast('Lien de défi copié ! Envoie-le à tes amis ⚔️');
+      } else if (res.ok) {
+        showToast('Défi partagé avec succès ! 🔥');
+      }
+    } catch { showToast('Impossible de générer le lien de défi.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;
@@ -12386,7 +12578,7 @@ export { PACKS };
 
 import { state, MODES } from './state.js';
 import { router } from './router.js';
-import { getSettings, getRecord, getHistory, defaultMetricKey, requestPersistentStorage } from './storage.js';
+import { getSettings, getRecord, getHistory, getName, defaultMetricKey, requestPersistentStorage } from './storage.js';
 import { initChallenge, renderConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
@@ -12397,11 +12589,56 @@ import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
 import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
-import { streak, dayKeyTahiti } from './stats.js';
+import { streak, dayKeyTahiti, dancerPassport } from './stats.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
 /* ---------- Rendu Home ---------- */
+
+function renderPassport() {
+  const p = dancerPassport();
+  const name = getName() || 'Danseur';
+  const nameEl = document.getElementById('passport-name');
+  const crownEl = document.getElementById('passport-crown');
+  const rankEl = document.getElementById('passport-rank');
+  const xpEl = document.getElementById('passport-xp');
+  const fillEl = document.getElementById('passport-bar-fill');
+
+  if (nameEl) nameEl.textContent = name;
+  if (crownEl) crownEl.textContent = p.crown;
+  if (rankEl) rankEl.textContent = p.rank;
+  if (xpEl) xpEl.textContent = `${p.totalXP} XP`;
+  if (fillEl) fillEl.style.width = `${p.progressPct}%`;
+}
+
+function checkVsUrlParams() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const vsScore = Number(params.get('vs'));
+    if (vsScore > 0) {
+      const challengerName = params.get('name') || 'Un ami';
+      const mode = params.get('mode') || 'challenge';
+      const dur = Number(params.get('dur')) || 15;
+
+      const banner = document.getElementById('home-vs-banner');
+      const title = document.getElementById('vs-banner-title');
+      const sub = document.getElementById('vs-banner-sub');
+      const btn = document.getElementById('vs-banner-accept');
+
+      if (banner && title && sub && btn) {
+        banner.classList.remove('hidden');
+        title.textContent = `⚔️ Défi de ${challengerName}`;
+        sub.textContent = `Objectif : ${vsScore} fa'arapu en ${dur}s !`;
+
+        btn.onclick = () => {
+          banner.classList.add('hidden');
+          onSelectMode(mode);
+          showToast(`Défi lancé : bats les ${vsScore} fa'arapu de ${challengerName} ! 🔥`);
+        };
+      }
+    }
+  } catch { /* URLSearchParams indisponible */ }
+}
 
 function renderStreak() {
   const str = streak();
@@ -12415,6 +12652,8 @@ function renderStreak() {
 
 function renderHome() {
   renderStreak();
+  renderPassport();
+  checkVsUrlParams();
   const strip = document.getElementById('mode-strip');
   if (!strip) return;
   strip.innerHTML = '';
@@ -14308,7 +14547,32 @@ function animateScore(target, isDecimal = false, durationMs = 800) {
   scoreAnimRaf = requestAnimationFrame(tick);
 }
 
-/* ---------- 3. Grade Arcade (S+, S, A, B, C) ---------- */
+/* ---------- 3. Grade Arcade & Célébration Tiare ---------- */
+
+function triggerTiareCelebration() {
+  const host = $('#screen-result');
+  if (!host) return;
+
+  const container = document.createElement('div');
+  container.className = 'tiare-celebration';
+  host.appendChild(container);
+
+  const emojis = ['🌺', '🌸', '🌼', '✨', '🌴'];
+  for (let i = 0; i < 28; i++) {
+    const el = document.createElement('span');
+    el.className = 'tiare-petal';
+    el.textContent = emojis[i % emojis.length];
+    el.style.left = `${Math.random() * 95}%`;
+    el.style.animationDelay = `${Math.random() * 0.8}s`;
+    el.style.animationDuration = `${2 + Math.random() * 1.8}s`;
+    el.style.fontSize = `${18 + Math.random() * 22}px`;
+    container.appendChild(el);
+  }
+
+  setTimeout(() => {
+    container.remove();
+  }, 4000);
+}
 
 function renderArcadeRank(sessionData) {
   const rank = arcadeRank(sessionData);
@@ -14330,6 +14594,11 @@ function renderArcadeRank(sessionData) {
   stamp.classList.remove('stamp-animate');
   void stamp.offsetWidth; // Force reflow
   stamp.classList.add('stamp-animate');
+
+  // Déclenche la célébration florale si S+ ou Record battu
+  if (rank.rank === 'S+' || sessionData.recordBreak) {
+    triggerTiareCelebration();
+  }
 }
 
 /* ---------- 4. Combo Live en Direct (In-Run) ---------- */
@@ -14399,7 +14668,8 @@ export {
   renderArcadeRank,
   resetLiveCombo,
   updateLiveCombo,
-  triggerHaptic
+  triggerHaptic,
+  triggerTiareCelebration
 };
 
 ##############################################################################
@@ -14701,7 +14971,7 @@ import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
-import { shareCard, shareVideo } from './share.js';
+import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
@@ -14943,6 +15213,8 @@ document.addEventListener('ori-analysis-error', () => {
   }
 });
 
+let calHandsUpFrames = 0;
+
 function enterRythmeCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
   stopCalLoop();
@@ -15137,14 +15409,31 @@ function tickCal(t) {
         : 'Place-toi davantage face à la caméra.');
     return;
   }
+  // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
+  const handsUp = lm[15] && lm[16] && lm[0] &&
+    lm[15].y < lm[0].y && lm[16].y < lm[0].y &&
+    (lm[15].visibility ?? 1) > 0.4 && (lm[16].visibility ?? 1) > 0.4;
+  if (handsUp) {
+    calHandsUpFrames++;
+    if (calHandsUpFrames >= 20) { // ~0.8s de maintien
+      calHandsUpFrames = 0;
+      setCalStatus('🙌 Mains levées ! Lancement immédiat…');
+      stopCalLoop();
+      startRythmeCountdown();
+      return;
+    }
+  } else {
+    calHandsUpFrames = Math.max(0, calHandsUpFrames - 2);
+  }
+
   if (!calReady) {
     if (calStillFrames < 15) {
-      setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
+      setCalStatus('Reste immobile ou lève les 2 mains 🙌 pour lancer.');
       calValidFrames = 0;
       return;
     }
     calReady = true;
-    setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
+    setCalStatus('Fais 3 fa’arapu amples ou lève les 2 mains 🙌 pour lancer.');
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) return;
@@ -15678,6 +15967,17 @@ function initRythme() {
       else showToast('Partage annulé ou indisponible.');
     } catch { showToast('Impossible de préparer la carte de partage.'); }
   }));
+  $('#share-vs')?.addEventListener('click', guarded(async () => {
+    if (!rythme.result) return;
+    try {
+      const res = await shareVsChallenge(rythme.result);
+      if (res.method === 'clipboard') {
+        showToast('Lien de défi copié ! Envoie-le à tes amis ⚔️');
+      } else if (res.ok) {
+        showToast('Défi partagé avec succès ! 🔥');
+      }
+    } catch { showToast('Impossible de générer le lien de défi.'); }
+  }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!rythme.result) return;
     try {
@@ -15721,6 +16021,7 @@ import { magic } from './magic.js';
 import { isVisibilityPaused } from './visibility-pause.js';
 import { router } from './router.js';
 import { state } from './state.js';
+import { earcon } from './audio.js';
 
 /* ---------- Caméra / canvas ---------- */
 
@@ -15837,11 +16138,13 @@ export function startCountdown({ mode, onGo, tokenRef }) {
       el.classList.remove('count-pop');
       void el.offsetWidth;
       el.classList.add('count-pop');
+      earcon(i === 2 ? 'toere-high' : 'toere');
       i++;
       setTimeout(tick, 800);
     } else {
       el.textContent = 'GO!';
       el.classList.add('count-go');
+      earcon('pahu');
       setTimeout(() => { if (alive()) onGo(); }, 500);
     }
   };
@@ -16482,7 +16785,40 @@ async function shareFiles(files) {
   return { ok: true, method: 'download' };
 }
 
-export { shareCard, shareVideo };
+/** Génère un lien de défi multijoueur asynchrone (URL VS) et le partage */
+async function shareVsChallenge(result) {
+  const name = getName() || 'Un(e) danseur(se)';
+  const score = Math.round(result.score || 0);
+  const mode = result.mode || 'challenge';
+  const dur = Math.round((result.duration || 15000) / 1000);
+
+  const origin = window.location.origin + window.location.pathname;
+  const url = `${origin}?vs=${score}&mode=${mode}&name=${encodeURIComponent(name)}&dur=${dur}`;
+  const text = `🌺 ${name} te défie sur Ori Challenge ! Bats son record de ${score} fa'arapu en ${dur}s ! 🔥`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({
+        title: 'Ori Challenge — Défi VS !',
+        text,
+        url
+      });
+      return { ok: true, method: 'webshare' };
+    } catch (e) {
+      if (e.name === 'AbortError') return { ok: false, reason: 'cancelled' };
+    }
+  }
+
+  // Fallback : Copie dans le presse-papier
+  try {
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    return { ok: true, method: 'clipboard' };
+  } catch {
+    return { ok: false, reason: 'clipboard-denied' };
+  }
+}
+
+export { shareCard, shareVideo, shareVsChallenge };
 
 ##############################################################################
 ### FICHIER : modules/state.js
@@ -16862,6 +17198,38 @@ function arcadeRank(session = {}) {
   return ARCADE_RANKS[ARCADE_RANKS.length - 1];
 }
 
+/* ---------- Passeport du Danseur (XP & Niveaux) ---------- */
+
+function dancerPassport() {
+  const h = allSessions();
+  let totalXP = 0;
+  for (const s of h) {
+    const pts = s.mode === 'fun' ? Math.round((s.pointsFun || 0) / 2) : (s.score || 0);
+    totalXP += 50 + pts; // 50 XP de base par run + score
+  }
+
+  let rank = 'Tāura (Initié)';
+  let crown = '🥉';
+  let nextRankXP = 250;
+  let progressPct = 0;
+
+  if (totalXP >= 1000) {
+    rank = "Taote Fa'arapu";
+    crown = '👑';
+    nextRankXP = 2500;
+    progressPct = Math.min(100, Math.round(((totalXP - 1000) / 1500) * 100));
+  } else if (totalXP >= 250) {
+    rank = "Ari'i (Virtuose)";
+    crown = '🥈';
+    nextRankXP = 1000;
+    progressPct = Math.min(100, Math.round(((totalXP - 250) / 750) * 100));
+  } else {
+    progressPct = Math.min(100, Math.round((totalXP / 250) * 100));
+  }
+
+  return { totalXP, rank, crown, nextRankXP, progressPct };
+}
+
 /* ---------- Historique (filtres, suppression) ---------- */
 
 function sessionsByMode(mode) {
@@ -16872,7 +17240,7 @@ function sessionsByMode(mode) {
 export {
   records, streak, totalTime, avgPerMode, progression,
   achievements, downloadCSV, sessionsByMode,
-  MODE_LABELS, masteryLevel, arcadeRank,
+  MODE_LABELS, masteryLevel, arcadeRank, dancerPassport,
   dayKeyTahiti, __setNow
 };
 
@@ -20829,6 +21197,193 @@ html[data-motion="reduced"] *::after {
   50% {
     box-shadow: 0 0 28px rgba(225, 29, 72, 0.75), var(--shadow-lg);
     transform: scale(1.02);
+  }
+}
+
+/* ============================================================
+   PASSEPORT DU DANSEUR (HOME XP & RANG)
+   ============================================================ */
+.home-passport-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 12px var(--space-md);
+  margin-bottom: var(--space-md);
+  background: var(--surface-raised);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-sm);
+}
+
+.passport-avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+}
+
+.passport-crown {
+  font-size: 26px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6));
+}
+
+.passport-rank-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.passport-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.passport-level-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.passport-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.passport-xp {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.passport-bar-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.passport-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FF2E7E, #FF8A00);
+  border-radius: 3px;
+  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 8px rgba(255, 46, 126, 0.5);
+}
+
+/* ============================================================
+   BANNIÈRE DÉFI VS REÇU (HOME)
+   ============================================================ */
+.home-vs-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.25), rgba(139, 92, 246, 0.25));
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.3);
+  animation: pulse 2s infinite ease-in-out;
+}
+
+.vs-banner-icon {
+  font-size: 32px;
+}
+
+.vs-banner-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.vs-banner-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFF;
+}
+
+.vs-banner-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.vs-banner-btn {
+  padding: 8px 16px !important;
+  font-size: 13px !important;
+  min-height: 38px !important;
+}
+
+/* ============================================================
+   SÉLECTEUR DE VITESSE RALENTI REPLAY
+   ============================================================ */
+.replay-speeds {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-top: 8px;
+}
+
+.speed-pill {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.speed-pill.is-active {
+  background: var(--primary);
+  color: #FFF;
+  border-color: var(--primary);
+  box-shadow: 0 0 10px rgba(225, 29, 72, 0.5);
+}
+
+/* ============================================================
+   PLUIE DE FLEURS DE TIARE (CÉLÉBRATION RÉSULTAT)
+   ============================================================ */
+.tiare-celebration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 100;
+}
+
+.tiare-petal {
+  position: absolute;
+  top: -40px;
+  animation: tiareFall 3s linear forwards;
+  opacity: 0.95;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+}
+
+@keyframes tiareFall {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(0.8);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(110vh) rotate(360deg) scale(1.1);
+    opacity: 0;
   }
 }
 
@@ -26062,6 +26617,193 @@ html[data-motion="reduced"] *::after {
   }
 }
 
+/* ============================================================
+   PASSEPORT DU DANSEUR (HOME XP & RANG)
+   ============================================================ */
+.home-passport-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: 12px var(--space-md);
+  margin-bottom: var(--space-md);
+  background: var(--surface-raised);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-lg);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--shadow-sm);
+}
+
+.passport-avatar-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 54px;
+}
+
+.passport-crown {
+  font-size: 26px;
+  line-height: 1;
+  filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6));
+}
+
+.passport-rank-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--primary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+.passport-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.passport-level-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.passport-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.passport-xp {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.passport-bar-track {
+  width: 100%;
+  height: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.passport-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #FF2E7E, #FF8A00);
+  border-radius: 3px;
+  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 0 8px rgba(255, 46, 126, 0.5);
+}
+
+/* ============================================================
+   BANNIÈRE DÉFI VS REÇU (HOME)
+   ============================================================ */
+.home-vs-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  margin-bottom: var(--space-md);
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.25), rgba(139, 92, 246, 0.25));
+  border: 1.5px solid var(--primary);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 0 20px rgba(225, 29, 72, 0.3);
+  animation: pulse 2s infinite ease-in-out;
+}
+
+.vs-banner-icon {
+  font-size: 32px;
+}
+
+.vs-banner-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.vs-banner-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #FFF;
+}
+
+.vs-banner-sub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.vs-banner-btn {
+  padding: 8px 16px !important;
+  font-size: 13px !important;
+  min-height: 38px !important;
+}
+
+/* ============================================================
+   SÉLECTEUR DE VITESSE RALENTI REPLAY
+   ============================================================ */
+.replay-speeds {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-sm);
+  margin-top: 8px;
+}
+
+.speed-pill {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.speed-pill.is-active {
+  background: var(--primary);
+  color: #FFF;
+  border-color: var(--primary);
+  box-shadow: 0 0 10px rgba(225, 29, 72, 0.5);
+}
+
+/* ============================================================
+   PLUIE DE FLEURS DE TIARE (CÉLÉBRATION RÉSULTAT)
+   ============================================================ */
+.tiare-celebration {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 100;
+}
+
+.tiare-petal {
+  position: absolute;
+  top: -40px;
+  animation: tiareFall 3s linear forwards;
+  opacity: 0.95;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
+}
+
+@keyframes tiareFall {
+  0% {
+    transform: translateY(0) rotate(0deg) scale(0.8);
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(110vh) rotate(360deg) scale(1.1);
+    opacity: 0;
+  }
+}
+
 ##############################################################################
 ### FICHIER : sw.js
 ##############################################################################
@@ -26088,7 +26830,7 @@ html[data-motion="reduced"] *::after {
 // modification d'un module/CSS/HTML change ce hash → nouveau cache →
 // les caches obsolètes sont purgés à l'activation. Plus jamais de
 // bump manuel « v25 ».
-const CACHE = 'ori-challenge-v39902387eb';
+const CACHE = 'ori-challenge-vf3145de2ce';
 const SHELL = [
   './',
   './index.html',

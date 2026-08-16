@@ -58,7 +58,32 @@ function animateScore(target, isDecimal = false, durationMs = 800) {
   scoreAnimRaf = requestAnimationFrame(tick);
 }
 
-/* ---------- 3. Grade Arcade (S+, S, A, B, C) ---------- */
+/* ---------- 3. Grade Arcade & Célébration Tiare ---------- */
+
+function triggerTiareCelebration() {
+  const host = $('#screen-result');
+  if (!host) return;
+
+  const container = document.createElement('div');
+  container.className = 'tiare-celebration';
+  host.appendChild(container);
+
+  const emojis = ['🌺', '🌸', '🌼', '✨', '🌴'];
+  for (let i = 0; i < 28; i++) {
+    const el = document.createElement('span');
+    el.className = 'tiare-petal';
+    el.textContent = emojis[i % emojis.length];
+    el.style.left = `${Math.random() * 95}%`;
+    el.style.animationDelay = `${Math.random() * 0.8}s`;
+    el.style.animationDuration = `${2 + Math.random() * 1.8}s`;
+    el.style.fontSize = `${18 + Math.random() * 22}px`;
+    container.appendChild(el);
+  }
+
+  setTimeout(() => {
+    container.remove();
+  }, 4000);
+}
 
 function renderArcadeRank(sessionData) {
   const rank = arcadeRank(sessionData);
@@ -80,6 +105,11 @@ function renderArcadeRank(sessionData) {
   stamp.classList.remove('stamp-animate');
   void stamp.offsetWidth; // Force reflow
   stamp.classList.add('stamp-animate');
+
+  // Déclenche la célébration florale si S+ ou Record battu
+  if (rank.rank === 'S+' || sessionData.recordBreak) {
+    triggerTiareCelebration();
+  }
 }
 
 /* ---------- 4. Combo Live en Direct (In-Run) ---------- */
@@ -149,5 +179,6 @@ export {
   renderArcadeRank,
   resetLiveCombo,
   updateLiveCombo,
-  triggerHaptic
+  triggerHaptic,
+  triggerTiareCelebration
 };

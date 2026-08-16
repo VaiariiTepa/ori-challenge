@@ -22,7 +22,7 @@ import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
-import { shareCard, shareVideo } from './share.js';
+import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import { showToast } from './toast.js';
 import { setVisibilityActive } from './visibility-pause.js';
@@ -225,6 +225,7 @@ document.addEventListener('ori-analysis-error', () => {
 });
 let calCenter = null;     // P2-1 : centre du corps (check « still »)
 let calStillFrames = 0;   // P2-1 : frames consécutives stables
+let handsUpFrames = 0;    // Hands-free launch (mains levées)
 
 function enterCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -415,21 +416,40 @@ function tickCalibration(t) {
     calReady = false;
     calStillFrames = 0;
     calCenter = null;
+    handsUpFrames = 0;
     setStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
       : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
         : 'Place-toi davantage face à la caméra.');
     scheduleOverlayDraw();
     return;
   }
+
+  // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
+  const handsUp = lm[15] && lm[16] && lm[0] &&
+    lm[15].y < lm[0].y && lm[16].y < lm[0].y &&
+    (lm[15].visibility ?? 1) > 0.4 && (lm[16].visibility ?? 1) > 0.4;
+  if (handsUp) {
+    handsUpFrames++;
+    if (handsUpFrames >= 20) { // ~0.8s de maintien
+      handsUpFrames = 0;
+      setStatus('🙌 Mains levées ! Lancement immédiat…');
+      stopCalLoop();
+      startCountdown();
+      return;
+    }
+  } else {
+    handsUpFrames = Math.max(0, handsUpFrames - 2);
+  }
+
   if (!calReady) {
     if (!checks.still) {
-      setStatus('Reste immobile un instant pour stabiliser la calibration.');
+      setStatus('Reste immobile ou lève les 2 mains 🙌 pour lancer.');
       calValidFrames = 0;
       scheduleOverlayDraw();
       return;
     }
     calReady = true;
-    setStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
+    setStatus('Fais 3 fa’arapu amples ou lève les 2 mains 🙌 pour lancer.');
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) {
@@ -964,6 +984,16 @@ function initChallenge() {
   }));
   $('#result-home')?.addEventListener('click', guarded(onGoHome));
   $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
+  // Vitesse du ralenti Replay (Matrix Slow-Mo)
+  document.querySelectorAll('#replay-speeds .speed-pill').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const speed = Number(btn.dataset.speed) || 1;
+      const v = $('#replay-video');
+      if (v) v.playbackRate = speed;
+      document.querySelectorAll('#replay-speeds .speed-pill').forEach((p) => p.classList.toggle('is-active', p === btn));
+    });
+  });
+
   $('#share-card')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;
     try {
@@ -971,6 +1001,17 @@ function initChallenge() {
       if (res?.ok) updateSession(session.result.id, { shared: true });
       else showToast('Partage annulé ou indisponible. Tu peux télécharger la carte depuis ton navigateur.');
     } catch { showToast('Impossible de préparer la carte de partage.'); }
+  }));
+  $('#share-vs')?.addEventListener('click', guarded(async () => {
+    if (!session.result) return;
+    try {
+      const res = await shareVsChallenge(session.result);
+      if (res.method === 'clipboard') {
+        showToast('Lien de défi copié ! Envoie-le à tes amis ⚔️');
+      } else if (res.ok) {
+        showToast('Défi partagé avec succès ! 🔥');
+      }
+    } catch { showToast('Impossible de générer le lien de défi.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!session.result) return;

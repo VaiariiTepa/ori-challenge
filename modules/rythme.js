@@ -24,7 +24,7 @@ import {
   counter, speedProfiles, tempos, loadModel, detect, buildSignal
 } from './modes.js';
 import { magic } from './magic.js';
-import { shareCard, shareVideo } from './share.js';
+import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
@@ -266,6 +266,8 @@ document.addEventListener('ori-analysis-error', () => {
   }
 });
 
+let calHandsUpFrames = 0;
+
 function enterRythmeCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
   stopCalLoop();
@@ -460,14 +462,31 @@ function tickCal(t) {
         : 'Place-toi davantage face à la caméra.');
     return;
   }
+  // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
+  const handsUp = lm[15] && lm[16] && lm[0] &&
+    lm[15].y < lm[0].y && lm[16].y < lm[0].y &&
+    (lm[15].visibility ?? 1) > 0.4 && (lm[16].visibility ?? 1) > 0.4;
+  if (handsUp) {
+    calHandsUpFrames++;
+    if (calHandsUpFrames >= 20) { // ~0.8s de maintien
+      calHandsUpFrames = 0;
+      setCalStatus('🙌 Mains levées ! Lancement immédiat…');
+      stopCalLoop();
+      startRythmeCountdown();
+      return;
+    }
+  } else {
+    calHandsUpFrames = Math.max(0, calHandsUpFrames - 2);
+  }
+
   if (!calReady) {
     if (calStillFrames < 15) {
-      setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
+      setCalStatus('Reste immobile ou lève les 2 mains 🙌 pour lancer.');
       calValidFrames = 0;
       return;
     }
     calReady = true;
-    setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
+    setCalStatus('Fais 3 fa’arapu amples ou lève les 2 mains 🙌 pour lancer.');
   }
   calValidFrames++;
   if (calValidFrames < CAL_REQUIRED_VALID) return;
@@ -1000,6 +1019,17 @@ function initRythme() {
       if (res?.ok) updateSession(rythme.result.id, { shared: true });
       else showToast('Partage annulé ou indisponible.');
     } catch { showToast('Impossible de préparer la carte de partage.'); }
+  }));
+  $('#share-vs')?.addEventListener('click', guarded(async () => {
+    if (!rythme.result) return;
+    try {
+      const res = await shareVsChallenge(rythme.result);
+      if (res.method === 'clipboard') {
+        showToast('Lien de défi copié ! Envoie-le à tes amis ⚔️');
+      } else if (res.ok) {
+        showToast('Défi partagé avec succès ! 🔥');
+      }
+    } catch { showToast('Impossible de générer le lien de défi.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!rythme.result) return;
