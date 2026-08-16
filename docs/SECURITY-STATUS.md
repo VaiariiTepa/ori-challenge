@@ -56,6 +56,32 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
   techniques d'utilisation/performance. Cette télémétrie potentielle est
   distincte des images/vidéos, qui restent traitées localement par l'app.
 
+## Headers HTTP de sécurité (ajoutés 2026-08-15, `.htaccess`)
+- La CSP meta ne peut PAS porter `frame-ancestors` (ignoré par la spec dans
+  une CSP meta) : un header `Content-Security-Policy: frame-ancestors 'none'`
+  est désormais posé par Apache. Les deux CSP (meta + header) se cumulent
+  par intersection — aucune régression possible sur les directives meta.
+- Headers posés (via `mod_headers`, bloc `<IfModule>` : hébergeur sans le
+  module = ignoré sans erreur 500) :
+  - `X-Frame-Options: DENY` — anti-clickjacking legacy ;
+  - `X-Content-Type-Options: nosniff` — pas de reniflage MIME ;
+  - `Referrer-Policy: strict-origin-when-cross-origin` — vie privée ;
+  - `Permissions-Policy: camera=(self), microphone=(), geolocation=(),
+    payment=(), usb=()` — caméra réservée à l'app, le reste bloqué ;
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains` —
+    inerte en HTTP local, actif dès que le site est servi en HTTPS ;
+  - `Cross-Origin-Opener-Policy: same-origin` — isolation du contexte.
+- Vérifié sur Apache/XAMPP 2.4.58 (curl -I : les 7 headers sont servis).
+- HSTS suppose un déploiement HTTPS à terme ; pas de `preload` (engagement
+  irréversible prématuré).
+
+## Métadonnées sociales (ajoutées 2026-08-15)
+- `meta description` + Open Graph/Twitter dans `index.template.html`,
+  image `assets/icons/og-image.png` (1200×630, générée, ~45 Ko).
+- ⚠️ Au déploiement : passer `og:image`/`twitter:image` en URL absolue
+  (les crawlers WhatsApp/Facebook ignorent les chemins relatifs) — cf.
+  commentaire dans le template.
+
 ## Autres
 - Aucun secret ni donnée personnelle dans les logs (les `console.warn` ne
   loguent pas de contenu utilisateur).

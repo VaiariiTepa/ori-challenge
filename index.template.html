@@ -14,6 +14,28 @@
   <title>Fa'arapu</title>
 
   <!--
+    Métadonnées sociales (2026-08-15) — description + Open Graph/Twitter.
+    ⚠️ og:image et twitter:image doivent être des URL ABSOLUES au déploiement
+    (les crawlers WhatsApp/Facebook ignorent les chemins relatifs) :
+    remplacer « assets/icons/og-image.png » par « https://<domaine>/assets/icons/og-image.png »
+    une fois le domaine connu. Idem si og:url est ajouté.
+  -->
+  <meta name="description" content="Compte ton fa'arapu avec la caméra : défis, mode Fun et Rythmé. 100 % sur ton téléphone — tes images ne quittent jamais l'appareil.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Fa'arapu">
+  <meta property="og:title" content="Fa'arapu — compte ton fa'arapu">
+  <meta property="og:description" content="Compte ton fa'arapu avec la caméra : défis, mode Fun et Rythmé. 100 % sur ton téléphone — tes images ne quittent jamais l'appareil.">
+  <meta property="og:locale" content="fr_FR">
+  <meta property="og:image" content="assets/icons/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Fa'arapu — appli de défi de danse tahitienne">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Fa'arapu — compte ton fa'arapu">
+  <meta name="twitter:description" content="Compte ton fa'arapu avec la caméra : défis, mode Fun et Rythmé. 100 % sur ton téléphone — tes images ne quittent jamais l'appareil.">
+  <meta name="twitter:image" content="assets/icons/og-image.png">
+
+  <!--
     Content-Security-Policy (§14) — recensement exhaustif 2026-08-07 :
       default-src 'self'          → tout vient de l'origine par défaut
       script-src 'self' 'wasm-unsafe-eval'

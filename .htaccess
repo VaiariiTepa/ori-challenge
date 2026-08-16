@@ -7,3 +7,25 @@ AddType application/json .json
 
 # Évite qu'une négociation de contenu Apache réécrive les chemins statiques.
 Options -MultiViews
+
+# --- Headers de sécurité (2026-08-15) ---------------------------------------
+# La CSP principale reste dans <meta> (index.template.html) MAIS frame-ancestors
+# y est ignoré par la spec : seul un header HTTP peut empêcher l'encapsulation
+# iframe (clickjacking). CSP meta + CSP header se cumulent (intersection).
+# Si l'hébergeur n'active pas mod_headers, ce bloc est ignoré sans erreur 500
+# (les autres directives continuent de s'appliquer).
+<IfModule mod_headers.c>
+  # Anti-clickjacking : frame-ancestors (moderne) + XFO (anciens navigateurs).
+  Header always set Content-Security-Policy "frame-ancestors 'none'"
+  Header always set X-Frame-Options "DENY"
+  # Pas de reniflage MIME (wasm/mjs déjà typés ci-dessus).
+  Header always set X-Content-Type-Options "nosniff"
+  # Vie privée : n'envoie l'URL complète que vers l'origine elle-même.
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  # Caméra réservée à l'app elle-même ; micro/géoloc/paiement inutilisés.
+  Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+  # HTTPS pour 1 an (inert sur du HTTP local/développement, actif dès le HTTPS).
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
+  # Isole le contexte d'ouverture (popups/relance window.opener).
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+</IfModule>

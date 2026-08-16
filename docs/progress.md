@@ -10,7 +10,13 @@ Original prompt: Implémenter le plan complet de corrections et améliorations O
 
 ## Notes
 
-- Ne pas modifier `.htaccess`, HTTPS ni les headers HTTP.
+- `.htaccess` : headers de sécurité ajoutés le 2026-08-15 (frame-ancestors,
+  X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, HSTS, COOP)
+  à la demande du propriétaire — la note précédente (« ne pas modifier »)
+  venait du périmètre de la session de fix d'origine, pas d'une décision produit.
+- Métadonnées sociales (description + Open Graph/Twitter, image 1200×630)
+  ajoutées dans `index.template.html` le 2026-08-15 ; og:image devra passer
+  en URL absolue au déploiement (cf. commentaire dans le template).
 - Préserver les sessions, vidéos, calibrations et le schéma IndexedDB existants.
 
 ## Validation finale
