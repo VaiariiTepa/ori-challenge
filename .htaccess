@@ -1,0 +1,9 @@
+# Types MIME nécessaires à MediaPipe et aux modules ES.
+# À placer à la racine du déploiement (public_html/ ou son sous-dossier).
+AddType text/javascript .mjs
+AddType application/javascript .js
+AddType application/wasm .wasm
+AddType application/json .json
+
+# Évite qu'une négociation de contenu Apache réécrive les chemins statiques.
+Options -MultiViews

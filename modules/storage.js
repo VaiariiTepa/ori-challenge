@@ -358,7 +358,53 @@ function exportStatsPayload() {
   };
 }
 
-function importStatsPayload(payload) {
+// Champs authorisés en persistance (miroir de saveSession). Tout champ
+// importé hors de cette liste est jeté : empêche l'injection de valeurs
+// arbitraires (challengesWon, shared, recordBreak, metricKey forgé...) via un
+// fichier d'import malveillant.
+const SESSION_FIELDS = new Set([
+  'id', 'mode', 'score', 'pointsFun', 'cadence', 'regularity',
+  'count', 'peak', 'shared', 'corrected', 'challengesWon',
+  'duration', 'date', 'recordBreak', 'tempo', 'speed', 'metric', 'metricKey'
+]);
+
+function normalizeImportedSession(s, index) {
+  const mode = String(s.mode || '');
+  const score = Number(s.score);
+  const session = {
+    id: String(s.id || `import-${Date.now()}-${index}`),
+    mode,
+    score: Number.isFinite(score) ? score : 0,
+    pointsFun: Number(s.pointsFun) || 0,
+    cadence: Number(s.cadence) || 0,
+    regularity: Number(s.regularity) || 0,
+    count: Number(s.count) || 0,
+    peak: Number(s.peak) || 0,
+    // Booléens normalisés : un fichier importé ne peut pas activer un succès
+    // en posant shared:"oui" ou corrected:1.
+    shared: s.shared === true,
+    corrected: s.corrected === true,
+    challengesWon: Math.max(0, Math.floor(Number(s.challengesWon) || 0)),
+    duration: Number(s.duration) || 0,
+    // date est validée : on ne stocke que si ça parse en Date, sinon maintenant.
+    date: (s.date && !isNaN(new Date(s.date).getTime())) ? s.date : new Date().toISOString(),
+    recordBreak: s.recordBreak === true,
+    tempo: typeof s.tempo === 'string' ? s.tempo : undefined,
+    speed: typeof s.speed === 'string' ? s.speed : undefined,
+    metric: typeof s.metric === 'string' ? s.metric : undefined
+  };
+  // metricKey est TOUJOURS recalculée depuis mode+config : jamais confiance à
+  // la clé du fichier (sinon on peut positionner un record 99999 sur n'importe
+  // quelle carte Home en forgeant metricKey === defaultMetricKey).
+  session.metricKey = metricKeyOf(session);
+  // Filet de sécurité final : ne rien laisser passer hors whitelist.
+  for (const k of Object.keys(session)) {
+    if (!SESSION_FIELDS.has(k)) delete session[k];
+  }
+  return session;
+}
+
+function importStatsPayload(payload, { merge = false } = {}) {
   if (!payload || typeof payload !== 'object' || !Array.isArray(payload.history)) {
     throw new Error('Fichier de statistiques invalide.');
   }
@@ -367,13 +413,18 @@ function importStatsPayload(payload) {
     && typeof s.mode === 'string' && ['challenge', 'fun', 'rythme'].includes(s.mode)
     && Number.isFinite(Number(s.score)));
   if (!valid) throw new Error('Certaines sessions importées sont incomplètes.');
-  const normalized = payload.history.map((s, index) => ({
-    ...s,
-    id: String(s.id || `import-${Date.now()}-${index}`),
-    score: Number(s.score) || 0,
-    date: s.date || new Date().toISOString()
-  }));
-  return set(KEYS.history, normalized.slice(-200));
+  const imported = payload.history.map((s, i) => normalizeImportedSession(s, i));
+  if (merge) {
+    const existing = getHistory();
+    const total = existing.concat(imported).slice(-200);
+    return set(KEYS.history, total);
+  }
+  // Remplacement destructif : renvoie le nombre de sessions locales évincées
+  // pour que l'appelant puisse confirmer avant si besoin.
+  const replaced = getHistory().length;
+  const ok = set(KEYS.history, imported.slice(-200));
+  if (!ok) return false;
+  return { ok: true, replaced };
 }
 
 /** Vide le store vidéos IndexedDB (toutes les vidéos enregistrées). */

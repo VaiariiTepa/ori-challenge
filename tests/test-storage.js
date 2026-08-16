@@ -100,7 +100,15 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   saveSession({ id: 'export-1', mode: 'challenge', score: 12 });
   const payload = exportStatsPayload();
   assert('export stats JSON versionné', payload.format === 'ori-challenge-stats' && payload.history.length === 1);
-  assert('import stats valide', importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4 }] }) === true && getHistory()[0].mode === 'fun');
+  // Nouveau contrat P1a : import REMPLACEMENT (défaut) → { ok, replaced } ;
+  // metricKey est recalculée (jamais confiance au fichier), champs hors
+  // whitelist jetés, booléens normalisés.
+  const res = importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4, metricKey: 'challenge:sprint:15000:standard:count', shared: 'oui' }] });
+  assert('import stats valide (remplacement)', res?.ok === true && res?.replaced === 1 && getHistory().length === 1);
+  assert('metricKey recalculée, pas celle du fichier', getHistory()[0].metricKey === 'fun:30000:points');
+  assert('booléen partage normalisé (string → false)', getHistory()[0].shared === false);
+  const mergeRes = importStatsPayload({ history: [{ mode: 'rythme', score: 8 }] }, { merge: true });
+  assert('import stats fusion (merge) sans éviction', mergeRes === true && getHistory().length === 2 && getHistory()[1].mode === 'rythme');
   let invalid = null;
   try { importStatsPayload({ history: [{ mode: 'unknown', score: 2 }] }); } catch (error) { invalid = error.message; }
   assert('import stats invalide rejeté', !!invalid);

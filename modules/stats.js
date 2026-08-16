@@ -206,6 +206,22 @@ function masteryLevel() {
 
 /* ---------- Export CSV ---------- */
 
+// Échappe une cellule CSV selon la RFC 4180 et durcit l'injection de
+// formules tableur (Excel/LibreOffice/Sheets) : toute valeur commençant par
+// =, +, -, @ ou contenant un séparateur (, " \n \r) est enveloppée de quotes,
+// ses " doublées, et un préfixe "'" neutre (ZWNBSP) est posé devant les
+// préfixes dangereux pour qu'Excel les traite comme du texte et non une
+// formule. Sans ça, une date importée "=HYPERLINK(...)" ouvre un lien
+// arbitraire à l'ouverture du CSV.
+const CSV_DANGER = /^[=+\-@]/;
+function csvCell(value) {
+  const s = value == null ? '' : String(value);
+  const needQuote = /[",\r\n]/.test(s) || CSV_DANGER.test(s);
+  let out = s.replace(/"/g, '""');
+  if (CSV_DANGER.test(out)) out = "'" + out; // préfixe de neutralisation
+  return needQuote ? `"${out}"` : out;
+}
+
 function exportCSV() {
   const h = allSessions();
   const header = 'date,mode,score,points_fun,cadence,regularite,duree_s,record\n';
@@ -218,7 +234,7 @@ function exportCSV() {
     s.regularity != null ? Math.round(s.regularity * 100) + '%' : '',
     s.duration ? Math.round(s.duration / 1000) : '',
     s.recordBreak ? 'oui' : ''
-  ].join(',')).join('\n');
+  ].map(csvCell).join(',')).join('\n');
   return header + rows;
 }
 

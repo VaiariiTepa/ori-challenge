@@ -12,6 +12,7 @@ import {
   getSettings, saveSettings,
   getCalibration, clearCalibration,
   getName, setName,
+  getHistory,
   clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
   exportStatsPayload, importStatsPayload, purgeAllData
 } from './storage.js';
@@ -245,8 +246,25 @@ function initSettings() {
     if (button) button.disabled = true;
     try {
       const payload = JSON.parse(await file.text());
-      if (!importStatsPayload(payload)) throw new Error('Le stockage est plein ou indisponible.');
-      showToast('Statistiques importées');
+      // Import FUSION par défaut (non destructif). On ne remplace
+      // l'historique existant que sur confirmation explicite, comme pour
+      // « Vider l'historique » — cohérence avec la politique destructive.
+      const existing = getHistory().length;
+      let merge = true;
+      if (existing > 0) {
+        const replace = await confirmDialog({
+          title: 'Importer en remplaçant ?',
+          text: `${existing} session(s) locale(s) seront remplacées par les ${payload?.history?.length ?? 0} du fichier. Sinon, elles seront fusionnées.`,
+          confirmLabel: 'Remplacer'
+        });
+        // confirmDialog résout true (bouton « Remplacer ») ou false (annuler → fusion).
+        merge = !replace;
+      }
+      const result = importStatsPayload(payload, { merge });
+      if (!result) throw new Error('Le stockage est plein ou indisponible.');
+      showToast(merge
+        ? 'Statistiques importées (fusion)'
+        : `Historique remplacé (${result.replaced ?? 0} session(s) évincée(s))`);
       renderSettings();
     } catch (error) {
       showToast(error?.message || 'Import impossible : fichier invalide.');
