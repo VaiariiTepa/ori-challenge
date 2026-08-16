@@ -38,6 +38,35 @@ function ensureCtx() {
   return ctx;
 }
 
+// Déverrouille l'AudioContext au premier geste utilisateur (impératif iOS) :
+// le premier appel audio ayant lieu après la chaîne de countdown setTimeout
+// (hors geste), sans unlock la session démarre muette et playTrack se tait
+// sans lever de garde-fou. Idempotent, sans frais une fois le contexte running.
+let _audioUnlocked = false;
+function unlockAudio() {
+  if (_audioUnlocked) return;
+  const c = ensureCtx();
+  if (!c) return;
+  const unlock = () => {
+    try { c.resume(); } catch { /* ignore */ }
+    _audioUnlocked = c.state === 'running';
+  };
+  unlock();
+  // Au cas où resume() est asynchrone et pas immédiat, on retente au prochain
+  // geste : remove-after-running pour ne pas surcharger.
+  const opts = { once: true, passive: true };
+  window.addEventListener('pointerdown', unlock, opts);
+  window.addEventListener('keydown', unlock, opts);
+  window.addEventListener('touchend', unlock, opts);
+}
+
+// Indique si le contexte est réellement utilisable (running). Permet à
+// playTrack/earcon de signaler proprement une session silencieuse (ex. iOS
+// sans geste) plutôt que de retourner true muet.
+function audioReady() {
+  return !!ctx && ctx.state === 'running';
+}
+
 /* ---------- Mapping cadence → playbackRate (CDC §6.6) ---------- */
 
 function cadenceToRate(cadence) {
@@ -243,6 +272,10 @@ function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
   if (!soundEnabled()) return false;
   const c = ensureCtx();
   if (!c) return false;
+  // Garde-fou iOS : si le contexte n'est pas running (aucun geste reçu),
+  // ne prétend pas lire — permet aux appelants d'afficher « session
+  // silencieuse » au lieu de démarrer muet en croyant que tout va bien.
+  if (c.state !== 'running') return false;
 
   stopPlayback();
 
@@ -578,5 +611,6 @@ export {
   MAX_AUDIO_DURATION_SECONDS, earcon,
   createAudioCapture,
   setMusicVolume, setEffectsVolume,
-  markMovement, updateSilenceFade, resumeAudioFromMovement
+  markMovement, updateSilenceFade, resumeAudioFromMovement,
+  unlockAudio, audioReady
 };

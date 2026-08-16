@@ -32,6 +32,10 @@ self.onmessage = async (event) => {
   if (data.type === 'close') {
     try { landmarker?.close?.(); } catch { /* nettoyage best effort */ }
     landmarker = null;
+    // ACK explicite : permet au client de relâcher le worker proprement
+    // AVANT terminate(), sinon landmarker.close() n'est jamais atteint
+    // (le message 'close' n'avait pas le temps d'être traité).
+    self.postMessage({ type: 'closed' });
     return;
   }
   if (data.type !== 'frame') return;

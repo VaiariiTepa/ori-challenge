@@ -17,6 +17,7 @@ import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
 import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
+import { unlockAudio } from './audio.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
@@ -99,6 +100,7 @@ function recommendedMode() {
   return MODES[mostUsed === strongest ? weakest : mostUsed];
 }
 
+let _forYouBound = false;
 function renderRecommended() {
   const el = document.getElementById('for-you');
   if (!el) return;
@@ -112,7 +114,13 @@ function renderRecommended() {
     <span class="mode-card-chevron" aria-hidden="true">›</span>
   `;
   el.classList.remove('hidden');
-  el.addEventListener('click', () => onSelectMode(m.id));
+  // Attachement unique : renderRecommended est re-appelé à chaque retour sur
+  // home (ori-route-changed). Sans ce garde, on empile un listener par
+  // passage → un tap déclenche N navigations et pollue la pile du router.
+  if (!_forYouBound) {
+    _forYouBound = true;
+    el.addEventListener('click', () => onSelectMode(m.id));
+  }
 }
 
 /* ---------- Navigation / actions ---------- */
@@ -184,6 +192,11 @@ function init() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.darkMode === false ? 'light' : 'dark';
   applySettingsEffects(s);
+
+  // Déverrouille l'AudioContext au premier geste utilisateur (impératif iOS) :
+  // le premier appel audio arrive après le countdown (hors geste), sans unlock
+  // la session démarre muette et playTrack se tait sans garde-fou.
+  unlockAudio();
 
   renderHome();
   renderDaily();

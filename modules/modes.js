@@ -191,19 +191,27 @@ let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurr
 function detectWithWorker(timestamp) {
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
   void workerClient?.request(video, now);
-  const fresh = poseState.get(now);
-  if (fresh) {
-    lastLandmarks = fresh.landmarks;
-    lastWLandmarks = fresh.worldLandmarks || null;
+  const peeked = poseState.peek(now);
+  if (peeked) {
+    lastLandmarks = peeked.result.landmarks;
+    lastWLandmarks = peeked.result.worldLandmarks || null;
     setEngineStatus('ready');
   }
-  return fresh ? { ...fresh, cached: poseState.lastTimestamp < now } : null;
+  // cached est déterminé par le compteur de version de PoseState.peek : un
+  // résultat n'est « cached » que s'il a déjà été consommé (pose ré-émise
+  // sans nouvelle inférence), et non parce qu'il est plus ancien que le tick
+  // courant — ce qui en mode worker est structurellement toujours le cas.
+  return peeked ? { ...peeked.result, cached: peeked.cached } : null;
 }
 
 function stopDetection() {
   workerClient?.stop();
   workerClient = null;
   landmarker = null;
+  // Reset du gate de chargement : sans ça, loadModel() retourne la promesse
+  // résolue périmée, la 2e session démarre avec workerClient/landmarker=null
+  // et detect() ne renvoie que null (« Analyse inactive »).
+  loadPromise = null;
   lastLandmarks = null;
   lastWLandmarks = null;
   poseState.clear();
@@ -233,6 +241,9 @@ function loadModel(onProgress) {
             onError: (error) => {
               if (workerClient !== client) return;
               workerClient = null;
+              // Permet une retentative au prochain loadModel() : un échec
+              // ponctuel ne doit pas verrouiller l'app pour la session.
+              loadPromise = null;
               client.stop();
               setEngineStatus('error');
               document.dispatchEvent(new CustomEvent('ori-analysis-error', { detail: { error } }));

@@ -55,6 +55,11 @@ export class PoseWorkerClient {
     if (data.type === 'frame-error') {
       this.pending = false;
       this.onError?.(new Error(data.message || 'Erreur d’analyse vidéo'));
+      return;
+    }
+    if (data.type === 'closed') {
+      this._finishStop();
+      return;
     }
   }
 
@@ -89,11 +94,34 @@ export class PoseWorkerClient {
   }
 
   stop() {
+    if (this.closed && !this.worker) return;
     this.closed = true;
     this.pending = false;
-    try { this.worker?.postMessage({ type: 'close' }); } catch { /* worker déjà arrêté */ }
-    try { this.worker?.terminate?.(); } catch { /* nettoyage best effort */ }
+    const worker = this.worker;
     this.worker = null;
+    if (!worker) return;
+    try {
+      worker.postMessage({ type: 'close' });
+    } catch { /* worker déjà arrêté */ }
+    // Attend l'ACK 'closed' pour que le worker ait le temps d'appeler
+    // landmarker.close() (libération WASM/GPU) AVANT terminate(). Filet de
+    // sécurité : on termine quoi qu'il arrive après 500 ms, pour ne jamais
+    // laisser un worker zombie si le message 'closed' se perd.
+    this._stopTimer = setTimeout(() => this._terminateWorker(worker), 500);
+    this._closedWorkerRef = worker;
+  }
+
+  _finishStop() {
+    if (this._stopTimer) { clearTimeout(this._stopTimer); this._stopTimer = null; }
+    const worker = this._closedWorkerRef;
+    this._closedWorkerRef = null;
+    if (worker) this._terminateWorker(worker);
+  }
+
+  _terminateWorker(worker) {
+    if (this._stopTimer) { clearTimeout(this._stopTimer); this._stopTimer = null; }
+    this._closedWorkerRef = null;
+    try { worker?.terminate?.(); } catch { /* nettoyage best effort */ }
   }
 
   stats() {
