@@ -16,3 +16,12 @@ jobs:
         with:
           node-version: 20
       - run: npm run test:ci
+      # Audits statiques Python (stdlib uniquement, sans navigateur) :
+      # exports morts dans modules/*.js + classes CSS mortes. Les E2E
+      # navigateur (Playwright) restent locaux — ils exigent un vrai
+      # Chromium + Apache et ne sont pas encore portés en CI.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python3 tests/audit-exports.py
+      - run: python3 tests/audit-css.py
