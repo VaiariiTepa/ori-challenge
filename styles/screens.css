@@ -396,7 +396,8 @@
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  opacity: 0.9;
+  /* Blanc plein : opacity<1 fait passer le texte sous 4.5:1 (0.9 → 4.00:1). */
+  opacity: 1;
 }
 
 .daily-badge {
@@ -404,7 +405,10 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  background: rgba(255, 255, 255, 0.22);
+  /* Chip sombre : le blanc du badge doit rester ≥ 4.5:1 sur TOUT le dégradé.
+     rgba(255,255,255,.22) échouait (3.67:1 sur la borne claire) — un verre
+     sombre rgba(0,0,0,.3) passe à 8.14:1 (borne claire) / 10:1 (borne foncée). */
+  background: rgba(0, 0, 0, 0.3);
   backdrop-filter: blur(4px);
   padding: 2px 8px;
   border-radius: var(--radius-full);
@@ -418,7 +422,7 @@
 
 .daily-hint {
   font-size: 12px;
-  opacity: 0.9;
+  opacity: 1;
 }
 
 /* Footer nav (Pilule Flottante iOS 26 Liquid Glass) */
@@ -551,16 +555,21 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 20px rgba(225, 29, 72, 0.18);
 }
 
-/* Défi du jour — conserve le gradient rose, couche glass par-dessus + reflet spectral */
+/* Défi du jour — conserve le gradient rose, couche glass par-dessus + reflet spectral.
+   Le fond vient du token --primary-grad (bornes #BE123C → #E11D48) : la borne
+   claire #FB7185 (texte blanc 2.7:1, échec WCAG AA) a été bannie du dégradé
+   CTA en §16.15 — ne PAS la réintroduire ici. */
 .daily-challenge {
-  background: linear-gradient(135deg, #E11D48 0%, #FB7185 100%);
+  background: var(--primary-grad);
 }
 
 .daily-challenge::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: rgba(255, 255, 255, 0.06);
+  /* Sheen limitée à 4% : au-delà, le blanc du texte passe sous 4.5:1 sur la
+     borne claire du dégradé (6% → 4.48:1, échec AA). */
+  background: rgba(255, 255, 255, 0.04);
   backdrop-filter: var(--glass-blur-soft);
   -webkit-backdrop-filter: var(--glass-blur-soft);
   z-index: 0;
@@ -645,7 +654,7 @@
   animation: crossFade var(--dur-slow) var(--ease-out);
 }
 
-@keyframes slideInRight {
+@keyframes slideInFromRight {
   from { transform: translateX(100%); opacity: 0; }
   to   { transform: translateX(0);     opacity: 1; }
 }

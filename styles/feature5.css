@@ -73,7 +73,8 @@
 }
 
 .stats-card.highlight .stats-card-label,
-.stats-card.highlight .stats-card-value {
+.stats-card.highlight .stats-card-value,
+.stats-card.highlight .stats-card-unit {
   color: #fff;
 }
 
