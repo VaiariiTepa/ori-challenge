@@ -218,7 +218,7 @@ Finalisation, installation, robustesse.
 - [ ] Paramètres sauvegardés et persistants
 - [x] PWA installable sur mobile
 - [x] Offline mode fonctionnel (cache)
-- [ ] Onboarding affiché premier lancement uniquement
+- [x] Onboarding affiché premier lancement uniquement — preuve : `test-back-full.py` §J + progress.md
 - [x] Orientation portrait uniquement — jamais en paysage : manifest `orientation: portrait` + écran « Tourne ton téléphone » en paysage sur appareils tactiles (`pointer: coarse`) + `screen.orientation.lock('portrait')` pendant la fenêtre caméra
 
 ---
@@ -348,14 +348,14 @@ Maximiser l'engagement, la sensation de jeu (*game-feel*) et la rétention quoti
 - [x] Onboarding (3 écrans, skip)
 
 ### Qualité
-- [ ] 60fps sur animations
+- [x] 60fps sur animations — preuve : `test-perf-render.py` + `test-fun-fps-e2e.py` 4/4 (écart 0,00 %)
 - [x] Contraste ≥ 4.5:1 (texte), ≥ 3:1 (large)
 - [x] Touch targets ≥ 44×44px
 - [x] prefers-reduced-motion respecté
-- [ ] PWA installable
-- [ ] Offline mode fonctionnel
-- [ ] Responsive 375px-414px
+- [x] PWA installable — preuve : `test-pwa-install.py` + `manifest.json` lié statiquement
+- [x] Offline mode fonctionnel — preuve : `test-offline-first-launch.py` + OFFLINE-STATUS.md
+- [x] Responsive 375px-414px
 
 ---
 
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+*Mis à jour le 2026-08-16 — Ori-Challenge • Paea, Tahiti*
