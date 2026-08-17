@@ -13,7 +13,7 @@ import {
   getCalibration, clearCalibration,
   getName, setName,
   getHistory,
-  clearHistory, clearVideos, getVideoStorageUsage, getStorageEstimate, formatBytes,
+  clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
   exportStatsPayload, importStatsPayload, purgeAllData
 } from './storage.js';
 import { updatePackTriggers } from './packs.js';
@@ -310,10 +310,10 @@ function initSettings() {
       let merge = true;
       if (existing > 0) {
         const replace = await confirmDialog({
-          title: 'Importer en remplaçant ?',
-          text: `${existing} session(s) locale(s) seront remplacées par les ${payload?.history?.length ?? 0} du fichier. Sinon, elles seront fusionnées.`,
-          confirmLabel: 'Remplacer'
-        });
+                  title: 'Importer en remplaçant ?',
+                  text: `${existing} session(s) locale(s) seront remplacées par les ${payload?.history?.length ?? 0} du fichier. Sinon, elles seront fusionnées.`,
+                  confirmLabel: 'Remplacer'
+                });
         // confirmDialog résout true (bouton « Remplacer ») ou false (annuler → fusion).
         merge = !replace;
       }
