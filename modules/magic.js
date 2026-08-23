@@ -310,12 +310,68 @@ class MagicSystem {
     }
   }
 
+  /** Change le pack d'émojis courant (validé — retombe sur Étoiles si inconnu). */
   setPack(packId) {
     if (PACKS[packId]) this.currentPack = packId;
   }
 
+  /** Mode Fun : effets 2× (CDC §13.6). */
   setFunBoost(on) {
-    this.funBoost = on;
+    this.funBoost = !!on;
+  }
+
+  /** Vide toutes les particules et callouts, réinitialise l'état d'interpolation. */
+  clear() {
+    this.particles = [];
+    this.callouts = [];
+    this.resetSmooth();
+  }
+
+  /** Remet à zéro l'état de lissage des intensités (EMA) — utilisé au début de run. */
+  resetSmooth() {
+    this._intSmooth = {};
+    // Reset des timestamps de debounce pour éviter les faux déclenchements
+    this._lastClapT = -1e9;
+    this._lastHipJetT = -1e9;
+    this._lastArmSpreadT = -1e9;
+    this._lastArmContractT = -1e9;
+    this._lastTorsoT = -1e9;
+    this._prevClapDistN = undefined;
+    this._prevHipX = undefined;
+    this._prevHipVx = undefined;
+    this._prevTorsoCx = undefined;
+    this._wasArmSpread = false;
+  }
+
+  /** Écoute la perte/restauration du contexte Canvas (ex: purge mémoire navigateur). */
+  _handleContextLost() {
+    // La boucle RAF continue mais ctx devient invalide — on ne peut plus dessiner
+    this.ctx = null;
+  }
+
+  _handleContextRestored() {
+    if (!this.canvas) return;
+    try {
+      this.ctx = this.canvas.getContext('2d');
+      // Le resize remet à jour _dpr et les dimensions
+      this.resize();
+      // L'état des particules est perdu, on les vide
+      this.clear();
+    } catch { /* ignore */ }
+  }
+
+  attach(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    // Gestion perte/restauration contexte (Canvas 2D ou WebGL)
+    canvas.addEventListener('contextlost', (e) => {
+      e.preventDefault();
+      this._handleContextLost();
+    });
+    canvas.addEventListener('contextrestored', () => this._handleContextRestored());
+    this.resize();
+    this._observeHost();
+    if (this.enabled && !this.raf) this.loop();
   }
 
   _spawn(x, y, count) {

@@ -35,18 +35,24 @@ let sourceHeight = 0;
 /** Profils progressifs : le navigateur choisit d'abord un flux portrait réel. */
 function buildCameraConstraintProfiles(useFacing, deviceId = null) {
   const device = deviceId ? { deviceId: { exact: deviceId } } : {};
-  const portrait = {
+  // Champ large natif EN PREMIER : pas de crop-and-scale, pas de ratio forcé.
+  // Le ratio 9:16 est géré par la composition CSS/canvas, pas imposé au capteur.
+  const wideNative = {
     facingMode: { ideal: useFacing },
-    aspectRatio: { ideal: PORTRAIT_ASPECT },
-    width: { ideal: PORTRAIT_WIDTH },
-    height: { ideal: PORTRAIT_HEIGHT },
+    width: { ideal: 1280 },
+    height: { ideal: 720 },
+    frameRate: { ideal: 30, max: 30 }
+  };
+  // Deuxième profil : même facing, résolution libre, frameRate idéal 30.
+  const flexible = {
+    facingMode: { ideal: useFacing },
     frameRate: { ideal: 30 }
   };
+  // Troisième profil : deviceId exact sans ratio forcé (caméra explicite choisie).
   return [
-    { ...portrait, resizeMode: 'crop-and-scale', ...device },
-    { ...portrait, ...device },
-    { facingMode: { ideal: useFacing }, aspectRatio: { ideal: PORTRAIT_ASPECT }, ...device },
-    { facingMode: { ideal: useFacing }, ...device },
+    { ...wideNative, ...device },
+    { ...flexible, ...device },
+    deviceId ? { ...wideNative, ...device } : { ...wideNative },
     deviceId ? device : true
   ].map((videoConstraints) => ({ audio: false, video: videoConstraints }));
 }
@@ -232,6 +238,19 @@ async function openCamera(opts = {}) {
         break;
       } catch (error) {
         lastError = error;
+        // ÉTAPE 2 : si OverconstrainedError, on retente immédiatement avec
+        // des contraintes minimales (facingMode seul) avant d'échouer.
+        if (error?.name === 'OverconstrainedError') {
+          try {
+            newStream = await navigator.mediaDevices.getUserMedia({
+              audio: false,
+              video: { facingMode: { ideal: useFacing } }
+            });
+            break;
+          } catch (fallbackError) {
+            lastError = fallbackError;
+          }
+        }
         // Une caméra choisie explicitement ne doit jamais être remplacée par
         // une autre. Les profils suivants gardent donc le même deviceId exact.
         if (deviceId && error?.name !== 'OverconstrainedError' && error?.name !== 'TypeError') break;
@@ -312,29 +331,53 @@ async function nextCamera() {
   // Sans ce guard, deux flips rapides ouvraient deux streams simultanément.
   if (flipPromise) return flipPromise;
   flipPromise = (async () => {
-  if (cameras.length === 0) await listCameras();
-  if (cameras.length > 1) {
-    const targetFacing = facing === 'user' ? 'environment' : 'user';
-    const currentIndex = currentDeviceId
-      ? cameras.findIndex((camera) => camera.deviceId === currentDeviceId)
-      : -1;
-    const candidates = cameras.filter((camera) => camera.deviceId && camera.deviceId !== currentDeviceId);
-    const preferred = candidates.find((camera) => targetFacing === 'user'
-      ? isFront(camera.label)
-      : isBack(camera.label));
-    if (preferred) {
-      cameraIndex = cameras.findIndex((camera) => camera.deviceId === preferred.deviceId);
+    if (cameras.length === 0) await listCameras();
+    if (cameras.length > 1) {
+      const targetFacing = facing === 'user' ? 'environment' : 'user';
+      const currentIndex = currentDeviceId
+        ? cameras.findIndex((camera) => camera.deviceId === currentDeviceId)
+        : -1;
+      const candidates = cameras.filter((camera) => camera.deviceId && camera.deviceId !== currentDeviceId);
+      const preferred = candidates.find((camera) => targetFacing === 'user'
+        ? isFront(camera.label)
+        : isBack(camera.label));
+      if (preferred) {
+        cameraIndex = cameras.findIndex((camera) => camera.deviceId === preferred.deviceId);
+      } else {
+        cameraIndex = (currentIndex >= 0 ? currentIndex : cameraIndex) + 1;
+        cameraIndex %= cameras.length;
+      }
+      // P0.2 : arrêter l'ancien flux AVANT d'ouvrir le nouveau. Sur mobile,
+      // deux streams simultanés provoquent NotReadableError sur de nombreux
+      // appareils (Android Chrome). On gèle la dernière frame, on détache et
+      // on arrête l'ancienne piste, puis on ouvre la cible.
+      // ÉTAPE 1 : délai de 250ms après track.stop() pour laisser le hardware
+      // Android libérer l'encodeur avant de relancer getUserMedia().
+      const previousStream = stream;
+      if (previousStream) {
+        detachTrackLifecycle();
+        stopStream(previousStream);
+        stream = null;
+      }
+      try {
+        if (previousStream) await new Promise((r) => setTimeout(r, 250));
+        await openCamera({ deviceId: cameras[cameraIndex].deviceId });
+      } catch (error) {
+        throw error;
+      }
     } else {
-      cameraIndex = (currentIndex >= 0 ? currentIndex : cameraIndex) + 1;
-      cameraIndex %= cameras.length;
+      // Une seule caméra : bascule facingMode sans modifier l'état avant succès.
+      const targetFacing = facing === 'user' ? 'environment' : 'user';
+      const previousStream = stream;
+      if (previousStream) {
+        detachTrackLifecycle();
+        stopStream(previousStream);
+        stream = null;
+      }
+      if (previousStream) await new Promise((r) => setTimeout(r, 250));
+      await openCamera({ facing: targetFacing });
     }
-    await openCamera({ deviceId: cameras[cameraIndex].deviceId });
-  } else {
-    // Une seule caméra : bascule facingMode sans modifier l'état avant succès.
-    const targetFacing = facing === 'user' ? 'environment' : 'user';
-    await openCamera({ facing: targetFacing });
-  }
-  return { mirror, facing, deviceId: currentDeviceId };
+    return { mirror, facing, deviceId: currentDeviceId };
   })().finally(() => { flipPromise = null; });
   return flipPromise;
 }
@@ -442,6 +485,18 @@ function startRec(audioStream) {
     if (!recording.canvas) {
       recording.canvas = document.createElement('canvas');
       recording.ctx = recording.canvas.getContext('2d');
+      // Gestion perte/restauration contexte pour le canvas d'enregistrement
+      recording.canvas.addEventListener('contextlost', (e) => {
+        e.preventDefault();
+        recording.ctx = null;
+      });
+      recording.canvas.addEventListener('contextrestored', () => {
+        try {
+          recording.ctx = recording.canvas.getContext('2d');
+          recording.canvas.width = 540;
+          recording.canvas.height = 960;
+        } catch { /* ignore */ }
+      });
     }
     recording.canvas.width = 540;
     recording.canvas.height = 960; // 9:16 portrait
@@ -482,7 +537,10 @@ function startRec(audioStream) {
    La vidéo, le squelette et les ancres partagent le MÊME transform de surface
    (cover 540×960, source = dimensions vidéo réelle).
    P0-6 : `label` est paramétrable (le libellé « FA'ARAPU » était en dur pour
-   TOUS les modes → replay Fun/Rythmé mal étiquetés). */
+   TOUS les modes → replay Fun/Rythmé mal étiquetés).
+   ÉTAPE 3 : si facingMode === 'user', on applique le miroir sur le canvas
+   d'enregistrement pour que le replay reflète l'UX live (miroir CSS scaleX(-1))
+   */
 let lastLandmarks = null;
 function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU" }) {
   if (!recording.on || !recording.canvas) return; // garde : pas de surface d'enregistrement
@@ -495,6 +553,14 @@ function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU"
   ctx.fillStyle = '#0A0A0A';
   ctx.fillRect(0, 0, W, H);
 
+  // ÉTAPE 3 : miroir sur le canvas d'enregistrement si caméra frontale
+  const isFrontal = facing === 'user';
+  if (isFrontal) {
+    ctx.save();
+    ctx.scale(-1, 1);
+    ctx.translate(-W, 0);
+  }
+
   // Transform unique pour la surface d'enregistrement (cover = remplit sans barres)
   const tf = computeVideoTransform({
     sourceWidth: video.videoWidth,
@@ -502,7 +568,7 @@ function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU"
     boxWidth: W,
     boxHeight: H,
     fit: cameraFit,
-    mirrored: false // l'enregistrement reflète vidéo+squelette de façon identique (pas de miroir appliqué ici)
+    mirrored: false
   });
   // Dessiner la vidéo avec le même transform que l'aperçu caméra.
   try {
@@ -512,6 +578,10 @@ function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU"
   // Squelette (même transform : aligné avec la vidéo)
   if (landmarks) {
     drawSkeleton(ctx, landmarks, tf, { isCalibrating: false });
+  }
+
+  if (isFrontal) {
+    ctx.restore();
   }
 
   // Score overlay
@@ -818,11 +888,43 @@ function getCameraState() {
   };
 }
 
+/**
+ * Estime la luminance moyenne de la vidéo courante sur une miniature 32x18.
+ * Fréquence d'appel conseillée : 2 Hz (toutes les 500 ms). Retourne un objet
+ * { mean, clipped, contrast } ou null si la vidéo n'est pas prête.
+ * - mean : luminance moyenne 0–255 (seuil d'alerte < 35)
+ * - clipped : pourcentage de pixels écrêtés (> 250)
+ * - contrast : écart-type de luminance (indique la dynamique de la scène)
+ */
+function estimateLightLevel() {
+  if (!video.videoWidth || !video.videoHeight) return null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 32;
+    canvas.height = 18;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(video, 0, 0, 32, 18);
+    const data = ctx.getImageData(0, 0, 32, 18).data;
+    let sum = 0, sumSq = 0, clipped = 0;
+    const n = data.length / 4;
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114);
+      sum += lum;
+      sumSq += lum * lum;
+      if (lum > 250) clipped++;
+    }
+    const mean = sum / n;
+    const variance = sumSq / n - mean * mean;
+    return { mean, clipped: clipped / n, contrast: Math.sqrt(variance) };
+  } catch { /* canvas non disponible ou frame absente */ return null; }
+}
+
 export {
   overlay, recording,
   openCamera, closeCamera, nextCamera,
   requestPortraitMode, cameraError, startRec, pauseRec, resumeRec, paintRec, stopRec,
   releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState, applyMirror, applyCameraFit,
-  buildCameraConstraintProfiles, resolveCameraFit
+  buildCameraConstraintProfiles, resolveCameraFit, estimateLightLevel
 };

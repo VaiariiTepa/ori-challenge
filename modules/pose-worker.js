@@ -8,12 +8,18 @@ async function init({ wasmUrl, modelUrl }) {
   try {
     landmarker = await PoseLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: modelUrl, delegate: 'GPU' },
-      runningMode: 'VIDEO', numPoses: 1
+      runningMode: 'VIDEO', numPoses: 1,
+      minPoseDetectionConfidence: 0.55,
+      minPosePresenceConfidence: 0.55,
+      minTrackingConfidence: 0.45
     });
   } catch {
     landmarker = await PoseLandmarker.createFromOptions(fileset, {
       baseOptions: { modelAssetPath: modelUrl, delegate: 'CPU' },
-      runningMode: 'VIDEO', numPoses: 1
+      runningMode: 'VIDEO', numPoses: 1,
+      minPoseDetectionConfidence: 0.55,
+      minPosePresenceConfidence: 0.55,
+      minTrackingConfidence: 0.45
     });
   }
 }

@@ -37,14 +37,15 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
   const norm = normalizeCalibration({ schemaVersion: 2, calAmp: 0.1, quality: 0.9, timestamp: 5, cameraKey: 'environment:720x1280', facingMode: 'environment', videoWidth: 720, videoHeight: 1280, modelVersion: 'lite-1' });
   assert('schéma1 : calAmp', norm.calAmp === 0.1);
   assert('schéma1 : quality', norm.quality === 0.9);
-  assert('schéma1 : cameraKey', norm.cameraKey === 'environment:720x1280');
+  assert('schéma1 : cameraKey', norm.cameraKey === 'environment:portrait-9:16');
   assert('schéma1 : modelVersion', norm.modelVersion === 'lite-1');
 }
 
 /* --- 3. cameraKey construction --- */
 {
-  assert('cameraKey facing+dims', cameraKey({ facingMode: 'user', videoWidth: 720, videoHeight: 1280 }) === 'user:720x1280');
-  assert('cameraKey défauts', cameraKey({}) === 'unknown:0x0');
+  const k = cameraKey({ facingMode: 'user', videoWidth: 720, videoHeight: 1280 });
+  assert('cameraKey facing+dims', k.startsWith('user:portrait'), `k=${k}`);
+  assert('cameraKey défauts', cameraKey({}) === 'unknown:unknown');
 }
 
 /* --- 4. Rejet valeurs invalides (NaN/<=0/absent) --- */
@@ -56,7 +57,9 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
 
 /* --- 5. isCalibrationValidForCamera : flip → revalidation --- */
 {
+  // L'ancien format "facing:WxH" est converti en format bucketisé
   const cal = normalizeCalibration({ schemaVersion: 2, calAmp: 0.08, cameraKey: 'environment:720x1280' });
+  assert('normalisé: cameraKey bucketisé', cal.cameraKey.startsWith('environment:portrait'), `cal.cameraKey=${cal.cameraKey}`);
   const sameCam = { facingMode: 'environment', videoWidth: 720, videoHeight: 1280 };
   const otherCam = { facingMode: 'user', videoWidth: 720, videoHeight: 1280 };
   assert('même caméra → valide', isCalibrationValidForCamera(cal, sameCam) === true);
@@ -106,7 +109,7 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
   assert('schemaVersion = 2', cal.schemaVersion === CAL_SCHEMA_VERSION);
   assert('calAmp préservé', cal.calAmp === 0.08);
   assert('quality = moyenne des conf', Math.abs(cal.quality - 0.8) < 1e-9, `q=${cal.quality}`);
-  assert('cameraKey construit', cal.cameraKey === 'environment:720x1280', cal.cameraKey);
+  assert('cameraKey construit bucketisé', cal.cameraKey.startsWith('environment:portrait'), `cal.cameraKey=${cal.cameraKey}`);
   assert('facingMode/videoWidth/videoHeight posés', cal.facingMode === 'environment' && cal.videoWidth === 720 && cal.videoHeight === 1280);
   assert('modelVersion posé', cal.modelVersion === 'pose_landmarker_lite');
 }

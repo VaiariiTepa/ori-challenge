@@ -96,19 +96,17 @@ window.__oriDrive = (fps, seconds) => {
 # Patchs appliqués au code RÉEL de modes.js (échec bruyant si le source change).
 PATCHES = [
     (
-        'function detect(timestamp) {\n  if (!landmarker || !video.videoWidth) {',
+        # Ancrage : signature seule (stable à travers les évolutions internes
+        # de detect(), ex. circuit breaker P0.4).
+        'function detect(timestamp) {',
         'function detect(timestamp) {\n'
-        '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);\n'
-        '  if (!landmarker || !video.videoWidth) {'
+        '  if (window.__oriFakeDetect) return window.__oriFakeDetect(timestamp);'
     ),
     (
+        # Ancrage : signature seule — la garde réelle (|| workerClient) reste en place.
+        'function loadModel(onProgress) {',
         'function loadModel(onProgress) {\n'
-        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
-        '  if (landmarker) return Promise.resolve(landmarker);',
-        'function loadModel(onProgress) {\n'
-        '  if (window.__oriFakeModel) { modelReady = true; return Promise.resolve({ fake: true }); }\n'
-        '  // P2.F : mémorise la promesse → jamais deux chargements concurrents.\n'
-        '  if (landmarker) return Promise.resolve(landmarker);'
+        '  if (window.__oriFakeModel) { modelReady = true; return Promise.resolve({ fake: true }); }'
     ),
 ]
 

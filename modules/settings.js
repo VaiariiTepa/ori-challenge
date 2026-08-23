@@ -127,8 +127,9 @@ async function renderStorageUsage() {
   }
 }
 
-function downloadStats() {
-  const blob = new Blob([JSON.stringify(exportStatsPayload(), null, 2)], { type: 'application/json' });
+async function downloadStats() {
+  const data = await exportStatsPayload();
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -317,7 +318,7 @@ function initSettings() {
         // confirmDialog résout true (bouton « Remplacer ») ou false (annuler → fusion).
         merge = !replace;
       }
-      const result = importStatsPayload(payload, { merge });
+      const result = await importStatsPayload(payload, { merge });
       if (!result) throw new Error('Le stockage est plein ou indisponible.');
       showToast(merge
         ? 'Statistiques importées (fusion)'

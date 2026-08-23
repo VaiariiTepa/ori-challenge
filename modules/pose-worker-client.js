@@ -1,4 +1,5 @@
-/* Client Worker MediaPipe : une seule ImageBitmap en vol, pas de file infinie. */
+/* Client Worker MediaPipe : une seule ImageBitmap en vol, pas de file infinie.
+   TÂCHE 2 : timeout 250ms, abandon frame sans empilement, terminaison propre. */
 
 export class PoseWorkerClient {
   constructor({ wasmUrl, modelUrl, onResult, onError, onReady } = {}) {
@@ -11,10 +12,14 @@ export class PoseWorkerClient {
     this.pending = false;
     this.token = 0;
     this.droppedFrames = 0;
-    this.sentAt = 0; // horloge d'envoi (durée aller-retour pour les métriques)
+    this.sentAt = 0;
     this.closed = false;
     this._readyResolve = null;
     this._readyReject = null;
+    // TÂCHE 2 : timeout et génération de session
+    this._currentToken = 0;
+    this._timeoutId = null;
+    this._sessionGen = 0;
   }
 
   start() {
@@ -48,16 +53,21 @@ export class PoseWorkerClient {
       this._fail(new Error(data.message || 'Worker MediaPipe indisponible'));
       return;
     }
+    // TÂCHE 2 : ignorer les résultats d'une session précédente
     if (data.type === 'result') {
+      if (data.token !== this._currentToken) {
+        // Résultat périmé — l'abandonner silencieusement
+        return;
+      }
       this.pending = false;
-      // sentAt : horloge d'envoi — le consommateur (scheduler) mesure la durée
-      // aller-retour worker comme coût d'inférence (métriques p50/p95).
+      this._clearTimeout();
       this.onResult?.({ ...data, sentAt: this.sentAt });
       return;
     }
     if (data.type === 'frame-error') {
       this.pending = false;
-      this.onError?.(new Error(data.message || 'Erreur d’analyse vidéo'));
+      this._clearTimeout();
+      this.onError?.(new Error(data.message || 'Erreur d\'analyse vidéo'));
       return;
     }
     if (data.type === 'closed') {
@@ -81,6 +91,7 @@ export class PoseWorkerClient {
     }
     this.pending = true;
     this.sentAt = performance && performance.now ? performance.now() : Date.now();
+    this._currentToken = ++this.token;
     try {
       const bitmap = await createImageBitmap(video);
       if (!this.worker || this.closed) {
@@ -88,12 +99,28 @@ export class PoseWorkerClient {
         this.pending = false;
         return false;
       }
-      this.worker.postMessage({ type: 'frame', token: ++this.token, timestamp, bitmap }, [bitmap]);
+      // TÂCHE 2 : timeout 250ms — si le worker ne répond pas, abandonner
+      this._timeoutId = setTimeout(() => {
+        this.pending = false;
+        this.droppedFrames++;
+      }, 250);
+      this.worker.postMessage(
+        { type: 'frame', token: this._currentToken, timestamp, bitmap },
+        [bitmap]
+      );
       return true;
     } catch (error) {
       this.pending = false;
+      this._clearTimeout();
       this.onError?.(error);
       return false;
+    }
+  }
+
+  _clearTimeout() {
+    if (this._timeoutId !== null) {
+      clearTimeout(this._timeoutId);
+      this._timeoutId = null;
     }
   }
 
@@ -101,16 +128,13 @@ export class PoseWorkerClient {
     if (this.closed && !this.worker) return;
     this.closed = true;
     this.pending = false;
+    this._clearTimeout();
     const worker = this.worker;
     this.worker = null;
     if (!worker) return;
     try {
       worker.postMessage({ type: 'close' });
     } catch { /* worker déjà arrêté */ }
-    // Attend l'ACK 'closed' pour que le worker ait le temps d'appeler
-    // landmarker.close() (libération WASM/GPU) AVANT terminate(). Filet de
-    // sécurité : on termine quoi qu'il arrive après 500 ms, pour ne jamais
-    // laisser un worker zombie si le message 'closed' se perd.
     this._stopTimer = setTimeout(() => this._terminateWorker(worker), 500);
     this._closedWorkerRef = worker;
   }

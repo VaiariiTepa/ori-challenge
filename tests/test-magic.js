@@ -59,7 +59,9 @@ console.log('Test Mode Magique — trigger, boucle contrôlée, limites');
   const canvas = {
     width: 300, height: 500,
     parentElement: { getBoundingClientRect: () => ({ width: 300, height: 500 }) },
-    getContext: () => ctxStub
+    getContext: () => ctxStub,
+    // Le nouveau attach() enregistre la perte/restauration de contexte WebGL
+    addEventListener: () => {}
   };
   magic.attach(canvas);
   magic.setEnabled(true);

@@ -4,6 +4,7 @@
    Vérifie clearVideos() / purgeAllData() (localStorage + IndexedDB),
    le comportement en cas d'échec IndexedDB (signalé, non bloquant)
    et la disparition du réglage fantôme durationRecord (P0 §5.9).
+   TÂCHE 4 : valide la persistance asynchrone IndexedDB (historique + vidéos + purge).
    ============================================================ */
 
 let passed = 0, failed = 0;
@@ -23,24 +24,57 @@ globalThis.localStorage = {
 };
 
 /** Faux IndexedDB : open() async, transactions synchrones + microtasks. */
-function makeIDB({ failOpen = false, failClear = false } = {}) {
-  const store = new Map();
-  const makeTx = (db) => {
+function makeIDB({ failOpen = false, failClear = false, failPut = false } = {}) {
+  const storeVideos = new Map();
+  const storeHistory = new Map();
+  const stores = { videos: storeVideos, history: storeHistory };
+  const makeTx = (db, storeName) => {
     const tx = { error: null };
+    const data = stores[storeName];
     tx.objectStore = () => ({
-      put: (rec) => { store.set(String(rec.id), rec); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); },
-      delete: (id) => { store.delete(String(id)); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); },
-      clear: () => {
-        if (failClear) {
-          tx.error = new Error('QuotaExceededError simulé');
+      put: (rec) => {
+        if (failPut) {
+          tx.error = new Error('put failed');
           queueMicrotask(() => tx.onerror && tx.onerror());
         } else {
-          store.clear();
+          data.set(String(rec.id), rec);
           queueMicrotask(() => tx.oncomplete && tx.oncomplete());
         }
       },
+      delete: (id) => { data.delete(String(id)); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); },
+      clear: () => {
+        if (failClear && storeName === 'videos') {
+          tx.error = new Error('QuotaExceededError simulé');
+          queueMicrotask(() => tx.onabort && tx.onabort());
+        } else {
+          data.clear();
+          queueMicrotask(() => tx.oncomplete && tx.oncomplete());
+        }
+      },
+      index: () => ({
+        getAllKeys: () => {
+          const req = { result: [...data.keys()], onsuccess: null, onerror: null };
+          queueMicrotask(() => req.onsuccess && req.onsuccess());
+          return req;
+        }
+      }),
+      get: (id) => {
+        const req = { result: data.get(String(id)), onsuccess: null, onerror: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      },
+      getAllKeys: () => {
+        const req = { result: [...data.keys()], onsuccess: null, onerror: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      },
       getAll: () => {
-        const req = { result: [...store.values()], onsuccess: null };
+        const req = { result: [...data.values()], onsuccess: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      },
+      count: () => {
+        const req = { result: data.size, onsuccess: null, onerror: null };
         queueMicrotask(() => req.onsuccess && req.onsuccess());
         return req;
       }
@@ -48,43 +82,48 @@ function makeIDB({ failOpen = false, failClear = false } = {}) {
     return tx;
   };
   const db = {
-    objectStoreNames: { contains: () => true },
+    objectStoreNames: {
+      contains: (name) => name === 'videos' || name === 'history'
+    },
     close: () => {},
-    transaction: (name, mode) => makeTx(db)
+    transaction: (name, mode) => makeTx(db, name)
   };
   globalThis.indexedDB = {
     open: (name, version) => {
-      const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null };
-      queueMicrotask(() => {
+      const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, transaction: null };
+      Promise.resolve().then(() => {
         if (failOpen) {
           req.error = new Error('open failed');
           if (req.onerror) req.onerror();
         } else {
           req.result = db;
-          if (req.onupgradeneeded) req.onupgradeneeded();
+          req.transaction = { objectStore: () => makeTx(db, 'history') };
+          if (req.onupgradeneeded) req.onupgradeneeded({ oldVersion: 1 });
           if (req.onsuccess) req.onsuccess();
         }
       });
       return req;
     }
   };
-  return { db, store };
+  return { db, storeVideos, storeHistory };
 }
+
+makeIDB();
 
 const {
   getSettings, saveSettings, getCalibration, saveCalibration,
   getCalibrationForCamera, getVideoStorageUsage, exportStatsPayload, importStatsPayload,
   getName, setName, getHistory, saveSession, clearHistory,
   saveVideo, listVideos, deleteVideo, trimVideos, clearVideos, purgeAllData,
-  requestPersistentStorage, getStorageEstimate
+  requestPersistentStorage, getStorageEstimate, _resetDBForTests
 } = await import('../modules/storage.js');
 
-console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §5.9)');
+console.log('Test storage — purge globale (P0 §5.10) + IndexedDB history + durée fantôme (P0 §5.9)');
 
 /* --- 1. durée fantôme durationRecord supprimée des défauts --- */
 {
   assert('durationRecord absent des défauts', !('durationRecord' in getSettings()), `keys=${Object.keys(getSettings())}`);
-  saveSettings({ durationRecord: 30 }); // réglage ancien persisté
+  saveSettings({ durationRecord: 30 });
   assert('durationRecord purgé même si persisté avant', !('durationRecord' in getSettings()), `keys=${Object.keys(getSettings())}`);
   assert('fusion defaults conservée', getSettings().loopVideo === true);
   saveSettings({ sound: false });
@@ -98,26 +137,25 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   assert('calibration caméra A restaurée', getCalibrationForCamera({ deviceId: 'cam-a' })?.calAmp === 0.12);
   assert('calibration caméra B restaurée', getCalibrationForCamera({ deviceId: 'cam-b' })?.calAmp === 0.22);
   assert('caméra inconnue demande une nouvelle calibration', getCalibrationForCamera({ deviceId: 'cam-c' }) === null);
-  saveSession({ id: 'export-1', mode: 'challenge', score: 12 });
-  const payload = exportStatsPayload();
+  await saveSession({ id: 'export-1', mode: 'challenge', score: 12 });
+  const payload = await exportStatsPayload();
   assert('export stats JSON versionné', payload.format === 'ori-challenge-stats' && payload.history.length === 1);
-  // Nouveau contrat P1a : import REMPLACEMENT (défaut) → { ok, replaced } ;
-  // metricKey est recalculée (jamais confiance au fichier), champs hors
-  // whitelist jetés, booléens normalisés.
-  const res = importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4, metricKey: 'challenge:sprint:15000:standard:count', shared: 'oui' }] });
-  assert('import stats valide (remplacement)', res?.ok === true && res?.replaced === 1 && getHistory().length === 1);
-  assert('metricKey recalculée, pas celle du fichier', getHistory()[0].metricKey === 'fun:30000:points');
-  assert('booléen partage normalisé (string → false)', getHistory()[0].shared === false);
-  const mergeRes = importStatsPayload({ history: [{ mode: 'rythme', score: 8 }] }, { merge: true });
-  assert('import stats fusion (merge) sans éviction', mergeRes === true && getHistory().length === 2 && getHistory()[1].mode === 'rythme');
+  const res = await importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4, metricKey: 'challenge:sprint:15000:standard:count', shared: 'oui' }] });
+  assert('import stats valide (remplacement)', res?.ok === true && res?.replaced === 1 && (await getHistory()).length === 1);
+  assert('metricKey recalculée, pas celle du fichier', (await getHistory())[0].metricKey === 'fun:30000:points');
+  assert('booléen partage normalisé (string → false)', (await getHistory())[0].shared === false);
+  const mergeRes = await importStatsPayload({ history: [{ mode: 'rythme', score: 8 }] }, { merge: true });
+  assert('import stats fusion (merge) sans éviction', mergeRes === true && (await getHistory()).length === 2 && (await getHistory())[1].mode === 'rythme');
   let invalid = null;
-  try { importStatsPayload({ history: [{ mode: 'unknown', score: 2 }] }); } catch (error) { invalid = error.message; }
+  try { await importStatsPayload({ history: [{ mode: 'unknown', score: 2 }] }); } catch (error) { invalid = error.message; }
   assert('import stats invalide rejeté', !!invalid);
-  clearHistory();
+  await clearHistory();
+  _resetDBForTests();
 }
 
 /* --- 2. Vidéos IndexedDB : save / list / trim / delete --- */
 {
+  _resetDBForTests();
   makeIDB();
   for (let i = 1; i <= 6; i++) await saveVideo(`v${i}`, new Blob(), { mode: 'challenge' });
   let all = await listVideos();
@@ -131,82 +169,90 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   await deleteVideo('v2');
   all = await listVideos();
   assert('deleteVideo retire v2', !all.some((v) => v.id === 'v2'));
+  _resetDBForTests();
 }
 
 /* --- 3. clearVideos vide le store --- */
 {
+  _resetDBForTests();
   makeIDB();
   await saveVideo('a', new Blob());
   await clearVideos();
   const all = await listVideos();
   assert('clearVideos vide le store', all.length === 0, `len=${all.length}`);
+  _resetDBForTests();
 }
 
 /* --- 4. purgeAllData : historique + calibration + nom + préférences + vidéos --- */
 {
+  _resetDBForTests();
   makeIDB();
-  saveSession({ id: 's1', mode: 'challenge', score: 10, date: '2026-08-06T10:00:00.000Z' });
+  await saveSession({ id: 's1', mode: 'challenge', score: 10, date: '2026-08-06T10:00:00.000Z' });
   saveCalibration({ calAmp: 0.5 });
   setName('Vaiarii');
   saveSettings({ sound: false });
   localStorage.setItem('ori-camera-preference', 'environment');
   localStorage.setItem('ori-camera-intro-seen', '1');
   await saveVideo('s1', new Blob());
-  assert('données présentes avant purge', getHistory().length === 1 && getCalibration() !== null);
+  assert('données présentes avant purge', (await getHistory()).length === 1 && getCalibration() !== null);
   const res = await purgeAllData();
   assert('purgeAllData → ok', res.ok === true && res.videosCleared === true, JSON.stringify(res));
-  assert('historique purgé', getHistory().length === 0);
+  assert('historique purgé', (await getHistory()).length === 0);
   assert('calibration purgée', getCalibration() === null);
   assert('nom purgé (retour défaut)', getName() === 'Danseur');
   assert('préférences purgées (défauts)', getSettings().sound === true);
   assert('préférences caméra purgées', localStorage.getItem('ori-camera-preference') === null && localStorage.getItem('ori-camera-intro-seen') === null);
   assert('vidéos purgées', (await listVideos()).length === 0);
+  _resetDBForTests();
 }
 
 /* --- 5. purgeAllData avec échec IndexedDB : signalé, pas bloquant --- */
 {
+  _resetDBForTests();
   makeIDB({ failClear: true });
-  saveSession({ id: 's2', mode: 'fun', score: 5, date: '2026-08-06T10:00:00.000Z' });
+  await saveSession({ id: 's2', mode: 'fun', score: 5, date: '2026-08-06T10:00:00.000Z' });
   saveCalibration({ calAmp: 0.5 });
   const res = await purgeAllData();
   assert('échec vidéos signalé (ok=false)', res.ok === false && res.videosCleared === false, JSON.stringify(res));
-  assert('localStorage quand même purgé', getHistory().length === 0 && getCalibration() === null);
+  assert('localStorage quand même purgé', (await getHistory()).length === 0 && getCalibration() === null);
+  _resetDBForTests();
 }
 
 /* --- 6. purgeAllData avec IndexedDB indisponible --- */
 {
+  _resetDBForTests();
   makeIDB({ failOpen: true });
-  saveSession({ id: 's3', mode: 'rythme', score: 8, date: '2026-08-06T10:00:00.000Z' });
+  await saveSession({ id: 's3', mode: 'rythme', score: 8, date: '2026-08-06T10:00:00.000Z' });
   const res = await purgeAllData();
   assert('open échoué → ok=false sans throw', res.ok === false, JSON.stringify(res));
-  assert('historique purgé malgré l’échec IDB', getHistory().length === 0);
+  assert('historique purgé malgré l\'échec IDB', (await getHistory()).length === 0);
+  _resetDBForTests();
 }
 
 /* --- 7. clearHistory seul (bouton « Vider l'historique ») --- */
 {
+  _resetDBForTests();
   makeIDB();
-  saveSession({ id: 's4', mode: 'challenge', score: 3, date: '2026-08-06T10:00:00.000Z' });
-  clearHistory();
-  assert('clearHistory vide l’historique', getHistory().length === 0);
+  await saveSession({ id: 's4', mode: 'challenge', score: 3, date: '2026-08-06T10:00:00.000Z' });
+  await clearHistory();
+  assert('clearHistory vide l\'historique', (await getHistory()).length === 0);
+  _resetDBForTests();
 }
 
 /* --- 8. Quota : requestPersistentStorage + getStorageEstimate (P4) --- */
 {
-  // Node expose navigator en getter-only → redéfinition via defineProperty.
+  _resetDBForTests();
+  makeIDB();
   const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
   const prevStorage = globalThis.navigator?.storage;
   const setStorage = (storage) => {
     Object.defineProperty(globalThis, 'navigator', { value: { storage }, configurable: true, writable: true });
   };
-
-  // Sans navigator.storage → silencieux, jamais throw.
   setStorage(undefined);
   const p1 = await requestPersistentStorage();
   const e1 = await getStorageEstimate();
   assert('persist sans navigator.storage → false', p1 === false);
   assert('estimate sans navigator.storage → null', e1 === null);
-
-  // Avec persist()/estimate() présents → valeurs propagées.
   setStorage({
     persist: async () => true,
     estimate: async () => ({ usage: 12345, quota: 1000000 })
@@ -215,16 +261,12 @@ console.log('Test storage — purge globale (P0 §5.10) + durée fantôme (P0 §
   const e2 = await getStorageEstimate();
   assert('persist accepté → true', p2 === true);
   assert('estimate → usage/quota', e2.usage === 12345 && e2.quota === 1000000, JSON.stringify(e2));
-
-  // persist() qui rejette → false sans throw.
   setStorage({
     persist: async () => { throw new Error('denied'); },
     estimate: async () => null
   });
   const p3 = await requestPersistentStorage();
   assert('persist rejeté → false sans throw', p3 === false);
-
-  // Restauration (défaut Node : navigator sans storage).
   if (desc && desc.get) {
     Object.defineProperty(globalThis, 'navigator', desc);
     if (prevStorage !== undefined && globalThis.navigator) {

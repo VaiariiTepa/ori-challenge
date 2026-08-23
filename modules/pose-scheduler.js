@@ -3,22 +3,32 @@
    Cadence d'inférence MediaPipe : UNE SEULE inférence active,
    cap réglable (défaut 24 Hz), rendu écran découplé (dernière
    pose), métriques p50/p95 + FPS + frames abandonnées + rejets.
+   ÉTAPE 4 : Régulateur thermique dynamique — abaisse le cap si
+   l'inférence dépasse 45ms en moyenne, remonte si < 30ms sur 2s.
    Testable sans DOM ni caméra (logique pure de temps).
    ============================================================ */
 
 export const DEFAULT_TARGET_HZ = 24;
-export const MIN_HZ = 20;
+export const MIN_HZ = 12;   // plancher thermique (au lieu de 20)
 export const MAX_HZ = 30;
+export const THERMAL_LOW_HZ = 15;      // cap baissé en surchauffe
+export const THERMAL_RECOVERY_HZ = 24; // cap normal restauré
+export const THROTTLE_THRESHOLD_MS = 45;  // moyen pour déclencher throttle
+export const RECOVERY_THRESHOLD_MS = 30;  // moyen pour restaurer
+const THROTTLE_WINDOW = 60;  // fenêtre glissante (~2s à 30fps)
 
 export class PoseScheduler {
   constructor({ targetHz = DEFAULT_TARGET_HZ } = {}) {
     this.setTargetHz(targetHz);
-    this._lastInferenceT = -Infinity; // première inférence toujours autorisée (t=0)
-    this.inferenceInFlight = false; // une seule inférence active à la fois
-    this._last = [];           // échantillons {t, durMs} pour p50/p95 + fps
-    this.rejectedSamples = 0;   // frames abandonnées (trop tôt / inférence en cours)
-    this.lastPose = null;       // dernière pose valide (rendu découplé)
+    this._lastInferenceT = -Infinity;
+    this.inferenceInFlight = false;
+    this._last = [];
+    this.rejectedSamples = 0;
+    this.lastPose = null;
     this.lastPoseT = 0;
+    this._durationsHistory = []; // ÉTAPE 4 : historique pour régulateur thermique
+    this._thermalThrottled = false; // état courant du throttle
+    this._thermalLog = []; // log des changements de cap (diagnostic)
   }
 
   setTargetHz(hz) {
@@ -26,11 +36,6 @@ export class PoseScheduler {
     this.minIntervalMs = 1000 / this.targetHz;
   }
 
-  /**
-   * Demande si on peut lancer une inférence maintenant. Side-effect : met à
-   * jour l'état (inferenceInFlight) et le timestamp. Retourne true si on peut
-   * lancer. Réinitialise inferenceInFlight via endInference().
-   */
   canInfer(now) {
     if (this.inferenceInFlight) {
       this.rejectedSamples++;
@@ -53,22 +58,69 @@ export class PoseScheduler {
     }
   }
 
-  /** Enregistre la durée d'une inférence (ms) pour les métriques. */
   recordDuration(t, durMs) {
     if (durMs <= 0) return;
     this._last.push({ t, durMs });
-    // garde une fenêtre glissante de ~2s
     while (this._last.length && t - this._last[0].t > 2000) this._last.shift();
+    // ÉTAPE 4 : mettre à jour l'historique thermique et ajuster le cap
+    this._updateThermalState(t, durMs);
   }
 
-  /** FPS inférence réel lissé sur la fenêtre. */
+  /**
+   * Régulateur thermique dynamique (ÉTAPE 4) :
+   * - Moyenne glissante sur THROTTLE_WINDOW échantillons.
+   * - Si > THROTTLE_THRESHOLD_MS → baisse à THERMAL_LOW_HZ.
+   * - Si < RECOVERY_THRESHOLD_MS sur 2s → restaure THERMAL_RECOVERY_HZ.
+   * - Log exposé via getThermalState() pour diagnostic.
+   */
+  _updateThermalState(t, durMs) {
+    this._durationsHistory.push(durMs);
+    if (this._durationsHistory.length > THROTTLE_WINDOW) {
+      this._durationsHistory.shift();
+    }
+    if (this._durationsHistory.length < 10) return; // pas assez d'échantillons
+
+    const avg = this._durationsHistory.reduce((s, x) => s + x, 0) / this._durationsHistory.length;
+
+    if (!this._thermalThrottled && avg > THROTTLE_THRESHOLD_MS) {
+      this._thermalThrottled = true;
+      this.setTargetHz(THERMAL_LOW_HZ);
+      this._thermalLog.push({ t, action: 'throttle', from: this.targetHz, to: THERMAL_LOW_HZ, avgMs: Math.round(avg) });
+      if (this._thermalLog.length > 20) this._thermalLog.shift();
+    } else if (this._thermalThrottled && avg < RECOVERY_THRESHOLD_MS) {
+      // Vérifier que la moyenne est basse depuis au moins 2 secondes
+      const recent = this._durationsHistory.slice(-60);
+      if (recent.length >= 30) {
+        const recentAvg = recent.reduce((s, x) => s + x, 0) / recent.length;
+        if (recentAvg < RECOVERY_THRESHOLD_MS) {
+          this._thermalThrottled = false;
+          this.setTargetHz(THERMAL_RECOVERY_HZ);
+          this._thermalLog.push({ t, action: 'restore', from: THERMAL_LOW_HZ, to: THERMAL_RECOVERY_HZ, avgMs: Math.round(avg) });
+          if (this._thermalLog.length > 20) this._thermalLog.shift();
+        }
+      }
+    }
+  }
+
+  /** Expose l'état du régulateur thermique pour diagnostic/métriques. */
+  getThermalState() {
+    const avg = this._durationsHistory.length > 0
+      ? this._durationsHistory.reduce((s, x) => s + x, 0) / this._durationsHistory.length
+      : 0;
+    return {
+      throttled: this._thermalThrottled,
+      targetHz: this.targetHz,
+      avgInferenceMs: Math.round(avg),
+      log: this._thermalLog.slice(-5)
+    };
+  }
+
   inferFps(now) {
     const a = this._last;
     if (a.length < 2) return 0;
     return (a.length - 1) * 1000 / (a.at(-1).t - a[0].t);
   }
 
-  /** Durées d'inférence p50 (médiane) et p95, en ms. */
   durationPercentiles() {
     const a = this._last;
     if (a.length === 0) return { p50: 0, p95: 0 };
@@ -84,6 +136,9 @@ export class PoseScheduler {
     this.rejectedSamples = 0;
     this.lastPose = null;
     this.lastPoseT = 0;
+    this._durationsHistory = [];
+    this._thermalThrottled = false;
+    this._thermalLog = [];
   }
 }
 

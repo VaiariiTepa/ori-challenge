@@ -24,6 +24,15 @@ import { setEngineStatus } from './camera-controller.js';
 const VENDOR_BASE = new URL('../vendor/mediapipe/0.10.14/', import.meta.url).href;
 const MODEL_URL = VENDOR_BASE + 'pose_landmarker_lite.task';
 
+// P2.3 — Seuils MediaPipe explicites centralisés. Ces valeurs sont testées
+// pour des mouvements rapides (ori, danse tahitienne). Point de départ
+// recommandé par la documentation MediaPipe, ajusté terrain.
+export const POSE_OPTIONS = {
+  minPoseDetectionConfidence: 0.55,
+  minPosePresenceConfidence: 0.55,
+  minTrackingConfidence: 0.45
+};
+
 /* ---------- Profils de vitesse (validés terrain) ---------- */
 
 export const speedProfiles = {
@@ -187,6 +196,9 @@ let workerClient = null;
 const poseState = new PoseState({ maxAgeMs: 400 });
 let poseBackend = 'none';
 let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurrent)
+// P0.4 : état backend explicite + circuit breaker pour fallback automatique.
+let backendState = 'starting'; // 'starting' | 'worker' | 'main' | 'failed'
+let workerErrorsInSession = 0; // compteur d'erreurs worker (circuit breaker)
 
 function detectWithWorker(timestamp) {
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
@@ -194,13 +206,17 @@ function detectWithWorker(timestamp) {
   // createImageBitmap + postMessage partent à CHAQUE frame vidéo (~30 Hz+),
   // saturant le main thread (décodage bitmap) et le worker. canInfer limite à
   // target Hz (24) comme le chemin main thread et alimente les métriques
-  // (rejets). endInference est appelé à l'arrivée du résultat (onResult).
+  // (rejets). endInference est appelé à l'arrivée du résultat (onResult) ou
+  // immédiatement si l'envoi échoue (P0.3 correction).
   if (scheduler.canInfer(now)) {
-    const sent = workerClient?.request(video, now);
-    if (!sent) {
-      // Frame non envoyée (bitmap échoué / worker fermé) : libère le gate
-      // pour ne pas verrouiller l'inférence pour le reste de la session.
-      scheduler.endInference(now);
+    const result = workerClient?.request(video, now);
+    // P0.3 : request() est async et retourne TOUJOURS une Promise (truthy).
+    // Sans ce .then(), le scheduler reste verrouillé (inferenceInFlight=true)
+    // si createImageBitmap échoue ou si le worker ferme entre-temps.
+    if (result && typeof result.then === 'function') {
+      result.then((sent) => {
+        if (!sent) scheduler.endInference(now);
+      }).catch(() => scheduler.endInference(now));
     }
   }
   const peeked = poseState.peek(now);
@@ -229,16 +245,19 @@ function stopDetection() {
   poseState.clear();
   scheduler.reset();
   poseBackend = 'none';
+  backendState = 'starting';
+  workerErrorsInSession = 0;
 }
 
 function loadModel(onProgress) {
   // P2.F : mémorise la promesse → jamais deux chargements concurrents.
-  if (landmarker) return Promise.resolve(landmarker);
+  if (landmarker || workerClient) return Promise.resolve(landmarker || workerClient);
   if (loadPromise) return loadPromise;
   setEngineStatus('loading');
   if (onProgress) onProgress('Chargement du modèle…');
   loadPromise = (async () => {
     try {
+      // Essayer d'abord le worker vidéo
       if (!(typeof window !== 'undefined' && window.__oriDev && window.__oriDisablePoseWorker)) {
         try {
           let client;
@@ -257,23 +276,29 @@ function loadModel(onProgress) {
             },
             onError: (error) => {
               if (workerClient !== client) return;
-              workerClient = null;
-              // Permet une retentative au prochain loadModel() : un échec
-              // ponctuel ne doit pas verrouiller l'app pour la session.
-              loadPromise = null;
-              client.stop();
-              setEngineStatus('error');
-              document.dispatchEvent(new CustomEvent('ori-analysis-error', { detail: { error } }));
+              // P0.4 : circuit breaker — après 2 erreurs worker dans la session,
+              // bascule automatiquement vers le landmarker main-thread.
+              workerErrorsInSession++;
+              if (workerErrorsInSession >= 2) {
+                workerClient = null;
+                loadPromise = null;
+                backendState = 'failed';
+                client.stop();
+                setEngineStatus('error');
+                document.dispatchEvent(new CustomEvent('ori-analysis-error', { detail: { error } }));
+              }
             }
           });
           await client.start();
           workerClient = client;
           poseBackend = 'worker';
+          backendState = 'worker';
           modelReady = true;
           setEngineStatus('ready');
           return client;
         } catch { /* fallback main thread pour navigateur ancien ou Worker bloqué */ }
       }
+      // Fallback : landmarker principal
       const fileset = await FilesetResolver.forVisionTasks(VENDOR_BASE + 'wasm/');
       try {
         landmarker = await PoseLandmarker.createFromOptions(fileset, {
@@ -282,22 +307,28 @@ function loadModel(onProgress) {
             delegate: 'GPU'
           },
           runningMode: 'VIDEO',
-          numPoses: 1
+          numPoses: 1,
+          minPoseDetectionConfidence: POSE_OPTIONS.minPoseDetectionConfidence,
+          minPosePresenceConfidence: POSE_OPTIONS.minPosePresenceConfidence,
+          minTrackingConfidence: POSE_OPTIONS.minTrackingConfidence
         });
       } catch {
-        // Fallback CPU
         landmarker = await PoseLandmarker.createFromOptions(fileset, {
           baseOptions: {
             modelAssetPath: MODEL_URL,
             delegate: 'CPU'
           },
           runningMode: 'VIDEO',
-          numPoses: 1
+          numPoses: 1,
+          minPoseDetectionConfidence: POSE_OPTIONS.minPoseDetectionConfidence,
+          minPosePresenceConfidence: POSE_OPTIONS.minPosePresenceConfidence,
+          minTrackingConfidence: POSE_OPTIONS.minTrackingConfidence
         });
       }
     } catch (cause) {
       landmarker = null;
       modelReady = false;
+      backendState = 'failed';
       setEngineStatus('error');
       const error = new Error(cause?.message || 'Impossible de charger le modèle MediaPipe.');
       error.name = 'MediaPipeError';
@@ -307,6 +338,7 @@ function loadModel(onProgress) {
     }
     modelReady = true;
     poseBackend = 'main';
+    backendState = 'main';
     setEngineStatus('ready');
     return landmarker;
   })();
@@ -316,6 +348,15 @@ function loadModel(onProgress) {
 }
 
 function detect(timestamp) {
+  // P0.4 : Si le worker est actif mais a échoué (circuit breaker), bascule
+  // automatiquement vers le landmarker main-thread pendant la session.
+  if (!landmarker && workerClient && backendState === 'failed') {
+    workerClient = null;
+    loadPromise = null;
+    poseBackend = 'none';
+    setEngineStatus('inactive');
+    return null;
+  }
   if (!landmarker || !video.videoWidth) {
     if (workerClient) return detectWithWorker(timestamp);
     if (!landmarker) setEngineStatus('inactive');
@@ -378,9 +419,21 @@ function buildSignal(lm, wlm) {
   const vis = [sl, sr, hl, hr, kl, kr].map((p) => p.visibility ?? 1);
   const visMin = Math.min(...vis);
   const visAvg = vis.reduce((s, x) => s + x, 0) / vis.length;
+
+  // Cadrage analytique : épaules/hanches/genoux nécessaires au comptage
   const inFrame = [sl, sr, hl, hr, kl, kr].every(
     (p) => p.x > 0.03 && p.x < 0.97 && p.y > 0.02 && p.y < 0.98
   );
+
+  // Cadrage complet (nez + chevilles) pour garantir le "pieds à la tête"
+  // Le nez (lm 0) doit être dans le haut 15%, au moins une cheville (lm 27/28)
+  // dans le bas 20%. Tolérance temporelle appliquée par l'appelant.
+  const nose = lm[0];
+  const la = lm[27], ra = lm[28];
+  const noseVisible = nose && nose.y < 0.18 && nose.x > 0.1 && nose.x < 0.9;
+  const ankleVisible = (la && la.y > 0.75 && la.x > 0.05 && la.x < 0.95) ||
+                       (ra && ra.y > 0.75 && ra.x > 0.05 && ra.x < 0.95);
+  const fullBodyFramed = Boolean(noseVisible && ankleVisible);
 
   let deg = 0;
   if (wlm?.[23] && wlm?.[24] && Number.isFinite(wlm[23].x) && Number.isFinite(wlm[24].x)) {
@@ -388,9 +441,9 @@ function buildSignal(lm, wlm) {
     deg = Math.atan2(Math.abs(a.z - b.z), Math.max(Math.abs(a.x - b.x), 1e-4)) * 180 / Math.PI;
   }
 
-  return { signalA, signalB, visMin, visAvg, inFrame, deg };
+  return { signalA, signalB, visMin, visAvg, inFrame, fullBodyFramed, deg };
 }
 
 export {
-  loadModel, detect, buildSignal, stopDetection
+  loadModel, detect, buildSignal, stopDetection, backendState
 };

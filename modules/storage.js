@@ -1,10 +1,11 @@
 /* ============================================================
-   ORI-CHALLENGE — STORAGE
+   ORI-CHALLENGE — STORAGE (v3.0 : unification IndexedDB)
    Source : ROADMAP (module storage.js), PLAN-REFONTE §6.4/§6.2
-   localStorage (records, calibration, paramètres) + squelette IndexedDB (vidéos).
+   localStorage (préférences légères) + IndexedDB (historique, vidéos).
+   TÂCHE 1 : migration transparente de faarapu-history → IndexedDB.
    ============================================================ */
 
-/* ---------- localStorage ---------- */
+/* ---------- localStorage (préférences UNIQUEMENT) ---------- */
 
 const KEYS = {
   history: 'faarapu-history',        // historique des sessions (migration depuis faarapu-history)
@@ -43,23 +44,161 @@ function remove(key) {
   } catch (e) { /* ignore */ }
 }
 
-/* ---------- Records / historique (records par mode + vitesse) ---------- */
+/* ---------- IndexedDB (historique + vidéos) ---------- */
 
-function getHistory() {
-  const h = get(KEYS.history, []);
-  return Array.isArray(h) ? h : [];
+const DB_NAME = 'ori-challenge-db';
+const DB_VERSION = 2; // TÂCHE 1 : bump pour créer le store `history`
+const STORE_VIDEOS = 'videos';
+const STORE_HISTORY = 'history';
+
+let _dbPromise = null;
+
+function openDB() {
+  if (_dbPromise) return _dbPromise;
+  _dbPromise = new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') {
+      reject(new Error('IndexedDB non disponible'));
+      return;
+    }
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('Ouverture du stockage trop longue'));
+    }, 5000);
+    const fail = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      reject(error || new Error('IndexedDB indisponible'));
+    };
+    req.onupgradeneeded = (event) => {
+      const db = req.result;
+      // Store vidéos
+      if (!db.objectStoreNames.contains(STORE_VIDEOS)) {
+        const videoStore = db.createObjectStore(STORE_VIDEOS, { keyPath: 'id' });
+        videoStore.createIndex('date', 'date', { unique: false });
+      }
+      // TÂCHE 1 : store historique
+      if (!db.objectStoreNames.contains(STORE_HISTORY)) {
+        const historyStore = db.createObjectStore(STORE_HISTORY, { keyPath: 'id' });
+        historyStore.createIndex('date', 'date', { unique: false });
+        historyStore.createIndex('mode', 'mode', { unique: false });
+      }
+      // Migration : si ancienne version sans store history, transférer les données
+      if (event.oldVersion < 2) {
+        const legacyHistory = localStorage.getItem(KEYS.history);
+        if (legacyHistory) {
+          try {
+            const sessions = JSON.parse(legacyHistory);
+            if (Array.isArray(sessions) && sessions.length > 0) {
+              const tx = req.transaction.objectStore(STORE_HISTORY);
+              sessions.forEach(s => tx.put(s));
+            }
+          } catch { /* ignore corrupted legacy data */ }
+        }
+      }
+    };
+    req.onsuccess = () => {
+      if (settled) { try { req.result?.close?.(); } catch { /* ignore */ } return; }
+      settled = true;
+      clearTimeout(timeout);
+      resolve(req.result);
+    };
+    req.onerror = () => fail(req.error);
+    req.onblocked = () => fail(new Error('Le stockage est bloqué par un autre onglet'));
+  });
+  return _dbPromise;
 }
 
-function saveSession(session) {
-  const h = getHistory();
-  h.push({
+/* ---------- Records / historique (localStorage source de lecture + miroir IDB) ---------- */
+
+/**
+ * localStorage = source de lecture SYNCHRONE (records §9.1, stats, écrans —
+ * y compris les tests qui écrivent la clé legacy directement). IndexedDB =
+ * miroir DURABLE en tâche de fond : il survit à un nettoyage du navigateur
+ * et reste disponible si le quota localStorage est atteint. La migration
+ * initiale copie l'ancien historique LS vers un store IDB vide, sans jamais
+ * supprimer le LS (il reste la source fraîche).
+ */
+let _migrationDone = false;
+
+/* ---------- Lecture locale synchrone (source de vérité fraîche) ---------- */
+
+function _readLSHistory() {
+  try {
+    const raw = localStorage.getItem(KEYS.history);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch { return []; }
+}
+
+function _writeLSHistory(list) {
+  try { localStorage.setItem(KEYS.history, JSON.stringify(list)); }
+  catch { /* quota dépassé : l'IDB reste la copie durable */ }
+}
+
+/**
+ * Migration aller simple localStorage → IndexedDB (une fois par session de
+ * page). Le localStorage N'est PAS supprimé : il reste la source de lecture
+ * synchrone (getHistorySync / getRecord), l'IDB est le miroir durable.
+ */
+async function ensureMigration() {
+  if (_migrationDone) return;
+  _migrationDone = true;
+  try {
+    const db = await openDB();
+    const count = await _dbCount(db, STORE_HISTORY);
+    if (count === 0) {
+      const sessions = _readLSHistory();
+      if (sessions.length > 0) {
+        const tx = db.transaction(STORE_HISTORY, 'readwrite');
+        sessions.forEach(s => tx.objectStore(STORE_HISTORY).put(s));
+        await new Promise((resolve, reject) => {
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
+          tx.onabort = () => reject(tx.error);
+        });
+      }
+    }
+  } catch { /* IDB indisponible : le localStorage seul continue d'assurer le service */ }
+}
+
+function _dbCount(db, store) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(store, 'readonly');
+    const req = tx.objectStore(store).count();
+    req.onsuccess = () => resolve(req.result || 0);
+    req.onerror = () => reject(req.error);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/**
+ * Historique complet (≤ 200 sessions), tri chronologique croissant — comme
+ * l'ancien tableau localStorage. Lecture SYNCHRONE : les records (§9.1),
+ * stats et écrans en dépendent à chaud, y compris dans les tests.
+ */
+function getHistory() {
+  const list = _readLSHistory();
+  list.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  return list;
+}
+
+/** Alias sémantique pour stats.js (même source synchrone). */
+function getHistorySync() {
+  return getHistory();
+}
+
+async function saveSession(session) {
+  const record = {
     id: session.id || String(Date.now()),
     mode: session.mode,
     score: session.score ?? 0,
     pointsFun: session.pointsFun ?? 0,
     cadence: session.cadence ?? 0,
     regularity: session.regularity ?? 0,
-    // Champs pour les succès (FE-10/10.6) : détails de session + événements
     count: session.count ?? 0,
     peak: session.peak ?? 0,
     shared: !!session.shared,
@@ -68,36 +207,106 @@ function saveSession(session) {
     duration: session.duration ?? 0,
     date: session.date || new Date().toISOString(),
     recordBreak: !!session.recordBreak,
-    // §9.1 : métadonnées de config (permet une clé composite de record).
     tempo: session.tempo,
     speed: session.speed,
     metric: session.metric,
-    // Clé composite typée — PAS de comparaison de scores incompatibles
-    // (15 s vs 60 s, count vs peak) : chaque record vit dans sa clé.
     metricKey: session.metricKey || metricKeyOf(session)
-  });
-  const ok = set(KEYS.history, h.slice(-200)); // garde 200 dernières sessions
-  if (!ok && typeof document !== 'undefined') {
-    document.dispatchEvent(new CustomEvent('ori-storage-error', { detail: { kind: 'history' } }));
+  };
+  // Écriture locale SYNCHRONE : le score est visible immédiatement (records
+  // §9.1 relus à chaud dans le même tick que la sauvegarde).
+  const list = _readLSHistory().filter((s) => String(s.id) !== String(record.id));
+  list.push(record);
+  list.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  if (list.length > 200) list.splice(0, list.length - 200); // garde les 200 dernières sessions
+  _writeLSHistory(list);
+  // Miroir durable IndexedDB en tâche de fond (échec non bloquant).
+  try {
+    const db = await openDB();
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    tx.objectStore(STORE_HISTORY).put(record);
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } catch (e) {
+    console.warn('[storage] miroir IDB de saveSession échoué', e);
+    if (typeof document !== 'undefined') {
+      document.dispatchEvent(new CustomEvent('ori-storage-error', { detail: { kind: 'history' } }));
+    }
   }
-  return h;
+  return record;
 }
 
-/* ---------- Clés composites de records (§9.1) ----------
-   Un record n'est comparé que DANS sa clé : deux sessions ne sont
-   comparables que si même mode + même configuration mesurable.
-   - challenge : `challenge:${tempo}:${duration}:${speed}:${metric}`
-     (sprint 15 s count ≠ endurance 60 s count ≠ cadence peak)
-   - fun :       `fun:${duration}:points`
-   - rythme :    `rythme:${duration}:count` (le track est un contexte musical,
-     pas une métrique de performance : même unité, même durée → comparable) */
+/** Miroir IDB des sessions locales (appelé après chaque mutation LS). */
+function _mirrorHistoryToDB() {
+  const snapshot = [..._readLSHistory()];
+  return openDB().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_HISTORY);
+    store.clear();
+    snapshot.forEach((s) => store.put(s));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  })).catch(() => { /* miroir best-effort */ });
+}
+
+async function trimHistory(max = 200) {
+  try {
+    // Source locale d'abord (déjà triée par saveSession, mais par sécurité)
+    const sorted = getHistory();
+    if (sorted.length > max) {
+      _writeLSHistory(sorted.slice(sorted.length - max));
+    }
+    const db = await openDB();
+    const tx = db.transaction(STORE_HISTORY, 'readwrite');
+    const store = tx.objectStore(STORE_HISTORY);
+    const index = store.index('date');
+    const allReq = index.getAllKeys();
+    await new Promise((resolve, reject) => {
+      allReq.onsuccess = async () => {
+        const keys = allReq.result || [];
+        if (keys.length > max) {
+          const toDelete = keys.slice(0, keys.length - max);
+          toDelete.forEach(k => store.delete(k));
+        }
+        resolve();
+      };
+      allReq.onerror = () => reject(allReq.error);
+    });
+  } catch { /* ignore trim errors */ }
+}
+
+function deleteSession(id) {
+  const key = String(id);
+  _writeLSHistory(_readLSHistory().filter((s) => String(s.id) !== key));
+  return _mirrorHistoryToDB();
+}
+
+function clearHistory() {
+  // Purge réelle : la clé est RETIRÉE (pas de tableau vide persisté) —
+  // « Vider mes données » ne doit laisser aucune trace localStorage.
+  remove(KEYS.history);
+  return _mirrorHistoryToDB();
+}
+
+/** Patch une session existante (ex. shared: true après un partage réussi). */
+async function updateSession(id, patch) {
+  const key = String(id);
+  const list = _readLSHistory();
+  const idx = list.findIndex((s) => String(s.id) === key);
+  if (idx === -1) return;
+  list[idx] = { ...list[idx], ...patch };
+  _writeLSHistory(list);
+  await _mirrorHistoryToDB();
+}
+
+/* ---------- Clés composites de records (§9.1) ---------- */
 
 function metricKeyOf(s) {
   const dur = s.duration || 30000;
   if (s.mode === 'challenge') {
-    // Session sans tempo (legacy pré-metricType) → clé `legacy` : on ne sait
-    // PAS si le vieux score était un sprint ou un endurance → on ne l'attribue
-    // à aucune config précise (pas de comparaison inventée).
     if (!s.tempo) return `challenge:legacy:${dur}:${s.metric || 'count'}`;
     return `challenge:${s.tempo}:${dur}:${s.speed || 'standard'}:${s.metric || 'count'}`;
   }
@@ -106,7 +315,6 @@ function metricKeyOf(s) {
   return `${s.mode}:legacy`;
 }
 
-/** Clé de record par défaut d'un mode (affichage carte Home / stats). */
 function defaultMetricKey(mode) {
   if (mode === 'challenge') return 'challenge:sprint:15000:standard:count';
   if (mode === 'fun') return 'fun:30000:points';
@@ -114,36 +322,10 @@ function defaultMetricKey(mode) {
   return `${mode}:legacy`;
 }
 
-/**
- * Record max par mode. Avec `key` : comparaison STRICTE dans la clé composite
- * (scores homogènes uniquement — §9.1). Sans `key` : max par mode toutes
- * sessions confondues (compat historique ; ne doit PAS servir à déclarer un
- * record battu — toujours passer la clé pour isRecord).
- */
 function getRecord(mode, key) {
-  const h = getHistory().filter((s) => s.mode === mode && (!key || s.metricKey === key || metricKeyOf(s) === key));
-  return h.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
-}
-
-/** Patch une session existante (ex. shared: true après un partage réussi). */
-function updateSession(id, patch) {
   const h = getHistory();
-  const idx = h.findIndex((s) => s.id === id);
-  if (idx === -1) return false;
-  h[idx] = { ...h[idx], ...patch };
-  set(KEYS.history, h);
-  return true;
-}
-
-function deleteSession(id) {
-  const h = getHistory().filter(s => s.id !== id);
-  set(KEYS.history, h);
-  return h;
-}
-
-function clearHistory() {
-  remove(KEYS.history);
-  return [];
+  const filtered = h.filter((s) => s.mode === mode && (!key || s.metricKey === key || metricKeyOf(s) === key));
+  return filtered.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
 }
 
 /* ---------- Calibration ---------- */
@@ -162,14 +344,11 @@ function saveCalibration(cal) {
   return set(KEYS.calibrations, map) && primaryOk;
 }
 
-/** Retourne la calibration de la caméra exacte quand son deviceId est connu. */
 function getCalibrationForCamera(camera = {}) {
   if (!camera?.deviceId) return getCalibration();
   const map = get(KEYS.calibrations, {});
   const exact = map[camera.deviceId] || map[camera.cameraKey];
   if (exact) return exact;
-  // Si un index par caméra existe, l'absence de la caméra courante signifie
-  // volontairement « recalibrer », même si une autre caméra a été utilisée.
   if (Object.keys(map).length) return null;
   return getCalibration();
 }
@@ -190,16 +369,14 @@ const DEFAULT_SETTINGS = {
   reducedMotion: false,
   musicVolume: 0.9,
   effectsVolume: 1,
-  palette: 'hibiscus' // 2026-08-16 : hibiscus|moana|afi|fetia (cf. settings.js)
+  palette: 'hibiscus'
 };
 
 const KNOWN_PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
 
 function getSettings() {
   const merged = { ...DEFAULT_SETTINGS, ...(get(KEYS.settings, {})) };
-  // §5.9 : durationRecord était un réglage fantôme (aucune UI ne le consomme) — purge.
   delete merged.durationRecord;
-  // Palette inconnue (storage altéré / ancienne version) → défaut, jamais d'état cassé.
   if (!KNOWN_PALETTES.includes(merged.palette)) merged.palette = 'hibiscus';
   return merged;
 }
@@ -230,48 +407,7 @@ function setName(name) {
   return set(KEYS.name, name);
 }
 
-/* ---------- IndexedDB (squelette Feature 5) ---------- */
-
-const DB_NAME = 'ori-challenge-db';
-const DB_VERSION = 1;
-const STORE_VIDEOS = 'videos';
-
-function openDB() {
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB non disponible'));
-      return;
-    }
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
-    let settled = false;
-    const timeout = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(new Error('Ouverture du stockage trop longue'));
-    }, 5000);
-    const fail = (error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeout);
-      reject(error || new Error('IndexedDB indisponible'));
-    };
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(STORE_VIDEOS)) {
-        const store = db.createObjectStore(STORE_VIDEOS, { keyPath: 'id' });
-        store.createIndex('date', 'date', { unique: false });
-      }
-    };
-    req.onsuccess = () => {
-      if (settled) { try { req.result?.close?.(); } catch { /* ignore */ } return; }
-      settled = true;
-      clearTimeout(timeout);
-      resolve(req.result);
-    };
-    req.onerror = () => fail(req.error);
-    req.onblocked = () => fail(new Error('Le stockage est bloqué par un autre onglet'));
-  });
-}
+/* ---------- Vidéos IndexedDB ---------- */
 
 async function saveVideo(id, blob, meta = {}) {
   const db = await openDB();
@@ -281,7 +417,6 @@ async function saveVideo(id, blob, meta = {}) {
     const finish = (error = null, value = true) => {
       if (settled) return;
       settled = true;
-      try { db.close(); } catch { /* ignore */ }
       error ? reject(error) : resolve(value);
     };
     tx.objectStore(STORE_VIDEOS).put({ id, blob, date: Date.now(), meta });
@@ -299,7 +434,6 @@ function listVideos() {
     const finish = (error = null, value = []) => {
       if (settled) return;
       settled = true;
-      try { db.close(); } catch { /* ignore */ }
       error ? reject(error) : resolve(value);
     };
     req.onsuccess = () => finish(null, req.result || []);
@@ -317,7 +451,6 @@ function deleteVideo(id) {
     const finish = (error = null, value = true) => {
       if (settled) return;
       settled = true;
-      try { db.close(); } catch { /* ignore */ }
       error ? reject(error) : resolve(value);
     };
     tx.oncomplete = () => finish(null, true);
@@ -327,7 +460,6 @@ function deleteVideo(id) {
   }));
 }
 
-/** Limite à 5 vidéos (critère VI-04) — supprime les plus anciennes au-delà. */
 async function trimVideos(max = 5) {
   const all = await listVideos();
   if (all.length <= max) return all;
@@ -345,9 +477,6 @@ async function getVideoStorageUsage() {
   return { count: videos.length, bytes };
 }
 
-/** Demande le stockage persistant (navigator.storage.persist) : le navigateur
- *  ne doit pas évincer le store vidéos IndexedDB sous pression de quota
- *  (P4). Renvoie false si non supporté/refusé — silencieux, non bloquant. */
 async function requestPersistentStorage() {
   if (!navigator.storage?.persist) return false;
   try {
@@ -357,8 +486,6 @@ async function requestPersistentStorage() {
   }
 }
 
-/** Estimation usage/quota du navigateur (toutes origines confondues pour cet
- *  enregistrement). null si non supporté. */
 async function getStorageEstimate() {
   if (!navigator.storage?.estimate) return null;
   try {
@@ -378,30 +505,31 @@ function formatBytes(bytes) {
   return `${value >= 10 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 }
 
-function exportStatsPayload() {
+async function exportStatsPayload() {
   return {
     format: 'ori-challenge-stats',
     version: 1,
     exportedAt: new Date().toISOString(),
-    history: getHistory()
+    history: await getHistory()
   };
 }
 
-// Champs authorisés en persistance (miroir de saveSession). Tout champ
-// importé hors de cette liste est jeté : empêche l'injection de valeurs
-// arbitraires (challengesWon, shared, recordBreak, metricKey forgé...) via un
-// fichier d'import malveillant.
 const SESSION_FIELDS = new Set([
   'id', 'mode', 'score', 'pointsFun', 'cadence', 'regularity',
   'count', 'peak', 'shared', 'corrected', 'challengesWon',
   'duration', 'date', 'recordBreak', 'tempo', 'speed', 'metric', 'metricKey'
 ]);
 
+/* Compteur monotone : garantit l'unicité des ids générés même quand deux
+   imports tombent dans la même milliseconde (sinon put() écrase au lieu
+   d'ajouter — collision observée en merge). */
+let _importSeq = 0;
+
 function normalizeImportedSession(s, index) {
   const mode = String(s.mode || '');
   const score = Number(s.score);
   const session = {
-    id: String(s.id || `import-${Date.now()}-${index}`),
+    id: String(s.id || `import-${Date.now()}-${_importSeq++}-${index}`),
     mode,
     score: Number.isFinite(score) ? score : 0,
     pointsFun: Number(s.pointsFun) || 0,
@@ -409,31 +537,24 @@ function normalizeImportedSession(s, index) {
     regularity: Number(s.regularity) || 0,
     count: Number(s.count) || 0,
     peak: Number(s.peak) || 0,
-    // Booléens normalisés : un fichier importé ne peut pas activer un succès
-    // en posant shared:"oui" ou corrected:1.
     shared: s.shared === true,
     corrected: s.corrected === true,
     challengesWon: Math.max(0, Math.floor(Number(s.challengesWon) || 0)),
     duration: Number(s.duration) || 0,
-    // date est validée : on ne stocke que si ça parse en Date, sinon maintenant.
     date: (s.date && !isNaN(new Date(s.date).getTime())) ? s.date : new Date().toISOString(),
     recordBreak: s.recordBreak === true,
     tempo: typeof s.tempo === 'string' ? s.tempo : undefined,
     speed: typeof s.speed === 'string' ? s.speed : undefined,
     metric: typeof s.metric === 'string' ? s.metric : undefined
   };
-  // metricKey est TOUJOURS recalculée depuis mode+config : jamais confiance à
-  // la clé du fichier (sinon on peut positionner un record 99999 sur n'importe
-  // quelle carte Home en forgeant metricKey === defaultMetricKey).
   session.metricKey = metricKeyOf(session);
-  // Filet de sécurité final : ne rien laisser passer hors whitelist.
   for (const k of Object.keys(session)) {
     if (!SESSION_FIELDS.has(k)) delete session[k];
   }
   return session;
 }
 
-function importStatsPayload(payload, { merge = false } = {}) {
+async function importStatsPayload(payload, { merge = false } = {}) {
   if (!payload || typeof payload !== 'object' || !Array.isArray(payload.history)) {
     throw new Error('Fichier de statistiques invalide.');
   }
@@ -444,19 +565,17 @@ function importStatsPayload(payload, { merge = false } = {}) {
   if (!valid) throw new Error('Certaines sessions importées sont incomplètes.');
   const imported = payload.history.map((s, i) => normalizeImportedSession(s, i));
   if (merge) {
-    const existing = getHistory();
+    const existing = await getHistory();
     const total = existing.concat(imported).slice(-200);
-    return set(KEYS.history, total);
+    for (const s of total) await saveSession(s);
+    return true;
   }
-  // Remplacement destructif : renvoie le nombre de sessions locales évincées
-  // pour que l'appelant puisse confirmer avant si besoin.
-  const replaced = getHistory().length;
-  const ok = set(KEYS.history, imported.slice(-200));
-  if (!ok) return false;
+  const replaced = (await getHistory()).length;
+  await clearHistory();
+  for (const s of imported.slice(-200)) await saveSession(s);
   return { ok: true, replaced };
 }
 
-/** Vide le store vidéos IndexedDB (toutes les vidéos enregistrées). */
 function clearVideos() {
   return openDB().then((db) => new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_VIDEOS, 'readwrite');
@@ -464,7 +583,6 @@ function clearVideos() {
     const finish = (error = null) => {
       if (settled) return;
       settled = true;
-      try { db.close(); } catch { /* ignore */ }
       error ? reject(error) : resolve(true);
     };
     tx.objectStore(STORE_VIDEOS).clear();
@@ -479,11 +597,6 @@ function clearCameraPreferences() {
   remove(KEYS.cameraIntroSeen);
 }
 
-/**
- * §5.10 — purge globale « Vider mes données » : historique, vidéos IndexedDB,
- * calibration, préférences, nom et onboarding. L'échec IndexedDB est signalé
- * (videosCleared=false) sans bloquer la purge des données locales.
- */
 async function purgeAllData() {
   let videosCleared = true;
   try {
@@ -491,27 +604,38 @@ async function purgeAllData() {
   } catch {
     videosCleared = false;
   }
-  remove(KEYS.history);
+  try {
+    await clearHistory();
+  } catch {
+    // ignore
+  }
   remove(KEYS.calibration);
   remove(KEYS.calibrations);
   remove(KEYS.settings);
   remove(KEYS.onboarding);
   remove(KEYS.name);
   clearCameraPreferences();
-  return { ok: videosCleared, historyCleared: true, videosCleared };
+  return { ok: videosCleared, videosCleared };
 }
 
 export {
-  get, set,
-  getHistory, saveSession, updateSession, deleteSession, clearHistory, getRecord,
-  metricKeyOf, defaultMetricKey,
-  getCalibration, getCalibrationForCamera, saveCalibration, clearCalibration,
+  KEYS, get, set, remove,
+  getHistory, getHistorySync, saveSession, deleteSession, updateSession, clearHistory, trimHistory,
+  metricKeyOf, defaultMetricKey, getRecord,
+  getCalibration, saveCalibration, getCalibrationForCamera, clearCalibration,
   getSettings, saveSettings,
   isOnboardingDone, markOnboardingDone,
   getName, setName,
-  saveVideo,
-  listVideos, deleteVideo, trimVideos,
-  clearVideos, getVideoStorageUsage, formatBytes, purgeAllData,
-  requestPersistentStorage, getStorageEstimate,
-  exportStatsPayload, importStatsPayload
+  saveVideo, listVideos, deleteVideo, trimVideos, clearVideos, getVideoStorageUsage,
+  requestPersistentStorage, getStorageEstimate, formatBytes,
+  exportStatsPayload, importStatsPayload,
+  purgeAllData, clearCameraPreferences
 };
+
+/** Reset du cache DB — utilisé par les tests pour isoler chaque scénario. */
+export function _resetDBForTests() {
+  _dbPromise = null;
+  _migrationDone = false;
+}
+
+export { openDB };

@@ -66,14 +66,17 @@ def test_camera_requests_portrait_fullscreen_and_lock(browser):
     })""")
     assert 'fullscreen' in calls, {'calls': calls, 'capabilities': capabilities, 'errors': errors}
     assert 'lock:portrait' in calls, {'calls': calls, 'capabilities': capabilities, 'errors': errors}
-    assert constraints and any(
-        abs((item.get('video', {}).get('aspectRatio', {}).get('ideal') or 0) - (9 / 16)) < 0.01
-        for item in constraints if isinstance(item.get('video'), dict)
-    ), {'constraints': constraints, 'errors': errors}
-    assert any(
-        item.get('video', {}).get('resizeMode') == 'crop-and-scale'
-        for item in constraints if isinstance(item.get('video'), dict)
-    ), {'constraints': constraints, 'errors': errors}
+    # Contrat caméra « champ large natif » : le ratio 9:16 n'est PLUS imposé au
+    # capteur (ni aspectRatio forcé, ni crop-and-scale) — la composition portrait
+    # est gérée par la CSS/canvas ; évite le zoom artificiel des caméras frontales
+    # qui ne fournissent qu'un flux paysage (voir buildCameraConstraintProfiles).
+    videos = [item.get('video', {}) for item in constraints if isinstance(item.get('video'), dict)]
+    assert videos, {'constraints': constraints, 'errors': errors}
+    first = videos[0]
+    assert 'aspectRatio' not in first, {'first': first, 'constraints': constraints}
+    assert 'resizeMode' not in first, {'first': first, 'constraints': constraints}
+    assert (first.get('width') or {}).get('ideal') == 1280, {'first': first}
+    assert (first.get('frameRate') or {}).get('ideal') == 30, {'first': first}
     context.close()
 
 
@@ -108,18 +111,26 @@ def test_camera_surfaces_keep_a_portrait_mobile_frame(browser):
 def run():
     with sync_playwright() as p:
         browser = p.chromium.launch(args=FAKE_CAMERA)
+        results = []
         try:
-            test_camera_requests_portrait_fullscreen_and_lock(browser)
-            print('  OK   caméra → plein écran + verrouillage portrait')
-            test_camera_surfaces_keep_a_portrait_mobile_frame(browser)
-            print('  OK   surfaces caméra → cadre portrait mobile')
-            print('RÉSULTAT : 2/2 OK')
-            return 0
-        except Exception as exc:
-            print(f'  FAIL caméra → plein écran + verrouillage portrait: {exc}')
-            print(f'  FAIL surfaces caméra → cadre portrait mobile: {exc}')
-            print('RÉSULTAT : 0/2 OK')
-            return 1
+            try:
+                test_camera_requests_portrait_fullscreen_and_lock(browser)
+                print('  OK   caméra → plein écran + verrouillage portrait')
+                results.append(True)
+            except Exception as exc:
+                print(f'  FAIL caméra → plein écran + verrouillage portrait: {exc}')
+                results.append(False)
+            try:
+                test_camera_surfaces_keep_a_portrait_mobile_frame(browser)
+                print('  OK   surfaces caméra → cadre portrait mobile')
+                results.append(True)
+            except Exception as exc:
+                print(f'  FAIL surfaces caméra → cadre portrait mobile: {exc}')
+                results.append(False)
+            ok = sum(results)
+            total = len(results)
+            print(f'RÉSULTAT : {ok}/{total} OK')
+            return 0 if ok == total else 1
         finally:
             browser.close()
 

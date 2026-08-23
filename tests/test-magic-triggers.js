@@ -64,7 +64,9 @@ function neutralPose(handLX = 0.35, handRX = 0.65) {
 const canvas = {
   width: 300, height: 500,
   parentElement: { getBoundingClientRect: () => ({ width: 300, height: 500 }) },
-  getContext: () => ctxStub
+  getContext: () => ctxStub,
+  // Le nouveau attach() enregistre la perte/restauration de contexte WebGL
+  addEventListener: () => {}
 };
 
 function resetSystem() {

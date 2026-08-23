@@ -60,9 +60,25 @@ export function summarizeCalibrationCycles(cycles, {
   };
 }
 
-/** Construit un identifiant de caméra stable ({facingMode}:{w}x{h}). */
-export function cameraKey({ facingMode = 'unknown', videoWidth = 0, videoHeight = 0 } = {}) {
-  return `${facingMode}:${videoWidth}x${videoHeight}`;
+/**
+ * Construit un identifiant de caméra stable. Priorité au deviceId (identifie
+ * physiquement la caméra). Fallback : facingMode + ratio grossier (ex: "portrait-9:16").
+ * Les dimensions exactes sont exclues pour éviter les invalidations intempestives
+ * quand le navigateur renégocie la résolution dynamiquement (contraintes thermiques).
+ */
+export function cameraKey({ facingMode = 'unknown', videoWidth = 0, videoHeight = 0, deviceId = null } = {}) {
+  if (deviceId) return `device:${deviceId}`;
+  // Ratio grossier : on bucketise pour éviter les variations de pixels
+  const ratio = videoWidth > 0 && videoHeight > 0 ? videoWidth / videoHeight : 0;
+  let ratioBucket = 'unknown';
+  if (ratio > 0) {
+    if (ratio < 0.6) ratioBucket = 'portrait-9:16';      // ~0.56
+    else if (ratio < 0.85) ratioBucket = 'portrait-3:4'; // ~0.75
+    else if (ratio < 1.15) ratioBucket = 'square';        // ~1.0
+    else if (ratio < 1.5) ratioBucket = 'landscape-4:3';  // ~1.33
+    else ratioBucket = 'landscape-16:9';                   // ~1.78
+  }
+  return `${facingMode}:${ratioBucket}`;
 }
 
 /**
@@ -75,12 +91,24 @@ export function normalizeCalibration(raw) {
     Number(raw.calAmp) || Number(raw.amp) || (raw.calAmp === 0 ? 0 : null);
   if (!Number.isFinite(calAmp) || calAmp <= 0) return null;
 
+  let cameraKeyVal = raw.cameraKey || null;
+  // Compatibilité ascendante : convertir l'ancien format "facing:WxH"
+  // en nouveau format bucketisé "facing:ratioBucket".
+  if (cameraKeyVal) {
+    const legacyMatch = cameraKeyVal.match(/^(.+):(\d+)x(\d+)$/);
+    if (legacyMatch) {
+      const w = parseInt(legacyMatch[2], 10);
+      const h = parseInt(legacyMatch[3], 10);
+      cameraKeyVal = cameraKey({ facingMode: legacyMatch[1], videoWidth: w, videoHeight: h });
+    }
+  }
+
   const normalized = {
     schemaVersion: raw.schemaVersion || CAL_SCHEMA_VERSION,
     calAmp,
     quality: Number.isFinite(Number(raw.quality)) ? Number(raw.quality) : undefined,
     timestamp: raw.timestamp || Date.now(),
-    cameraKey: raw.cameraKey || null,
+    cameraKey: cameraKeyVal,
     facingMode: raw.facingMode || null,
     videoWidth: raw.videoWidth || 0,
     videoHeight: raw.videoHeight || 0,
@@ -112,6 +140,15 @@ export function isCalibrationValidForCamera(cal, cam) {
   if (!cam) return true; // caméra inconnue → on ne bloque pas
   const want = cameraKey(cam);
   if (!cal.cameraKey) return true; // ancien schema sans cam : on admet (migration)
+  // Compatibilité ascendante : ancien format cameraKey "facing:WxH" → on
+  // bucketise pour comparer au nouveau format "facing:ratioBucket".
+  const legacyMatch = cal.cameraKey.match(/^(.+):(\d+)x(\d+)$/);
+  if (legacyMatch) {
+    const w = parseInt(legacyMatch[2], 10);
+    const h = parseInt(legacyMatch[3], 10);
+    const legacyKey = cameraKey({ facingMode: legacyMatch[1], videoWidth: w, videoHeight: h });
+    return legacyKey === want;
+  }
   return cal.cameraKey === want;
 }
 
@@ -145,7 +182,7 @@ export function calibrationFromCounter(counter, cam, summary = null) {
     schemaVersion: CAL_SCHEMA_VERSION,
     calAmp: counter.calAmp,
     quality,
-    cameraKey: cameraKey({ facingMode: cam.facing, videoWidth: cam.videoWidth, videoHeight: cam.videoHeight }),
+    cameraKey: cameraKey({ facingMode: cam.facing, videoWidth: cam.videoWidth, videoHeight: cam.videoHeight, deviceId: cam.deviceId }),
     facingMode: cam.facing,
     deviceId: cam.deviceId || null,
     videoWidth: cam.videoWidth,

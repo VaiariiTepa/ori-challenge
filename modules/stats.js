@@ -5,7 +5,7 @@
    16 succès, export CSV.
    ============================================================ */
 
-import { getHistory, getRecord, defaultMetricKey } from './storage.js';
+import { getHistorySync, getRecord, defaultMetricKey } from './storage.js';
 
 const MODE_LABELS = {
   challenge: 'Ori Challenge',
@@ -16,7 +16,7 @@ const MODE_LABELS = {
 /* ---------- Calculs ---------- */
 
 function allSessions() {
-  return getHistory();
+  return getHistorySync();
 }
 
 /* ---------- Fuseau horaire : découpe des jours en Pacific/Tahiti ---------- */

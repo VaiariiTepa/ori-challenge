@@ -15,7 +15,7 @@ function assert(name, cond, detail = '') {
   else { failed++; console.log(`  ✗ ${name} ${detail}`); }
 }
 
-/* ---------- Mock localStorage (storage.js le lit au moment de l'appel) ---------- */
+/* ---------- Mocks globaux ---------- */
 
 const mem = new Map();
 globalThis.localStorage = {
@@ -24,6 +24,87 @@ globalThis.localStorage = {
   removeItem: (k) => { mem.delete(k); },
   clear: () => { mem.clear(); }
 };
+
+/** Faux IndexedDB : open() async, transactions synchrones + microtasks. */
+function makeIDB({ failOpen = false, failClear = false, failPut = false } = {}) {
+  const storeVideos = new Map();
+  const storeHistory = new Map();
+  const stores = { videos: storeVideos, history: storeHistory };
+  const makeTx = (db, storeName) => {
+    const tx = { error: null };
+    const data = stores[storeName];
+    tx.objectStore = () => ({
+      put: (rec) => {
+        if (failPut) {
+          tx.error = new Error('put failed');
+          queueMicrotask(() => tx.onerror && tx.onerror());
+        } else {
+          data.set(String(rec.id), rec);
+          queueMicrotask(() => tx.oncomplete && tx.oncomplete());
+        }
+      },
+      delete: (id) => { data.delete(String(id)); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); },
+      clear: () => {
+        if (failClear) {
+          tx.error = new Error('QuotaExceededError simulé');
+          queueMicrotask(() => tx.onabort && tx.onabort());
+        } else {
+          data.clear();
+          queueMicrotask(() => tx.oncomplete && tx.oncomplete());
+        }
+      },
+      get: (id) => {
+        const req = { result: data.get(String(id)), onsuccess: null, onerror: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      },
+      getAllKeys: () => {
+        const req = { result: [...data.keys()], onsuccess: null, onerror: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      },
+      getAll: () => {
+        const req = { result: [...data.values()], onsuccess: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      },
+      count: () => {
+        const req = { result: data.size, onsuccess: null, onerror: null };
+        queueMicrotask(() => req.onsuccess && req.onsuccess());
+        return req;
+      }
+    });
+    return tx;
+  };
+  const db = {
+    objectStoreNames: {
+      contains: (name) => name === 'videos' || name === 'history'
+    },
+    close: () => {},
+    transaction: (name, mode) => makeTx(db, name)
+  };
+  globalThis.indexedDB = {
+    open: (name, version) => {
+      const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, transaction: null };
+      // Utiliser queueMicrotask pour être synchrone avec l'import
+      queueMicrotask(() => {
+        if (failOpen) {
+          req.error = new Error('open failed');
+          if (req.onerror) req.onerror();
+        } else {
+          req.result = db;
+          req.transaction = { objectStore: () => makeTx(db, 'history') };
+          if (req.onupgradeneeded) req.onupgradeneeded({ oldVersion: 1 });
+          if (req.onsuccess) req.onsuccess();
+        }
+      });
+      return req;
+    }
+  };
+  return { db, storeVideos, storeHistory };
+}
+
+makeIDB();
 
 const { saveSession, clearHistory } = await import('../modules/storage.js');
 const { masteryLevel, achievements } = await import('../modules/stats.js');

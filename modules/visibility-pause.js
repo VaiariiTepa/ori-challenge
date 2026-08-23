@@ -1,6 +1,7 @@
-/* Pause sûre d'une session quand l'application passe en arrière-plan. */
+/* Pause sûre d'une session quand l'application passe en arrière-plan
+   OU quand l'appareil passe en paysage pendant un run actif. */
 
-import { video, pauseRec, resumeRec } from './video.js';
+import { video, pauseRec, resumeRec, estimateLightLevel } from './video.js';
 import { pauseAudio, resumeAudio } from './audio.js';
 import { resumeCameraAfterInterruption } from './camera-controller.js';
 import { openModal, closeModal } from './modal.js';
@@ -122,6 +123,15 @@ if (typeof document !== 'undefined') {
     }
     setCameraFailure(false);
     document.dispatchEvent(new CustomEvent('ori-camera-recovered'));
+  });
+  // P1.3 — Pause paysage : si l'appareil passe en pendant un run actif,
+  // on met en pause l'inférence et on propose la reprise en portrait.
+  window.addEventListener('orientationchange', () => {
+    const isLandscape = window.matchMedia('(orientation: landscape)').matches;
+    if (isLandscape && active && !paused) {
+      pauseForVisibility();
+      setOverlay(true);
+    }
   });
 }
 

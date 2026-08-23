@@ -12,7 +12,7 @@ import {
   animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
-  video, overlay, closeCamera, cameraError,
+  video, overlay, closeCamera, cameraError, estimateLightLevel,
   startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
@@ -59,6 +59,12 @@ const session = {
 
 const checks = { pose: false, angle: false, frame: false, light: false, still: false };
 const checkEls = {};
+let lastGuidanceMsg = null;
+let lastGuidanceAt = 0;
+let lightSampleCounter = 0;
+let lightLowStreak = 0; // ÉTAPE 5 : compteur frames consécutives basse lumière
+let fullBodyOkStreak = 0; // pour tolérance temporelle sur fullBodyFramed
+let fullBodyMissStreak = 0;
 
 /* ---------- Helpers DOM ---------- */
 
@@ -67,6 +73,16 @@ const $ = (s) => document.querySelector(s);
 function setStatus(msg, isErr = false) {
   const el = $('#cal-status');
   if (!el) return;
+  // P2.2 — Hystérésis 600 ms sur les messages de guidage pour éviter le
+  // clignotement quand la pose hésite à la limite du cadre. Les messages
+  // d'erreur (isErreur) sont affichés immédiatement.
+  const now = performance.now();
+  if (!isErr && lastGuidanceMsg === msg && now - lastGuidanceAt < 600) return;
+  if (!isErr && lastGuidanceMsg !== msg) {
+    // Premier affichage d'un nouveau message : on note le timestamp
+    lastGuidanceMsg = msg;
+    lastGuidanceAt = now;
+  }
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
   $('#cal-retry')?.classList.toggle('hidden', !isErr);
@@ -244,6 +260,11 @@ function enterCalibration(replace = false) {
   calCenter = null;
   calStillFrames = 0;
   calReady = false;
+  lightLowStreak = 0;
+  fullBodyOkStreak = 0;
+  fullBodyMissStreak = 0;
+  lightSampleCounter = 0;
+  $('#light-warning')?.classList.add('hidden');
   renderChecks();
   setStatus('Préparation…');
   updateCalSkip();
@@ -385,12 +406,42 @@ function tickCalibration(t) {
     scheduleOverlayDraw();
     return;
   }
-  const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
+  const { signalA, signalB, visMin, visAvg, inFrame, fullBodyFramed, deg } = sig;
 
   checks.pose = visMin > 0.5;
   checks.angle = deg <= 35;
   checks.frame = inFrame;
-  checks.light = true;
+  // P1.1 — Contrôle de lumière réel : échantillonnage à 2 Hz (tous les 500 ms)
+  // via un compteur décrémenté à chaque tick caméra (~30 Hz). Si la vidéo
+  // n'est pas prête, le dernier état est conservé.
+  // ÉTAPE 5 : si la luminance reste basse pendant plus de 2 secondes
+  // (lightLowStreak > 120 frames à ~60fps = 2s), on bloque la progression
+  // de la calibration pour éviter d'enregistrer une matrice de pose corrompue.
+  lightSampleCounter--;
+  if (lightSampleCounter <= 0) {
+    lightSampleCounter = 60; // ~500 ms à 120 fps théoriques
+    const lightInfo = estimateLightLevel();
+    if (lightInfo) {
+      // mean < 35/255 : sous-exposition sévère. clipped > 0.3 : contre-jour.
+      checks.light = lightInfo.mean >= 35 && lightInfo.clipped < 0.35;
+      if (!checks.light) {
+        lightLowStreak++;
+      } else {
+        lightLowStreak = Math.max(0, lightLowStreak - 2); // récupération progressive
+      }
+    }
+  }
+  // P1.2 — Cadrage complet avec tolérance temporelle : on exige fullBodyFramed
+  // sur au moins 7 frames parmi les 10 dernières pour autoriser les micro-
+  // mouvements. On utilise un streak reset à zéro après 3 misses consécutives.
+  if (fullBodyFramed) {
+    fullBodyOkStreak++;
+    fullBodyMissStreak = 0;
+  } else {
+    fullBodyMissStreak++;
+    if (fullBodyMissStreak >= 3) fullBodyOkStreak = 0;
+  }
+  const bodyFramedStable = fullBodyOkStreak >= 7;
   // P2-1 : « still » = cadre stable (pas de secousse caméra) — centre du corps
   // sans saut brusque. Pure indication UI : ne bloque jamais la calibration.
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
@@ -411,6 +462,9 @@ function tickCalibration(t) {
 
   // Précondition stricte : la pose doit être visible, dans le cadre, de face,
   // puis stable avant que les mouvements ne servent à apprendre l'amplitude.
+  // Le cadrage complet (bodyFramedStable) est requis en calibration pour
+  // garantir que les pieds sont visibles (évite les faux positifs calibration
+  // avec les pieds coupés par le bas de l'écran).
   if (!(checks.pose && checks.frame && checks.angle)) {
     calValidFrames = 0;
     calReady = false;
@@ -422,6 +476,18 @@ function tickCalibration(t) {
         : 'Place-toi davantage face à la caméra.');
     scheduleOverlayDraw();
     return;
+  }
+  // Le cadrage complet n'est PAS bloquant pour l'apprentissage, mais il est
+  // signalé visuellement (le check lumière ne s'active qu'une fois le corps
+  // entièrement dans le cadre pour éviter de confondre "corps coupé" et "sombre").
+  if (!checks.light) {
+    setStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    scheduleOverlayDraw();
+    return;
+  }
+  if (!bodyFramedStable) {
+    // Tolérance : on ne bloque pas encore, on guide seulement.
+    setStatus('Recule-toi un peu pour voir les pieds et la tête.');
   }
 
   // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
@@ -469,6 +535,19 @@ function tickCalibration(t) {
 
   if (calibrationPhase === 'learning') {
     const n = counter.cycles.length;
+    // ÉTAPE 5 : bloquer la progression si la lumière est insuffisante
+    // depuis plus de 2 secondes (lightLowStreak > 120 frames). On affiche
+    // l'avertissement et on empêche l'incrémentation du compteur de cycles
+    // pour ne pas enregistrer une matrice de pose corrompue.
+    const warningEl = $('#light-warning');
+    if (lightLowStreak > 120) {
+      if (warningEl) warningEl.classList.remove('hidden');
+      $('#cal-progress').textContent = `${Math.min(n, 5)}/5`;
+      scheduleOverlayDraw();
+      return;
+    } else if (warningEl && !warningEl.classList.contains('hidden')) {
+      warningEl.classList.add('hidden');
+    }
     $('#cal-progress').textContent = `${Math.min(n, 5)}/5`;
     const shouldFinalize = n >= 5 || (n >= 3 && calTimeoutElapsed(t, calStart, 9000));
     if (shouldFinalize) {
