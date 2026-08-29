@@ -15,12 +15,26 @@ MediaPipe → comptage → résultat + replay vidéo.
 
 ## Documents de référence
 
+**Documents d'état (font foi) :**
 - **`docs/AUDIT-CAMERA-POSE.md`** — audit du pipeline caméra + MediaPipe
   (2026-08-28). **À lire avant toute modification de `video.js`,
-  `transform.js`, `modes.js` ou des boucles de calibration.** Contient le
-  diagnostic chiffré du bug « caméra portrait trop zoomée » et le plan P0/P1.
-- `docs/AUDIT-CODE-REEL.md` — cartographie générale et matrice d'anomalies.
-- `docs/ROADMAP.md`, `docs/AUDIT-CLOSURE.md` — avancement fonctionnel.
+  `transform.js`, `modes.js` ou des boucles de calibration.** Son §0 porte
+  l'encart de statut qui fait foi ; son §7 bis dit explicitement ce qui reste.
+- **`docs/OFFLINE-STATUS.md`** — statut offline réel, à jour de P2-6.
+- **`vendor/README.md`** — version MediaPipe courante, sha256, procédure de
+  mise à jour.
+
+**Documents d'ARCHIVE (portent un bandeau, ne pas s'en servir pour décider
+d'un travail à faire) :** `docs/AUDIT-CLOSURE.md`, `docs/AUDIT-CODE-REEL.md`,
+`docs/CHANGELOG-FIXES.md`, `docs/progress.md`,
+`docs/CODE-DOCUMENTATION-DELTA.md`. Ils décrivent des états passés (MediaPipe
+0.10.14, cache « v25 » manuel) conservés pour la traçabilité.
+
+**Spécification :** `docs/ROADMAP.md` (cahier des charges initial).
+
+> ⚠️ **Toujours vérifier l'encart de statut du §0 de AUDIT-CAMERA-POSE avant
+> d'entreprendre quoi que ce soit.** Un plan déjà exécuté y est marqué
+> APPLIQUÉ, et les documents d'archive peuvent encore le décrire à faire.
 
 ## Pièges d'architecture (appris à la dure)
 
