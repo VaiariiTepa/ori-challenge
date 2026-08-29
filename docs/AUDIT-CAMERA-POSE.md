@@ -113,7 +113,7 @@ qu'en 3.
 Boîte écran réelle d'après `styles/app.css:2768` :
 `width: min(100vw, calc(100dvh * 9 / 16)); height: 100%`
 
-Script de vérification : `temp/geom.js`. Résultats :
+Script de vérification : `tools/camera-geom.js` (`node tools/camera-geom.js`). Résultats :
 
 ### Écran 9:20 (Android typique, 360×800 → boîte 360×800, ratio 0.450)
 
@@ -621,4 +621,4 @@ C1, C2 et C3.
 | `modules/session-core.js` | attache vidéo, boucles | P0-3 |
 | `styles/app.css:2768-2815, 3051-3075` | boîte 9:16, `object-fit` | vérification |
 | `tests/test-transform.js`, `test-modes-partial.js`, `test-camera-portrait.py` | couverture | à étendre |
-| `temp/geom.js` | script de vérification géométrique (cet audit) | — |
+| `tools/camera-geom.js` | script de vérification géométrique (cet audit) | à relancer après tout changement de `resolveCameraFit()`, `computeVideoTransform()` ou du CSS de la boîte 9:16 |
