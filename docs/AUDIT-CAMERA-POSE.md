@@ -25,6 +25,13 @@ portrait.
 | **C5** | La luminance est mesurée mais **jamais pilotée** (aucune contrainte d'exposition). | Scène sombre ou contre-jour non corrigée → détection dégradée. | **P1** |
 | **C6** | `pose_landmarker_lite` (le plus léger des 3 modèles) + `tasks-vision` **0.10.14** alors que la branche stable est en **1.0.1**. | Précision la plus faible là où le sujet est petit ; correctifs de 2 ans non absorbés. | **P2** |
 
+> **Statut au 2026-08-28 au soir : C2 et C3 sont corrigées** (P0-2 et P0-3
+> appliqués, voir §5). Le zoom figé et le recadrage par l'agent utilisateur ne
+> peuvent plus se produire. **C1 reste ouverte** : les tests de cadrage
+> raisonnent toujours dans le repère source, donc l'écart entre la zone évaluée
+> et la zone réellement vue subsiste (18 à 40 % de la largeur sur un écran
+> 9:19.5 / 9:20). C'est le prochain chantier (P0-1, `visibleSourceRect()`).
+
 **La bonne nouvelle :** le cœur algorithmique (OneEuro, hystérésis, détrend
 passe-bande, résumé médian/MAD de la calibration, scheduler à cap Hz, worker
 MediaPipe) est de très bonne facture. Il ne faut pas le réécrire — il faut
@@ -398,73 +405,95 @@ export function buildSignal(lm, wlm, view = null) {
 Les appels dans `challenge.js`, `fun.js`, `rythme.js` passeront le rectangle
 courant (mémorisé et rafraîchi à chaque `resize`).
 
-### P0-2 — Contraintes caméra orientées portrait
+### P0-2 — Contraintes caméra orientées portrait — **APPLIQUÉ**
 
-Remplacer `buildCameraConstraintProfiles()` (video.js:36) par :
+> **Appliqué le 2026-08-28** dans `buildCameraConstraintProfiles()`
+> (`modules/video.js`). Le code ci-dessous est celui réellement en place, avec
+> une différence volontaire par rapport à la proposition initiale : **aucun
+> `aspectRatio`**. Le test `tests/test-camera-portrait.py` documente en effet
+> une décision antérieure — « le ratio 9:16 n'est PAS imposé au capteur, la
+> composition portrait est gérée par la CSS/canvas » — décision conservée.
+> `resizeMode: 'none'` n'entre pas en conflit avec elle : il empêche
+> l'agent utilisateur de recadrer, exactement l'intention visée, mais qui
+> jusqu'ici n'était qu'un commentaire et non une contrainte.
 
 ```js
 function buildCameraConstraintProfiles(useFacing, deviceId = null) {
   const device = deviceId ? { deviceId: { exact: deviceId } } : {};
-  // 1. Portrait natif, aucune échelle imposée, PAS de recadrage par l'UA.
+  // 1. Préférence portrait, aucune échelle imposée, PAS de recadrage par l'UA.
   const portraitNative = {
     facingMode: { ideal: useFacing },
-    width:  { ideal: 720 },
-    height: { ideal: 1280 },
-    aspectRatio: { ideal: 9 / 16 },
+    width:    { ideal: 720 },
+    height:   { ideal: 1280 },
     frameRate: { ideal: 30, max: 30 },
     resizeMode: 'none'          // ← interdit crop-and-scale : champ max
   };
-  // 2. Portrait souple (ratio indicatif seulement)
-  const portraitSoft = {
+  // 2. Idem, résolution laissée au matériel.
+  const nativeLoose = {
     facingMode: { ideal: useFacing },
-    aspectRatio: { ideal: 9 / 16 },
     frameRate: { ideal: 30 },
     resizeMode: 'none'
   };
-  // 3. Paysage toléré (webcams de PC) — mais toujours sans recadrage
-  const landscapeSoft = {
+  // 3. Tolérant : navigateur ancien qui rejette resizeMode.
+  const flexible = {
     facingMode: { ideal: useFacing },
-    frameRate: { ideal: 30 },
-    resizeMode: 'none'
+    frameRate: { ideal: 30 }
   };
   return [
     { ...portraitNative, ...device },
-    { ...portraitSoft,   ...device },
-    { ...landscapeSoft,  ...device },
+    { ...nativeLoose,    ...device },
+    { ...flexible,       ...device },
     deviceId ? device : true
-  ].map((video) => ({ audio: false, video }));
+  ].map((videoConstraints) => ({ audio: false, video: videoConstraints }));
 }
 ```
 
 > `resizeMode: 'none'` est la mitigation documentée la plus directe du
-> « preview zoomé ». Si un appareil le refuse (`OverconstrainedError`), le
-> profil suivant est tenté, puis le repli `facingMode` seul — la chaîne
-> existante absorbe déjà ce cas.
+> « preview zoomé ». Écrite en valeur simple, elle est interprétée comme
+> `ideal` : jamais bloquante, aucun risque d'`OverconstrainedError`.
+> À noter : les contraintes étant toutes `ideal`, le **premier profil
+> réussit presque toujours** — les profils 2 à 4 ne servent que de repli si un
+> appareil rejette une clé inconnue.
 
-### P0-3 — Recalculer le fit dès que la géométrie change
+**Contrat de test mis à jour** (`tests/test-camera-portrait.py`) :
+`resizeMode == 'none'` (au lieu d'absent), `width.ideal == 720`,
+`height.ideal == 1280`, `aspectRatio` toujours absent.
 
-Dans `modules/video.js` :
+### P0-3 — Recalculer le fit dès que la géométrie change — **APPLIQUÉ**
+
+> **Appliqué le 2026-08-28** dans `modules/video.js`. Deux différences
+> volontaires avec la proposition initiale :
+> 1. Les écouteurs sont posés **au niveau du module**, jamais dans
+>    `openCamera()` — sinon chaque flip / recalibration empilerait des
+>    listeners (fuite de listeners déjà corrigée ailleurs, à ne pas
+>    réintroduire).
+> 2. Gardes `typeof` sur `video.addEventListener` et `screen` : les tests Node
+>    stubent `document`/`window` avec des objets minimaux et `screen` y est
+>    indéfini.
 
 ```js
 function recomputeFit() {
-  const w = video.videoWidth  || sourceWidth;
-  const h = video.videoHeight || sourceHeight;
-  const next = resolveCameraFit(w, h);
+  const next = resolveCameraFit(video.videoWidth || sourceWidth, video.videoHeight || sourceHeight);
   if (next !== cameraFit) { cameraFit = next; applyCameraFit(); }
 }
 
-// dans openCamera(), juste après video.srcObject = stream :
-video.addEventListener('loadedmetadata', recomputeFit, { once: true });
-video.addEventListener('resize', recomputeFit);   // <video> émet 'resize' (spec HTML)
-
-// global, une seule fois :
-window.addEventListener('orientationchange', () => setTimeout(recomputeFit, 250));
-screen.orientation?.addEventListener?.('change', () => setTimeout(recomputeFit, 250));
-window.addEventListener('resize', recomputeFit);
+if (typeof video.addEventListener === 'function') {
+  video.addEventListener('loadedmetadata', recomputeFit);
+  video.addEventListener('resize', recomputeFit); // <video> émet 'resize' (spec HTML)
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('resize', recomputeFit);
+  window.addEventListener('orientationchange', () => setTimeout(recomputeFit, 250));
+}
+try {
+  const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
+  orientation?.addEventListener?.('change', () => setTimeout(recomputeFit, 250));
+} catch { /* orientation non disponible */ }
 ```
 
 Et **sécuriser la valeur par défaut** : quand les dimensions sont inconnues, le
-choix le plus sûr est `contain` (on ne rogne jamais le corps) :
+choix le plus sûr est `contain` (on ne rogne jamais le corps). Ce repli
+remplace l'ancien `cover`, qui figeait un zoom pour toute la session :
 
 ```js
 function resolveCameraFit(width, height) {
@@ -472,6 +501,12 @@ function resolveCameraFit(width, height) {
   return (width / height) > 0.82 ? FIT.CONTAIN : FIT.COVER;
 }
 ```
+
+Côté `openCamera()`, la séquence existante reste valable : évaluation
+initiale → attente des métadonnées (1,5 s max) → réévaluation →
+`applyCameraFit()`. Les écouteurs prennent le relais quand les métadonnées
+arrivent **après** l'expiration du délai, ce qui est précisément le cas qui
+laissait le zoom figé. `closeCamera()` repasse aussi en `CONTAIN`.
 
 ### P1-4 — Mesurer et exiger une taille de corps minimale
 
@@ -576,15 +611,29 @@ C1, C2 et C3.
 
 ## 7. ORDRE D'EXÉCUTION RECOMMANDÉ
 
-1. **P0-3** (recalcul du fit) — 30 min, risque quasi nul, corrige le zoom figé.
-2. **P0-2** (contraintes portrait + `resizeMode: 'none'`) — 1 h, corrige le
-   champ de vision. À valider sur iOS Safari et Android Chrome.
+1. ~~**P0-3** (recalcul du fit)~~ — **FAIT** le 2026-08-28.
+2. ~~**P0-2** (contraintes portrait + `resizeMode: 'none'`)~~ — **FAIT** le
+   2026-08-28. Reste à valider sur un vrai appareil (iOS Safari, Android
+   Chrome) : le correctif est appliqué, la vérification terrain non.
 3. **P0-1** (rectangle visible dans les tests de cadrage) — 2–3 h, touche
    `modes.js` + les 3 modes + `tests/test-modes-partial.js`. C'est le correctif
-   de fond.
+   de fond, le seul qui supprime réellement l'écart entre la zone évaluée et la
+   zone vue.
 4. **Instrumentation** (§6) — 1 h. À faire **avant** 3 si possible, pour mesurer.
 5. **P1-4** (taille du corps) et **P1-5** (exposition) — 2 h.
 6. **P2-6** (modèle / version) — à planifier séparément.
+
+### Ce que P0-2 + P0-3 changent concrètement
+
+| Situation | Avant | Après |
+|---|---|---|
+| Dimensions inconnues à l'ouverture | `cover` → zoom figé toute la session | `contain` → aucune perte de corps |
+| Métadonnées arrivant après le délai de 1,5 s | fit jamais corrigé | écouteurs `loadedmetadata` / `resize` / `orientationchange` |
+| `resizeMode` non contraint | l'agent utilisateur peut recadrer le capteur | `resizeMode: 'none'` (idéal, non bloquant) |
+| Résolution demandée | `1280×720` (biais paysage) | `720×1280` (préférence portrait) |
+
+Le rognage **horizontal** résiduel de C1 (18 à 40 % de la largeur) n'est pas
+supprimé par ces deux correctifs : il disparaîtra avec P0-1.
 
 ---
 
