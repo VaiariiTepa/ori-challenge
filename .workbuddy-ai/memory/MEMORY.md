@@ -91,22 +91,31 @@ journal du 2026-08-28 et `temp/restore-git.py`). Mais ne prends pas ce risque :
 
 ## État au 2026-08-28 (fin de session)
 
-Audit caméra livré. **P0-2 et P0-3 appliqués** (commit `488c074`) :
+Audit caméra livré, **causes C1 à C5 toutes corrigées**.
 
-- P0-3 — `resolveCameraFit()` renvoie `CONTAIN` si les dimensions sont
-  inconnues (avant : `COVER` sur un ratio supposé 9:16) ; `recomputeFit()` +
-  écouteurs `loadedmetadata` / `resize` / `orientationchange`, posés **au
-  niveau du module** (jamais dans `openCamera()`, sinon fuite de listeners).
-- P0-2 — `resizeMode: 'none'` et préférence portrait `720×1280` au lieu du
-  biais paysage `1280×720`. **Aucun `aspectRatio`** : décision antérieure
-  conservée, documentée dans `tests/test-camera-portrait.py`.
-- `sw.js` régénéré obligatoirement (`modules/video.js` entre dans l'empreinte
-  du cache). Cache `ori-challenge-vf28982c479`.
+| Correctif | Commit | Contenu |
+|---|---|---|
+| P0-3 | `488c074` | `resolveCameraFit()` → `CONTAIN` si dimensions inconnues ; `recomputeFit()` + écouteurs `loadedmetadata` / `resize` / `orientationchange` **au niveau du module** |
+| P0-2 | `488c074` | `resizeMode: 'none'`, préférence `720×1280`, **aucun `aspectRatio`** |
+| P0-1 | `ae5201b` | `visibleSourceRect()` + `currentVisibleView()` ; `buildSignal(lm, wlm, view)` ; lumière sur la zone visible ; propagé dans les 3 modes |
+| P1-4 | `ae5201b` | `bodyFrac` / `bodyPx`, seuil `MIN_BODY_PX = 260`, message « Rapproche-toi », badge 📏 |
+| P1-5 | `ae5201b` | `tuneExposure()` : exposition continue + compensation, sous `mean < 60` |
+| §6 | `fda8f2a` | `modules/camera-debug.js`, actif via `?debug=camera` |
 
-**Reste à faire** : P0-1 `visibleSourceRect()` dans `transform.js` + propagation
-des tests de cadrage dans les 3 modes (la seule cause qui supprime réellement
-l'écart entre zone évaluée et zone vue), l'instrumentation, puis P1-4 / P1-5.
-Voir `docs/AUDIT-CAMERA-POSE.md` §5 et §7.
+**Points de vigilance pour l'agent suivant :**
+
+- `visibleSourceRect()` **calcule son propre transform** : ne pas lui en passer
+  un tout fait, sinon un `fit` divergent de la CSS réintroduit la divergence.
+- `buildSignal(lm, wlm, view)` — `view` absent = comportement historique sur la
+  source entière. Ne pas supprimer ce repli, il garantit la non-régression.
+- Le style du debug overlay va dans `styles/feature2.css` (**source**), jamais
+  dans `styles/app.css` qui est généré par `build.js`.
+- **Relancer `node build.js`** après tout changement dans `modules/` : le shell
+  précaché par `sw.js` est à 57 assets, sinon le mode hors ligne sert l'ancien
+  module.
+
+**Reste à faire** : validation sur appareil réel (iOS Safari, Android Chrome)
+avec `?debug=camera`, puis P2-6. Voir `docs/AUDIT-CAMERA-POSE.md` §5 et §7.
 
 Dette technique identifiée : `@mediapipe/tasks-vision` pinné en **0.10.14** alors
 que npm publie **1.0.1**. Migration = chantier séparé (re-vendoriser bundle ESM
