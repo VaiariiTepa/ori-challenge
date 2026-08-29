@@ -279,14 +279,18 @@ la caméra. MDN documente pourtant, sur les pistes image/vidéo :
 Aucune n'est utilisée. Donc une scène sombre reste sombre, et le contre-jour
 n'est jamais compensé.
 
-### C6 — Modèle `lite` et version `0.10.14` (P2)
+### C6 — Modèle `lite` et version `0.10.14` (P2) — **TRAITÉ le 2026-08-28**
 
-- `pose_landmarker_lite` est le **plus léger** des trois bundles (`lite` /
-  `full` / `heavy`). C'est un choix défendable pour la latence, mais c'est
-  aussi le moins précis — précisément là où le sujet est petit et loin.
-- **npm : `@mediapipe/tasks-vision` est en `1.0.1`** (publié ~1 mois avant
-  l'audit). Le projet pinne **0.10.14** (août 2024) : deux ans de correctifs
-  WASM / delegate GPU / worker non absorbés.
+- `pose_landmarker_lite` reste le défaut (précaché, démarrage immédiat). Le
+  modèle **`full` est désormais disponible** via le réglage « Qualité
+  d'analyse → Précis », servi depuis la même origine et mis en cache à la
+  demande. Voir §P2-6.
+- **Migration `tasks-vision` 0.10.14 → 1.0.1 effectuée.** L'API de
+  `PoseLandmarker` a été vérifiée **strictement identique** (comparaison des
+  `vision.d.ts` : mêmes options, mêmes valeurs par défaut, mêmes types de
+  retour). Le modèle `lite`, lui, n'a pas changé : même sha256.
+
+### Sur la tenue et la luminosité (hypothèse de l'utilisateur)
 
 ### Sur la tenue et la luminosité (hypothèse de l'utilisateur)
 
@@ -615,17 +619,51 @@ async function tuneExposure(track) {
 surexposer les scènes déjà correctes. Et appliquer `estimateLightLevel()` **sur
 le rectangle visible uniquement** (dessiner la sous-image, pas la frame entière).
 
-### P2-6 — Modèle et version
+### P2-6 — Modèle et version — **APPLIQUÉ le 2026-08-28**
 
-1. **Tester `pose_landmarker_full`** sur un échantillon de sessions. Le coût est
-   réel (le bundle passe d'environ 5,8 Mo à sensiblement plus) mais la cible est
-   un sujet debout, parfois petit et loin — le cas où `lite` faiblit le plus.
-   Le garder derrière un réglage « Qualité d'analyse : Équilibré / Précis ».
-2. **Planifier la migration `tasks-vision` 0.10.14 → 1.0.1** : re-vendoriser le
-   bundle ESM + le WASM (SIMD et nosimd) + le `.task`, mettre à jour
-   `vendor/README.md` (provenance + sha256) et **les empreintes précachées dans
-   `sw.js`**, sinon le mode hors ligne casse. C'est un chantier à part entière,
-   à faire après les P0/P1.
+**1. Modèle `full` disponible à la demande.** Réglage « Analyse de mouvement →
+Qualité d'analyse → Équilibré / Précis » (`settings.poseModel`) :
+
+- `lite` (**défaut**) : 5,8 Mo, précaché, démarrage immédiat ;
+- `full` : 9,4 Mo, servi depuis la même origine (jamais un CDN) mais
+  **exclu du précache** via `SHELL_EXCLUDE` dans `build.js`. Il est mis en
+  cache par le service worker à son premier chargement — l'offline reste donc
+  réel après activation, sans pénaliser le premier lancement de ~9 Mo.
+
+Changer de modèle émet `ori-pose-model-changed`, écouté par `modes.js` qui
+décharge le landmarker : sans ça, l'ancien modèle resterait en mémoire jusqu'à
+la fermeture de la caméra et le réglage semblerait sans effet.
+
+**2. Migration `tasks-vision` 0.10.14 → 1.0.1 effectuée.** Vérification avant
+de migrer : l'API est **strictement identique** (comparaison des `vision.d.ts`
+des deux versions — `PoseLandmarkerOptions` et `PoseLandmarkerResult`).
+
+| | 0.10.14 | 1.0.1 |
+|---|---:|---:|
+| `vision_bundle.mjs` | 136 870 o | 155 439 o |
+| glue + wasm SIMD | ~9,63 Mo | ~12,08 Mo |
+| glue + wasm nosimd | ~9,50 Mo | ~11,28 Mo |
+| modèle `lite` | 5 777 746 o | 5 777 746 o (**identique**, même sha256) |
+| précaché | 24,8 Mo | **29,3 Mo** (+2,5 Mo) |
+
+**Trois points méritent d'être retenus :**
+
+- **Les fichiers `vision_wasm_module_internal.*` (~11,8 Mo) sont inutiles.**
+  En extrayant la logique de `FilesetResolver`, le module n'est chargé que si
+  l'on appelle `forVisionTasks(path, true)`. Le projet passe un seul argument,
+  donc seuls `vision_wasm_internal.*` et `vision_wasm_nosimd_internal.*` sont
+  requis. Ne pas les vendoriser économise 11,8 Mo.
+- **Le modèle `lite` n'a pas changé** entre les deux versions (sha256
+  identique) : seule la partie runtime évolue.
+- **Le cache n'est plus à maintenir à la main.** La procédure documentée dans
+  l'ancien `vendor/README.md` (« mettre à jour la liste SHELL et bumper
+  `const CACHE` dans `sw.js` ») est obsolète depuis `build.js` : il suffit de
+  lancer `node build.js`.
+
+**À faire après validation terrain :** supprimer `vendor/mediapipe/0.10.14/`
+(24,8 Mo devenus inutiles, non référencés par le code ni par le service
+worker). Conservé pour l'instant afin de pouvoir revenir en arrière d'un seul
+changement de constante si un appareil réel posait problème.
 
 ### P2-7 — Guidage utilisateur
 
