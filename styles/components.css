@@ -740,11 +740,6 @@
   pointer-events: none;
 }
 
-.light-warning .light-warning-icon {
-  font-size: 16px;
-  flex-shrink: 0;
-}
-
 .light-warning.hidden {
   display: none;
 }

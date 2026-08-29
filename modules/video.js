@@ -270,10 +270,29 @@ function unlockOrientation() {
 let openPromise = null; // anti double-ouverture concurrente (P1.E)
 let flipPromise = null;  // P0 5.3 : anti-flip concurrent (un seul flip à la fois)
 
+// P0-3 (cycle de vie) : génération de session caméra. Incrémentée à chaque
+// closeCamera(). Une ouverture en cours qui traverse un `await` (getUserMedia
+// peut prendre plusieurs secondes si l'utilisateur hésite sur la permission)
+// compare sa génération à celle du module : si elle est périmée, la caméra a
+// été fermée entre-temps et il ne faut PLUS toucher à l'état global, sous
+// peine de rallumer la caméra hors écran (bug de batterie et de
+// confidentialité : le voyant reste allumé après avoir quitté).
+let cameraGeneration = 0;
+
 async function openCamera(opts = {}) {
   // Empêcher deux ouvertures concurrentes (P1.E)
   if (openPromise) return openPromise;
   openPromise = (async () => {
+    const generation = cameraGeneration;
+    // Vrai si la caméra a été fermée pendant qu'on attendait. À vérifier
+    // après CHAQUE point d'attente, jamais seulement à la fin.
+    const stale = () => generation !== cameraGeneration;
+    // Résultat neutre d'une ouverture annulée. Aucun état global n'est muté ;
+    // les trois modes ignorent la valeur de retour, et flip() lit uniquement
+    // result?.facing → undefined, sans effet de bord.
+    const cancelledOpen = () => ({
+      cancelled: true, mirror: false, fit: cameraFit, videoWidth: 0, videoHeight: 0
+    });
     // Le premier appel arrive normalement depuis un bouton utilisateur.
     // Lancer la demande avant getUserMedia maximise les chances que Safari /
     // Chrome conservent le geste pour requestFullscreen().
@@ -310,6 +329,14 @@ async function openCamera(opts = {}) {
       }
     }
     if (!newStream) throw lastError || new DOMException('Impossible d’ouvrir la caméra.', 'NotReadableError');
+
+    // P0-3 : la caméra a pu être fermée pendant getUserMedia (permission
+    // lente, retour arrière). Le flux tout juste obtenu n'a plus de destinataire :
+    // on le coupe immédiatement et on ne touche à AUCUN état global.
+    if (stale()) {
+      stopStream(newStream);
+      return cancelledOpen();
+    }
 
     const track = newStream?.getVideoTracks?.()[0];
     if (!track) {
@@ -355,6 +382,16 @@ async function openCamera(opts = {}) {
         setTimeout(resolve, 1500); // timeout de sécurité (ne bloque jamais)
       });
     }
+    // P0-3 : ce await peut durer 1,5 s. Si la caméra a été fermée pendant ce
+    // temps, le flux qu'on vient d'attacher n'a plus de destinataire : le
+    // couper proprement plutôt que de laisser une piste active hors écran.
+    if (stale()) {
+      detachTrackLifecycle();
+      stopStream(newStream);
+      stream = null;
+      video.srcObject = null;
+      return cancelledOpen();
+    }
     // Les settings disponibles avant loadedmetadata sont parfois vides. On
     // relit donc la taille réelle juste avant d'appliquer le mode d'affichage.
     try {
@@ -364,19 +401,66 @@ async function openCamera(opts = {}) {
     } catch { /* settings facultatifs */ }
     cameraFit = resolveCameraFit(sourceWidth || video.videoWidth, sourceHeight || video.videoHeight);
 
+    // P1-4 : la mesure d'exposition PREND une frame décodée (drawImage →
+    // pixels). Sur de nombreux navigateurs, loadedmetadata ne garantit pas
+    // une frame exploitable : tout le probe retournait noir. On lance
+    // d'abord play(), puis on attend la première frame décodée (loadeddata /
+    // canplay / requestVideoFrameCallback) avec timeout annulable, AVANT de
+    // mesurer. Le tune n'est jamais bloquant et respecte stale().
+    try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+
+    // Attendre la première frame décodée (pas seulement les métadonnées).
+    // readyState >= 2 (HAVE_CURRENT_DATA) → au moins une frame est là.
+    if (video.readyState < 2) {
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          try { video.removeEventListener('loadeddata', onData); } catch {}
+          try { video.removeEventListener('canplay', onData); } catch {}
+          try { video.cancelVideoFrameCallback?.(rVfcId); } catch {}
+          clearTimeout(timer);
+          resolve();
+        };
+        const onData = () => finish();
+        video.addEventListener('loadeddata', onData, { once: true });
+        video.addEventListener('canplay', onData, { once: true });
+        let rVfcId = null;
+        try {
+          if (typeof video.requestVideoFrameCallback === 'function') {
+            rVfcId = video.requestVideoFrameCallback(() => finish());
+          }
+        } catch { /* rVFC non disponible */ }
+        const timer = setTimeout(finish, 1200);
+        // Si on est en headless/fixture sans vraie frame, le timeout libère.
+      });
+    }
+    if (stale()) {
+      detachTrackLifecycle();
+      stopStream(newStream);
+      stream = null;
+      video.srcObject = null;
+      return cancelledOpen();
+    }
+
     // P1-5 : ne corriger l'exposition que si la scène est vraiment sombre.
-    // Mesurée après l'ouverture (il faut au moins une frame décodée) et sur la
-    // zone visible. Sans cette condition, on surexposerait les scènes déjà
-    // correctes.
+    // Mesurée APRÈS play + première frame, sur la zone visible. Sans cette
+    // condition, on surexposerait les scènes déjà correctes.
     try {
       const probe = estimateLightLevel(currentVisibleView());
       if (probe && probe.mean < 60) {
         await tuneExposure(track, { target: probe.mean < 35 ? 1.2 : 0.7 });
       }
     } catch { /* exposition non pilotable : sans conséquence */ }
-    // Lancer la lecture SANS bloquer le flux (P1.E) : en headless/fixture sans
-    // vraie frame, play() peut rester pending indéfiniment.
-    try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+    if (stale()) {
+      // tuneExposure peut dépasser la fermeture → couper proprement.
+      detachTrackLifecycle();
+      stopStream(newStream);
+      stream = null;
+      video.srcObject = null;
+      return cancelledOpen();
+    }
 
     lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
     applyMirror(); // effet miroir caméra frontale
@@ -446,6 +530,10 @@ async function nextCamera() {
 }
 
 function closeCamera() {
+  // P0-3 : toute ouverture en cours est désormais périmée. Incrémenter AVANT
+  // de couper le flux, pour qu'une promesse en vol se voie annulée même si
+  // elle est réveillée par la suite.
+  cameraGeneration++;
   detachTrackLifecycle();
   stopStream(stream);
   stream = null;

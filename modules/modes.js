@@ -211,8 +211,17 @@ const poseState = new PoseState({ maxAgeMs: 400 });
 let poseBackend = 'none';
 let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurrent)
 // P0.4 : état backend explicite + circuit breaker pour fallback automatique.
-let backendState = 'starting'; // 'starting' | 'worker' | 'main' | 'failed'
+let backendState = 'starting'; // 'starting' | 'worker' | 'loading-main' | 'main' | 'failed'
 let workerErrorsInSession = 0; // compteur d'erreurs worker (circuit breaker)
+// P0-1 : timeouts worker CONSÉCUTIFS. Un décrochage isolé arrive sur mobile
+// (le temps que le worker chauffe) : seuls des timeouts répétés sans le
+// moindre résultat signifient que le worker est réellement muet.
+let consecutiveTimeouts = 0;
+const WORKER_TIMEOUT_BEFORE_FALLBACK = 8; // ≈ 2 s à 4 Hz effectif
+// P0-2 : après un échec worker, ne plus retenter le worker dans la même
+// session ; et ne tenter le repli principal qu'une seule fois.
+let preferMainThread = false;
+let mainFallbackTried = false;
 
 function detectWithWorker(timestamp) {
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
@@ -261,6 +270,11 @@ function stopDetection() {
   poseBackend = 'none';
   backendState = 'starting';
   workerErrorsInSession = 0;
+  // P0-1/P0-2 : la caméra est fermée, la prochaine session repart d'une page
+  // blanche — le worker peut être retenté même s'il avait échoué avant.
+  consecutiveTimeouts = 0;
+  preferMainThread = false;
+  mainFallbackTried = false;
 }
 
 /** Modèle effectivement utilisé, d'après le réglage « Qualité d'analyse ». */
@@ -269,6 +283,43 @@ export function currentModelUrl() {
     const wanted = getSettings().poseModel;
     return MODELS[wanted] || MODELS.lite;
   } catch { return MODELS.lite; }
+}
+
+/**
+ * P0-2 : bascule effective vers le landmarker du thread principal.
+ *
+ * Avant, le circuit breaker mettait `workerClient = null` et
+ * `backendState = 'failed'` sans jamais charger le landmarker de repli :
+ * `detect()` n'avait plus ni worker ni landmarker et renvoyait `null` à vie,
+ * et les trois modes recevaient `ori-analysis-error` en pleine session.
+ *
+ * On garde une transition explicite worker → loading-main → main, et on
+ * n'abandonne la session QUE si ce second chargement échoue à son tour.
+ */
+async function fallbackToMainThread(client, cause) {
+  // Une seule tentative par session : sans ce garde, chaque erreur relancerait
+  // un chargement concurrent.
+  if (mainFallbackTried) return;
+  mainFallbackTried = true;
+
+  preferMainThread = true;
+  backendState = 'loading-main';
+  setEngineStatus('loading');
+  try { client?.stop(); } catch { /* worker déjà arrêté */ }
+  workerClient = null;
+  // Autoriser un nouveau chargement : loadPromise est le verrou anti-doublon.
+  loadPromise = null;
+  try {
+    await loadModel();
+  } catch (error) {
+    backendState = 'failed';
+    setEngineStatus('error');
+    if (typeof document !== 'undefined') {
+      document.dispatchEvent(new CustomEvent('ori-analysis-error', {
+        detail: { error: error || cause }
+      }));
+    }
+  }
 }
 
 function loadModel(onProgress) {
@@ -283,8 +334,10 @@ function loadModel(onProgress) {
   const modelUrl = currentModelUrl();
   loadPromise = (async () => {
     try {
-      // Essayer d'abord le worker vidéo
-      if (!(typeof window !== 'undefined' && window.__oriDev && window.__oriDisablePoseWorker)) {
+      // Essayer d'abord le worker vidéo. `preferMainThread` est levé après un
+      // échec worker : on ne retente pas le worker dans la même session.
+      if (!preferMainThread &&
+          !(typeof window !== 'undefined' && window.__oriDev && window.__oriDisablePoseWorker)) {
         try {
           let client;
           client = new PoseWorkerClient({
@@ -295,6 +348,8 @@ function loadModel(onProgress) {
               // enregistré comme coût d'inférence (p50/p95), une seule à la fois.
               const arrival = performance && performance.now ? performance.now() : Date.now();
               scheduler.endInference(arrival);
+              // P0-1 : le worker a répondu → ce n'était qu'un décrochage.
+              consecutiveTimeouts = 0;
               if (data.sentAt) scheduler.recordDuration(data.timestamp, arrival - data.sentAt);
               poseState.update({ landmarks: data.landmarks, worldLandmarks: data.worldLandmarks }, data.timestamp);
               lastLandmarks = data.landmarks || null;
@@ -302,16 +357,23 @@ function loadModel(onProgress) {
             },
             onError: (error) => {
               if (workerClient !== client) return;
-              // P0.4 : circuit breaker — après 2 erreurs worker dans la session,
-              // bascule automatiquement vers le landmarker main-thread.
+              // P0.4 : circuit breaker — après 2 erreurs worker dans la
+              // session, bascule vers le landmarker main-thread. La bascule
+              // est désormais EFFECTIVE (voir fallbackToMainThread).
               workerErrorsInSession++;
-              if (workerErrorsInSession >= 2) {
-                workerClient = null;
-                loadPromise = null;
-                backendState = 'failed';
-                client.stop();
-                setEngineStatus('error');
-                document.dispatchEvent(new CustomEvent('ori-analysis-error', { detail: { error } }));
+              if (workerErrorsInSession >= 2) void fallbackToMainThread(client, error);
+            },
+            // P0-1 : le worker n'a pas répondu dans les 250 ms. Libérer le
+            // verrou d'inférence, sinon plus aucune frame n'est analysée.
+            onTimeout: () => {
+              if (workerClient !== client) return;
+              scheduler.endInference(performance && performance.now ? performance.now() : Date.now());
+              // Un timeout isolé arrive sur mobile (le temps que le worker
+              // chauffe) : on ne compte que les timeouts CONSÉCUTIFS. Un
+              // résultat qui arrive remet le compteur à zéro.
+              consecutiveTimeouts++;
+              if (consecutiveTimeouts >= WORKER_TIMEOUT_BEFORE_FALLBACK) {
+                void fallbackToMainThread(client, new Error('Le worker ne répond plus'));
               }
             }
           });
@@ -374,13 +436,11 @@ function loadModel(onProgress) {
 }
 
 function detect(timestamp) {
-  // P0.4 : Si le worker est actif mais a échoué (circuit breaker), bascule
-  // automatiquement vers le landmarker main-thread pendant la session.
-  if (!landmarker && workerClient && backendState === 'failed') {
-    workerClient = null;
-    loadPromise = null;
-    poseBackend = 'none';
-    setEngineStatus('inactive');
+  // P0-2 : pendant le repli worker → main, aucun backend n'est prêt : le
+  // chargement main-thread est en cours (fallbackToMainThread), on attend.
+  if (backendState === 'loading-main') return null;
+  if (backendState === 'failed' && !landmarker && !workerClient) {
+    setEngineStatus('error');
     return null;
   }
   if (!landmarker || !video.videoWidth) {

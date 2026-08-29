@@ -66,7 +66,7 @@ const checkEls = {};
 let lastGuidanceMsg = null;
 let lastGuidanceAt = 0;
 let lightSampleCounter = 0;
-let lightLowStreak = 0; // ÉTAPE 5 : compteur frames consécutives basse lumière
+let lowLightSince = null; // P2-11 : timestamp (t) du début de basse lumière continue, pour warning 2 s
 let fullBodyOkStreak = 0; // pour tolérance temporelle sur fullBodyFramed
 let fullBodyMissStreak = 0;
 
@@ -264,7 +264,7 @@ function enterCalibration(replace = false) {
   calCenter = null;
   calStillFrames = 0;
   calReady = false;
-  lightLowStreak = 0;
+  lowLightSince = null;
   fullBodyOkStreak = 0;
   fullBodyMissStreak = 0;
   lightSampleCounter = 0;
@@ -417,27 +417,27 @@ function tickCalibration(t) {
   checks.pose = visMin > 0.5;
   checks.angle = deg <= 35;
   checks.frame = inFrame;
-  // P1.1 — Contrôle de lumière réel : échantillonnage à 2 Hz (tous les 500 ms)
-  // via un compteur décrémenté à chaque tick caméra (~30 Hz). Si la vidéo
-  // n'est pas prête, le dernier état est conservé.
-  // ÉTAPE 5 : si la luminance reste basse pendant plus de 2 secondes
-  // (lightLowStreak > 120 frames à ~60fps = 2s), on bloque la progression
-  // de la calibration pour éviter d'enregistrer une matrice de pose corrompue.
+  // P1.1 — Contrôle de lumière réel : échantillonnage à 2 Hz (tous les ~500 ms)
+  // via un compteur décrémenté à chaque tick caméra. Si la vidéo n'est pas
+  // prête, le dernier état est conservé.
+  // P2-11 : la durée de basse lumière est mesurée en ms (lowLightSince),
+  // pas en nombre d'échantillons : l'ancien streak incrémentait tous les 60
+  // frames → 120 * 60 = 7200 frames (~4 min) pour le warning 2 s.
   lightSampleCounter--;
   if (lightSampleCounter <= 0) {
-    lightSampleCounter = 60; // ~500 ms à 120 fps théoriques
+    lightSampleCounter = 30; // ~500 ms à 60 fps effectif (rVFC)
     // P0-1 : mesurer la lumière sur la zone visible uniquement. En mode
     // cover, une partie du cadre mesuré est rognée et invisible : un mur
     // sombre hors écran faisait échouer le test alors que le sujet était bien
     // éclairé.
     const lightInfo = estimateLightLevel(currentVisibleView());
     if (lightInfo) {
-      // mean < 35/255 : sous-exposition sévère. clipped > 0.3 : contre-jour.
+      // mean < 35/255 : sous-exposition sévère. clipped > 0.35 : contre-jour.
       checks.light = lightInfo.mean >= 35 && lightInfo.clipped < 0.35;
       if (!checks.light) {
-        lightLowStreak++;
+        if (lowLightSince === null) lowLightSince = t;
       } else {
-        lightLowStreak = Math.max(0, lightLowStreak - 2); // récupération progressive
+        lowLightSince = null;
       }
     }
   }
@@ -556,19 +556,13 @@ function tickCalibration(t) {
 
   if (calibrationPhase === 'learning') {
     const n = counter.cycles.length;
-    // ÉTAPE 5 : bloquer la progression si la lumière est insuffisante
-    // depuis plus de 2 secondes (lightLowStreak > 120 frames). On affiche
-    // l'avertissement et on empêche l'incrémentation du compteur de cycles
-    // pour ne pas enregistrer une matrice de pose corrompue.
+    // P2-11 : warning « faible lumière depuis 2 s » basé sur le temps réel,
+    // non sur un compteur d'échantillons. checks.light bloque déjà la
+    // calibration immédiatement ; ce warning n'est qu'un indicateur visuel
+    // supplémentaire après 2 s de basse lumière continue (double logique supprimée).
     const warningEl = $('#light-warning');
-    if (lightLowStreak > 120) {
-      if (warningEl) warningEl.classList.remove('hidden');
-      $('#cal-progress').textContent = `${Math.min(n, 5)}/5`;
-      scheduleOverlayDraw();
-      return;
-    } else if (warningEl && !warningEl.classList.contains('hidden')) {
-      warningEl.classList.add('hidden');
-    }
+    const lowFor2s = lowLightSince !== null && t - lowLightSince > 2000;
+    if (warningEl) warningEl.classList.toggle('hidden', !lowFor2s);
     $('#cal-progress').textContent = `${Math.min(n, 5)}/5`;
     const shouldFinalize = n >= 5 || (n >= 3 && calTimeoutElapsed(t, calStart, 9000));
     if (shouldFinalize) {

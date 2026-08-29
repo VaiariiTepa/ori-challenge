@@ -1182,11 +1182,6 @@ body::before {
   pointer-events: none;
 }
 
-.light-warning .light-warning-icon {
-  font-size: 16px;
-  flex-shrink: 0;
-}
-
 .light-warning.hidden {
   display: none;
 }
@@ -2782,20 +2777,6 @@ body::before {
   position: absolute;
   inset: 0;
   background: #000;
-}
-
-/* P2.1 — Fond d'ambiance dynamique derrière la vidéo en mode contain.
-   Quand la vidéo ne remplit pas tout le cadre (bandes noires), ce fond
-   flouté/couleur occupe l'espace visuel sans recadrer le corps. */
-.cal-host .cam-bg-blur {
-  position: absolute;
-  inset: 0;
-  background-size: cover;
-  background-position: 50% 50%;
-  filter: blur(20px) saturate(1.2);
-  opacity: 0.35;
-  pointer-events: none;
-  z-index: 0;
 }
 
 .cal-host .cam-video {

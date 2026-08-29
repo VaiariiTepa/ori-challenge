@@ -83,9 +83,10 @@ export class PoseScheduler {
     const avg = this._durationsHistory.reduce((s, x) => s + x, 0) / this._durationsHistory.length;
 
     if (!this._thermalThrottled && avg > THROTTLE_THRESHOLD_MS) {
+      const prevHz = this.targetHz;
       this._thermalThrottled = true;
       this.setTargetHz(THERMAL_LOW_HZ);
-      this._thermalLog.push({ t, action: 'throttle', from: this.targetHz, to: THERMAL_LOW_HZ, avgMs: Math.round(avg) });
+      this._thermalLog.push({ t, action: 'throttle', from: prevHz, to: THERMAL_LOW_HZ, avgMs: Math.round(avg) });
       if (this._thermalLog.length > 20) this._thermalLog.shift();
     } else if (this._thermalThrottled && avg < RECOVERY_THRESHOLD_MS) {
       // Vérifier que la moyenne est basse depuis au moins 2 secondes
@@ -93,9 +94,10 @@ export class PoseScheduler {
       if (recent.length >= 30) {
         const recentAvg = recent.reduce((s, x) => s + x, 0) / recent.length;
         if (recentAvg < RECOVERY_THRESHOLD_MS) {
+          const prevHz = this.targetHz;
           this._thermalThrottled = false;
           this.setTargetHz(THERMAL_RECOVERY_HZ);
-          this._thermalLog.push({ t, action: 'restore', from: THERMAL_LOW_HZ, to: THERMAL_RECOVERY_HZ, avgMs: Math.round(avg) });
+          this._thermalLog.push({ t, action: 'restore', from: prevHz, to: THERMAL_RECOVERY_HZ, avgMs: Math.round(avg) });
           if (this._thermalLog.length > 20) this._thermalLog.shift();
         }
       }

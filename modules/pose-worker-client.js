@@ -2,12 +2,16 @@
    TÂCHE 2 : timeout 250ms, abandon frame sans empilement, terminaison propre. */
 
 export class PoseWorkerClient {
-  constructor({ wasmUrl, modelUrl, onResult, onError, onReady } = {}) {
+  constructor({ wasmUrl, modelUrl, onResult, onError, onReady, onTimeout } = {}) {
     this.wasmUrl = wasmUrl;
     this.modelUrl = modelUrl;
     this.onResult = onResult;
     this.onError = onError;
     this.onReady = onReady;
+    // P0-1 : notifié quand le worker ne répond pas dans le délai. Sans ce
+    // rappel, l'appelant ne peut pas libérer le verrou d'inférence et
+    // l'analyse reste figée pour toute la session.
+    this.onTimeout = onTimeout;
     this.worker = null;
     this.pending = false;
     this.token = 0;
@@ -20,6 +24,9 @@ export class PoseWorkerClient {
     this._currentToken = 0;
     this._timeoutId = null;
     this._sessionGen = 0;
+    // P0-1 : tokens ayant dépassé le délai. Leur résultat tardif doit être
+    // ignoré (le verrou d'inférence a déjà été libéré par onTimeout).
+    this._timedOutTokens = new Set();
   }
 
   start() {
@@ -57,6 +64,13 @@ export class PoseWorkerClient {
     if (data.type === 'result') {
       if (data.token !== this._currentToken) {
         // Résultat périmé — l'abandonner silencieusement
+        return;
+      }
+      // P0-1 : résultat arrivé APRÈS le timeout. Le scheduler a déjà été
+      // libéré par onTimeout ; rejouer ce résultat appellerait endInference
+      // une deuxième fois et injecterait une pose périmée (> 250 ms).
+      if (this._timedOutTokens?.has(data.token)) {
+        this._timedOutTokens.delete(data.token);
         return;
       }
       this.pending = false;
@@ -99,10 +113,21 @@ export class PoseWorkerClient {
         this.pending = false;
         return false;
       }
-      // TÂCHE 2 : timeout 250ms — si le worker ne répond pas, abandonner
+      // TÂCHE 2 : timeout 250 ms — si le worker ne répond pas, abandonner.
+      // P0-1 : on prévient l'appelant. Il DOIT libérer le verrou d'inférence
+      // du scheduler, sinon aucune frame ne repart jamais (le résultat
+      // n'arrivant pas, onResult n'est jamais appelé).
+      const token = this._currentToken;
       this._timeoutId = setTimeout(() => {
         this.pending = false;
         this.droppedFrames++;
+        this._timeoutId = null;
+        this._timedOutTokens.add(token);
+        if (this._timedOutTokens.size > 32) {
+          // Borné : un token n'est consulté qu'une fois, on garde le tas petit.
+          this._timedOutTokens = new Set([...this._timedOutTokens].slice(-16));
+        }
+        try { this.onTimeout?.(token); } catch { /* rappel facultatif */ }
       }, 250);
       this.worker.postMessage(
         { type: 'frame', token: this._currentToken, timestamp, bitmap },

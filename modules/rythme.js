@@ -14,7 +14,7 @@ import {
   animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
-  video, overlay, closeCamera, cameraError, currentVisibleView,
+  video, overlay, closeCamera, cameraError, currentVisibleView, estimateLightLevel,
   startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
@@ -25,7 +25,7 @@ import {
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo, shareVsChallenge } from './share.js';
-import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles, baseCalibrationChecks, CAL_MIN_BODY_PX, isLightOk } from './calibration.js';
 import {
   ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon,
@@ -227,6 +227,11 @@ const rythmeCountdownTok = { value: 0 }; // P0 5.2 : annulation du countdown Ryt
 const watchdogRef = { id: null };  // P2-3 : watchdog de fin de run (session-core)
 let calCenter = null;     // P2-1 : centre du corps (check « still »)
 let calStillFrames = 0;   // P2-1 : frames consécutives stables
+// P1-10 : mêmes garanties que Challenge
+let rythLightSampleCounter = 0;
+let rythLowLightSince = null;
+let rythFullBodyOkStreak = 0;
+let rythFullBodyMissStreak = 0;
 
 document.addEventListener('ori-visibility-resumed', (event) => {
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
@@ -275,6 +280,12 @@ function enterRythmeCalibration(replace = false) {
   calStart = 0;
   calValidFrames = 0;
   calReady = false;
+  calCenter = null;
+  calStillFrames = 0;
+  rythLightSampleCounter = 0;
+  rythLowLightSince = null;
+  rythFullBodyOkStreak = 0;
+  rythFullBodyMissStreak = 0;
   calSessionToken++;
   const token = calSessionToken;
 
@@ -422,16 +433,27 @@ function tickCal(t) {
     calReady = false;
     return;
   }
-  const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
+  const { signalA, signalB, visMin, visAvg, inFrame, deg, bodyPx, fullBodyFramed } = sig;
 
-  // P2-1 : cases de calibration alimentées (elles restaient toutes à false en Rythmé)
-  const toggles = {
-    pose: visMin > 0.5,
-    angle: deg <= 35,
-    frame: inFrame,
-    light: true
-  };
-  // still : cadre stable (indication UI, non bloquant)
+  // P1-10 : mêmes préconditions que Challenge (lumière + taille + cadrage complet)
+  const base = baseCalibrationChecks(sig) || { pose: visMin > 0.5, angle: deg <= 35, frame: inFrame, size: (sig.bodyPx || 0) >= CAL_MIN_BODY_PX };
+  rythLightSampleCounter--;
+  if (rythLightSampleCounter <= 0) {
+    rythLightSampleCounter = 30;
+    const lightInfo = estimateLightLevel(currentVisibleView());
+    if (lightInfo) {
+      const lightOk = isLightOk(lightInfo);
+      base.light = lightOk;
+      if (!lightOk) { if (rythLowLightSince === null) rythLowLightSince = t; }
+      else rythLowLightSince = null;
+    } else base.light = true;
+  } else {
+    base.light = rythLowLightSince === null;
+  }
+  if (fullBodyFramed) { rythFullBodyOkStreak++; rythFullBodyMissStreak = 0; }
+  else { rythFullBodyMissStreak++; if (rythFullBodyMissStreak >= 3) rythFullBodyOkStreak = 0; }
+  const bodyFramedStable = rythFullBodyOkStreak >= 7;
+
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
     ? {
         x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
@@ -445,22 +467,40 @@ function tickCal(t) {
     }
     calCenter = sc;
   }
-  toggles.still = calStillFrames >= 15;
+  const toggles = {
+    pose: base.pose,
+    angle: base.angle,
+    frame: base.frame,
+    light: base.light !== false,
+    still: calStillFrames >= 15,
+    size: base.size
+  };
   for (const [k, v] of Object.entries(toggles)) {
     const el = document.querySelector(`[data-check="${k}"]`);
     if (el) el.classList.toggle('ok', v);
   }
 
   // Précondition stricte : visibilité, cadrage, angle puis stabilité initiale.
-  if (!(visMin > 0.5 && inFrame && deg <= 35)) {
+  if (!(toggles.pose && toggles.frame && toggles.angle)) {
     calValidFrames = 0;
     calReady = false;
     calStillFrames = 0;
     calCenter = null;
-    setCalStatus(visMin <= 0.5 ? 'Améliore la lumière et garde tout le corps visible.'
-      : !inFrame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
+    setCalStatus(!toggles.pose ? 'Améliore la lumière et garde tout le corps visible.'
+      : !toggles.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
         : 'Place-toi davantage face à la caméra.');
     return;
+  }
+  if (!toggles.light) {
+    setCalStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    return;
+  }
+  if (!toggles.size) {
+    setCalStatus('Rapproche-toi : ton corps est trop petit dans l’image pour une calibration fiable.');
+    return;
+  }
+  if (!bodyFramedStable) {
+    setCalStatus('Recule-toi un peu pour voir les pieds et la tête.');
   }
   // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
   const handsUp = lm[15] && lm[16] && lm[0] &&
@@ -532,6 +572,10 @@ function tickCal(t) {
         calReady = false;
         calStillFrames = 0;
         calCenter = null;
+        rythLightSampleCounter = 0;
+        rythLowLightSince = null;
+        rythFullBodyOkStreak = 0;
+        rythFullBodyMissStreak = 0;
       }, 1500);
     }
   }

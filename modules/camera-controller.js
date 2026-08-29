@@ -18,7 +18,7 @@ const DEFAULT_CAMERA_PREFERENCE = 'auto';
 let introPromise = null;
 
 const CALIBRATION_STEPS = [
-  'Place-toi à environ 2–3 m, des pieds à la tête visibles.',
+  'Ajuste ta distance pour que tout ton corps (pieds et tête) remplisse le cadre — sans distance fixe, fie-toi au guidage.',
   'Mets-toi face à une lumière régulière, sans contre-jour.',
   'Garde tout le corps dans le cadre et laisse un peu de marge.',
   'Fais 3 fa’arapu naturels, amples et réguliers.'

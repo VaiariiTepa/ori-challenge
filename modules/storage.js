@@ -15,7 +15,10 @@ const KEYS = {
   onboarding: 'ori-onboarding',       // onboardingDone
   name: 'ori-name',                   // surnom du danseur
   cameraPreference: 'ori-camera-preference',
-  cameraIntroSeen: 'ori-camera-intro-seen'
+  cameraIntroSeen: 'ori-camera-intro-seen',
+  // P1-5 : cumul Fun stocké hors KEYS → purgeAllData le laissait survivre.
+  // Centralisé ici pour que toute purge l'atteigne (même clé lue par fun.js).
+  funTotal: 'fun_total_points'
 };
 
 function get(key, fallback = null) {
@@ -108,6 +111,12 @@ function openDB() {
     };
     req.onerror = () => fail(req.error);
     req.onblocked = () => fail(new Error('Le stockage est bloqué par un autre onglet'));
+  }).catch((error) => {
+    // P1-7 : une ouverture rejetée (timeout, blocage temporaire) ne doit pas
+    // empoisonner toute la session. On remet le cache à null pour permettre
+    // une nouvelle tentative au prochain appel (backoff géré par l'appelant).
+    _dbPromise = null;
+    throw error;
   });
   return _dbPromise;
 }
@@ -135,8 +144,17 @@ function _readLSHistory() {
 }
 
 function _writeLSHistory(list) {
-  try { localStorage.setItem(KEYS.history, JSON.stringify(list)); }
-  catch { /* quota dépassé : l'IDB reste la copie durable */ }
+  try { localStorage.setItem(KEYS.history, JSON.stringify(list)); return true; }
+  catch (error) {
+    // P1-8 : le quota localStorage est atteint. La session reste en IDB
+    // (miroir), mais getHistory() (sync) ne la verra pas tant que le LS
+    // n'est pas réhydraté. On signale l'échec pour que l'UI puisse alerter.
+    console.warn('[storage] écriture LS échouée (quota ?)', error);
+    if (typeof document !== 'undefined') {
+      try { document.dispatchEvent(new CustomEvent('ori-storage-error', { detail: { kind: 'history-quota' } })); } catch { /* DOM facultatif */ }
+    }
+    return false;
+  }
 }
 
 /**
@@ -160,6 +178,14 @@ async function ensureMigration() {
           tx.onerror = () => reject(tx.error);
           tx.onabort = () => reject(tx.error);
         });
+      }
+    } else {
+      // P1-8 : LS vide mais IDB peuplé (quota LS dépassé puis rechargement,
+      // ou LS nettoyé par le navigateur). Réhydrater le LS depuis l'IDB pour
+      // que getHistory() (sync) retrouve les sessions sans attendre.
+      const ls = _readLSHistory();
+      if (ls.length === 0) {
+        await _rehydrateHistoryFromDB();
       }
     }
   } catch { /* IDB indisponible : le localStorage seul continue d'assurer le service */ }
@@ -249,8 +275,48 @@ function _mirrorHistoryToDB() {
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
     tx.onabort = () => reject(tx.error);
-  })).catch(() => { /* miroir best-effort */ });
+  }));
 }
+
+function _mirrorHistoryToDBBestEffort() {
+  return _mirrorHistoryToDB().catch(() => { /* miroir best-effort (delete/update) */ });
+}
+
+/**
+ * P1-8 : réhydrate le LS depuis IDB quand le LS est vide mais l'IDB contient
+ * des sessions (quota LS dépassé et page rechargée). Appelé au démarrage et
+ * avant chaque getHistory si le LS est vide.
+ */
+let _rehydratePromise = null;
+async function _rehydrateHistoryFromDB() {
+  if (_rehydratePromise) return _rehydratePromise;
+  _rehydratePromise = (async () => {
+    try {
+      const ls = _readLSHistory();
+      if (ls.length > 0) return; // LS déjà peuplé
+      const db = await openDB();
+      const sessions = await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_HISTORY, 'readonly');
+        const req = tx.objectStore(STORE_HISTORY).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+        tx.onerror = () => reject(tx.error);
+      });
+      if (sessions.length > 0) {
+        // Tente d'écrire en LS ; si quota toujours plein, on laisse IDB canonique
+        _writeLSHistory(sessions);
+      }
+    } catch { /* IDB indisponible */ }
+    finally { _rehydratePromise = null; }
+  })();
+  return _rehydratePromise;
+}
+
+// Lance la réhydratation en tâche de fond au chargement du module : si la
+// page est rechargée après un quota LS, les sessions IDB étaient invisibles.
+// Sans ce pré-chargement, getHistory() resterait vide jusqu'au prochain
+// ensureMigration manuel.
+try { void _rehydrateHistoryFromDB(); } catch { /* démarrage best-effort */ }
 
 async function trimHistory(max = 200) {
   try {
@@ -281,14 +347,15 @@ async function trimHistory(max = 200) {
 function deleteSession(id) {
   const key = String(id);
   _writeLSHistory(_readLSHistory().filter((s) => String(s.id) !== key));
-  return _mirrorHistoryToDB();
+  return _mirrorHistoryToDBBestEffort();
 }
 
 function clearHistory() {
   // Purge réelle : la clé est RETIRÉE (pas de tableau vide persisté) —
   // « Vider mes données » ne doit laisser aucune trace localStorage.
+  // Best-effort pour le bouton « Vider l'historique » (pas de throw non géré).
   remove(KEYS.history);
-  return _mirrorHistoryToDB();
+  return _mirrorHistoryToDBBestEffort();
 }
 
 /** Patch une session existante (ex. shared: true après un partage réussi). */
@@ -299,7 +366,7 @@ async function updateSession(id, patch) {
   if (idx === -1) return;
   list[idx] = { ...list[idx], ...patch };
   _writeLSHistory(list);
-  await _mirrorHistoryToDB();
+  await _mirrorHistoryToDBBestEffort();
 }
 
 /* ---------- Clés composites de records (§9.1) ---------- */
@@ -611,18 +678,25 @@ async function purgeAllData() {
   } catch {
     videosCleared = false;
   }
+  let historyCleared = true;
   try {
-    await clearHistory();
+    // P1-6 : ne pas passer par clearHistory() best-effort — on veut SAVOIR si
+    // l'IDB n'a pas été vidée (sinon l'UI paraît vide mais les sessions restent
+    // physiquement dans IndexedDB).
+    remove(KEYS.history);
+    await _mirrorHistoryToDB();
   } catch {
-    // ignore
+    historyCleared = false;
   }
   remove(KEYS.calibration);
   remove(KEYS.calibrations);
   remove(KEYS.settings);
   remove(KEYS.onboarding);
   remove(KEYS.name);
+  remove(KEYS.funTotal);
   clearCameraPreferences();
-  return { ok: videosCleared, videosCleared };
+  const ok = videosCleared && historyCleared;
+  return { ok, videosCleared, historyCleared };
 }
 
 export {

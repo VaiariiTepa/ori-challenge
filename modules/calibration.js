@@ -196,6 +196,37 @@ export function calTimeoutElapsed(t, calStart, limitMs = 12000) {
   return t - calStart > limitMs;
 }
 
+/* ---------- P1-10 : préconditions communes aux 3 modes ----------
+   Avant, Challenge exigeait bodyPx >= 260 + mesure lumière + fullBody, mais
+   Fun/Rythmé n'en vérifiaient rien : une même caméra pouvait calibrer un
+   sujet trop petit/sombre/coupé dans Fun et être refusée en Challenge.
+   Ces constantes et cet évaluateur sont la source de vérité unique : les
+   écarts volontaires doivent être explicites et testés. */
+export const CAL_MIN_BODY_PX = 260;
+export const CAL_LIGHT_MIN_MEAN = 35;
+export const CAL_LIGHT_MAX_CLIPPED = 0.35;
+export const CAL_POSE_MIN_VIS = 0.5;
+export const CAL_ANGLE_MAX_DEG = 35;
+
+/** Évalue les checks qui dérivent uniquement du signal (sans lumière). */
+export function baseCalibrationChecks(sig) {
+  if (!sig || typeof sig.visMin !== 'number') return null;
+  return {
+    pose: sig.visMin > CAL_POSE_MIN_VIS,
+    angle: sig.deg <= CAL_ANGLE_MAX_DEG,
+    frame: sig.inFrame,
+    size: sig.bodyPx >= CAL_MIN_BODY_PX,
+    fullBodyFramed: sig.fullBodyFramed,
+    bodyPx: sig.bodyPx
+  };
+}
+
+/** Vrai si la lumière est suffisante (mean et clipped dans les bornes). */
+export function isLightOk(lightInfo) {
+  if (!lightInfo || typeof lightInfo.mean !== 'number') return true; // pas de mesure → ne bloque pas
+  return lightInfo.mean >= CAL_LIGHT_MIN_MEAN && lightInfo.clipped < CAL_LIGHT_MAX_CLIPPED;
+}
+
 export default {
   CAL_SCHEMA_VERSION,
   cameraKey,

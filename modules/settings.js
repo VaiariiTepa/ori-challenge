@@ -314,9 +314,10 @@ function initSettings() {
     document.documentElement.dataset.theme = 'dark';
     applySettingsEffects();
     renderSettings();
-    showToast(res.videosCleared
-      ? 'Toutes tes données ont été effacées'
-      : 'Données locales effacées ; vidéos non supprimées (stockage indisponible)');
+    if (res.ok) showToast('Toutes tes données ont été effacées');
+    else if (!res.videosCleared && !res.historyCleared) showToast('Échec partiel : vidéos et historique non supprimés (stockage indisponible)');
+    else if (!res.videosCleared) showToast('Données locales effacées ; vidéos non supprimées (stockage indisponible)');
+    else showToast('Données locales effacées ; historique non supprimé (stockage indisponible)');
   });
 
   $('#set-clear-videos')?.addEventListener('click', async (event) => {

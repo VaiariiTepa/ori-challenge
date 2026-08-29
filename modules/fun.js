@@ -10,14 +10,14 @@ import { router } from './router.js';
 import { state } from './state.js';
 import {
   getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord, getSettings,
-  get, set, saveVideo, trimVideos, metricKeyOf
+  get, set, saveVideo, trimVideos, metricKeyOf, KEYS
 } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
   animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
-  video, overlay, closeCamera, cameraError, currentVisibleView,
+  video, overlay, closeCamera, cameraError, currentVisibleView, estimateLightLevel,
   startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
@@ -27,7 +27,7 @@ import { magic } from './magic.js';
 import { earcon } from './audio.js';
 import { shareCard, shareVideo } from './share.js';
 import { showToast } from './toast.js';
-import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles, baseCalibrationChecks, CAL_MIN_BODY_PX, isLightOk } from './calibration.js';
 import { detectMoveTypes, MOVE_TYPES } from './move-types.js';
 import { setVisibilityActive } from './visibility-pause.js';
 import {
@@ -155,6 +155,11 @@ let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant
 let calReady = false;     // pose stable initiale obligatoire
 let calCenter = null;    // P2-1 : centre du corps (check « still »)
 let calStillFrames = 0;  // P2-1 : frames consécutives stables
+// P1-10 : mêmes garanties que Challenge (taille, lumière, cadrage)
+let funLightSampleCounter = 0;
+let funLowLightSince = null;
+let funFullBodyOkStreak = 0;
+let funFullBodyMissStreak = 0;
 let launching = false; // anti double-trigger du départ direct
 let funRunning = false;   // P1.D : la boucle run tourne
 let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
@@ -213,6 +218,10 @@ function enterFunCalibration(replace = false) {
   calCenter = null;
   calStillFrames = 0;
   calReady = false;
+  funLightSampleCounter = 0;
+  funLowLightSince = null;
+  funFullBodyOkStreak = 0;
+  funFullBodyMissStreak = 0;
   fun.prevLm = null;
   calSessionToken++;             // toute callback async/detection d'avant est ignorée
   const token = calSessionToken;
@@ -224,7 +233,7 @@ function enterFunCalibration(replace = false) {
   updateCalSkip();
   const progress = $('#cal-progress');
   if (progress) progress.textContent = '0/5';
-  ['pose','angle','frame','light','still'].forEach((k) => {
+  ['pose','angle','frame','light','still','size'].forEach((k) => {
     const el = document.querySelector(`[data-check="${k}"]`);
     if (el) el.classList.remove('ok');
   });
@@ -350,15 +359,31 @@ function tickCal(t) {
     calReady = false;
     return;
   }
-  const { signalA, signalB, visMin, visAvg, inFrame, deg } = sig;
+  const { signalA, signalB, visMin, visAvg, inFrame, deg, bodyPx, fullBodyFramed } = sig;
 
-  // --- Validation de pose (P0.C) : checks UI = vraies conditions de comptage ---
-  const checks = {
-    pose: visMin > 0.5,
-    angle: deg <= 35,
-    frame: inFrame,
-    light: true
-  };
+  // --- Validation de pose (P0.C + P1-10) : mêmes seuils que Challenge ---
+  const base = baseCalibrationChecks(sig) || { pose: visMin > 0.5, angle: deg <= 35, frame: inFrame, size: (sig.bodyPx || 0) >= CAL_MIN_BODY_PX };
+  // P1-10 : échantillonnage lumière identique à Challenge (2 Hz, 30 frames)
+  funLightSampleCounter--;
+  if (funLightSampleCounter <= 0) {
+    funLightSampleCounter = 30;
+    const lightInfo = estimateLightLevel(currentVisibleView());
+    if (lightInfo) {
+      const lightOk = isLightOk(lightInfo);
+      base.light = lightOk;
+      if (!lightOk) { if (funLowLightSince === null) funLowLightSince = t; }
+      else funLowLightSince = null;
+    } else {
+      base.light = true;
+    }
+  } else {
+    base.light = funLowLightSince === null;
+  }
+  // Cadrage complet temporel (même tolérance que Challenge)
+  if (fullBodyFramed) { funFullBodyOkStreak++; funFullBodyMissStreak = 0; }
+  else { funFullBodyMissStreak++; if (funFullBodyMissStreak >= 3) funFullBodyOkStreak = 0; }
+  const bodyFramedStable = funFullBodyOkStreak >= 7;
+
   // P2-1 : « still » = cadre stable (pas de secousse caméra) — centre du corps
   // sans saut brusque. Pure indication UI : ne bloque jamais la calibration.
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
@@ -374,8 +399,15 @@ function tickCal(t) {
     }
     calCenter = sc;
   }
-  checks.still = calStillFrames >= 15; // ~0,6 s de cadre stable
-  ['pose', 'angle', 'frame', 'light', 'still'].forEach((k) => {
+  const checks = {
+    pose: base.pose,
+    angle: base.angle,
+    frame: base.frame,
+    light: base.light !== false,
+    still: calStillFrames >= 15,
+    size: base.size
+  };
+  ['pose', 'angle', 'frame', 'light', 'still', 'size'].forEach((k) => {
     const el = document.querySelector(`[data-check="${k}"]`);
     if (el) el.classList.toggle('ok', checks[k] ?? true);
   });
@@ -392,6 +424,17 @@ function tickCal(t) {
       : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
         : 'Place-toi davantage face à la caméra.');
     return;
+  }
+  if (!checks.light) {
+    setCalStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    return;
+  }
+  if (!checks.size) {
+    setCalStatus('Rapproche-toi : ton corps est trop petit dans l’image pour une calibration fiable.');
+    return;
+  }
+  if (!bodyFramedStable) {
+    setCalStatus('Recule-toi un peu pour voir les pieds et la tête.');
   }
   if (!calReady) {
     if (!checks.still) {
@@ -447,6 +490,10 @@ function tickCal(t) {
         calReady = false;
         calStillFrames = 0;
         calCenter = null;
+        funLightSampleCounter = 0;
+        funLowLightSince = null;
+        funFullBodyOkStreak = 0;
+        funFullBodyMissStreak = 0;
       }, 1500);
     }
   }
@@ -858,7 +905,7 @@ function finishFun({ interrupted = false } = {}) {
   return funFinishPromise;
 }
 
-const KEYS_FUN_TOTAL = 'fun_total_points';
+const KEYS_FUN_TOTAL = KEYS.funTotal || 'fun_total_points';
 
 /* ---------- Init ---------- */
 

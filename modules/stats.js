@@ -49,6 +49,39 @@ function dayKeyTahiti(isoOrDate) {
   return d.toISOString().slice(0, 10);
 }
 
+let _tahitiWeekdayFmt = null;
+let _tahitiHourFmt = null;
+const WEEKDAY_MAP = { sunday: 0, monday: 1, tuesday: 2, wednesday: 3, thursday: 4, friday: 5, saturday: 6 };
+
+function tahitiWeekday(isoOrDate) {
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return new Date(isoOrDate).getDay?.() ?? 0;
+  try {
+    if (!_tahitiWeekdayFmt) {
+      _tahitiWeekdayFmt = new Intl.DateTimeFormat('en-US', { timeZone: TAHITI_TZ, weekday: 'long' });
+    }
+    const str = _tahitiWeekdayFmt.format(d).toLowerCase();
+    if (str in WEEKDAY_MAP) return WEEKDAY_MAP[str];
+  } catch { /* repli */ }
+  return d.getDay();
+}
+
+function tahitiHour(isoOrDate) {
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return 12;
+  try {
+    if (!_tahitiHourFmt) {
+      _tahitiHourFmt = new Intl.DateTimeFormat('en-US', { timeZone: TAHITI_TZ, hour: 'numeric', hour12: false });
+    }
+    // formatToParts plus robuste que parseInt(format(d))
+    const parts = _tahitiHourFmt.formatToParts(d);
+    const h = parts.find((p) => p.type === 'hour')?.value;
+    const n = parseInt(h, 10);
+    if (Number.isFinite(n)) return n === 24 ? 0 : n;
+  } catch { /* repli */ }
+  return d.getHours();
+}
+
 /** Horloge injectable pour des tests déterministes autour de minuit Tahiti. */
 let _now = null;
 function __setNow(isoStr) {
@@ -136,9 +169,9 @@ const ACHIEVEMENTS = [
   { id: 'marathonien', icon: '🏃', label: 'Marathonien', desc: '> 100 roulements en 60s', mode: 'challenge', test: (s) => s.mode === 'challenge' && s.duration >= 60000 && s.count > 100 },
   { id: 'pluie', icon: '🌧️', label: 'J’ai dansé sous la pluie', desc: 'Session un jour de pluie', mode: 'all', special: true, test: () => false /* météo — réservé à une future feature, exclu du total déblocable */ },
   { id: 'feu', icon: '🔥', label: 'Feu de camp', desc: '5 sessions en 5 jours (streak)', mode: 'all', test: (s, all) => streakFrom(all) >= 5 },
-  { id: 'dimanche', icon: '☀️', label: 'Danseur du dimanche', desc: 'Session un dimanche', mode: 'all', test: (s) => s.date && new Date(s.date).getDay() === 0 },
-  { id: 'matinal', icon: '🌙', label: 'Oiseau matinal', desc: 'Session avant 8h', mode: 'all', test: (s) => s.date && new Date(s.date).getHours() < 8 },
-  { id: 'noceur', icon: '🌃', label: 'Noceur', desc: 'Session après minuit', mode: 'all', test: (s) => s.date && new Date(s.date).getHours() < 4 },
+  { id: 'dimanche', icon: '☀️', label: 'Danseur du dimanche', desc: 'Session un dimanche', mode: 'all', test: (s) => s.date && tahitiWeekday(s.date) === 0 },
+  { id: 'matinal', icon: '🌙', label: 'Oiseau matinal', desc: 'Session avant 8h', mode: 'all', test: (s) => s.date && tahitiHour(s.date) < 8 },
+  { id: 'noceur', icon: '🌃', label: 'Noceur', desc: 'Session après minuit', mode: 'all', test: (s) => s.date && tahitiHour(s.date) < 4 },
   // NB : le champ `corrected` (correction manuelle du score) est mort — l'UI
   // « Correction ± » a été retirée (CODE-DOCUMENTATION-DELTA) et aucun code ne
   // pose corrected:true. L'ancien test était trivial (toujours vrai après
