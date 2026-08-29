@@ -17,12 +17,35 @@ Service Worker** (`sw.js`, cache `ori-challenge-v<hash>` généré par
   (7 requêtes → 1).
 - **Modules** : les modules JS `modules/*.js`, dont le gestionnaire de focus
   des dialogues `modal.js`, l’état de fraîcheur de pose et le Worker MediaPipe.
-- **MediaPipe versionné localement** (`vendor/mediapipe/0.10.14/`, 24,8 Mo,
-  provenance + sha256 dans `vendor/README.md`) :
+- **MediaPipe versionné localement** (`vendor/mediapipe/1.0.1/`, **29,3 Mo**
+  précachés, provenance + sha256 dans `vendor/README.md`) :
   - `vision_bundle.mjs` (entrée ESM) ;
   - `wasm/vision_wasm_internal.{js,wasm}` (SIMD) ;
   - `wasm/vision_wasm_nosimd_internal.{js,wasm}` ;
-  - `pose_landmarker_lite.task` (modèle).
+  - `pose_landmarker_lite.task` (modèle par défaut).
+
+  > **Migré le 2026-08-28** de 0.10.14 (24,8 Mo) vers 1.0.1 (29,3 Mo). L'API
+  > `PoseLandmarker` est strictement identique entre les deux versions ; le
+  > modèle `lite`, lui, n'a pas changé (sha256 identique). L'ancien dossier
+  > `vendor/mediapipe/0.10.14/` est conservé jusqu'à validation terrain, il
+  > n'est ni référencé ni servi.
+
+### ⚠️ Exception : le modèle « Précis » n'est PAS précaché
+
+Le modèle optionnel `pose_landmarker_full.task` (9,4 Mo) est volontairement
+exclu du précache (voir `SHELL_EXCLUDE` dans `build.js`). Conséquence
+**assumée** :
+
+| Réglage | Premier lancement | Après activation |
+|---|---|---|
+| Équilibré (`lite`, **défaut**) | offline complet | offline complet |
+| Précis (`full`) | **nécessite le réseau** pour télécharger le modèle une fois | offline complet (mis en cache au 1er chargement) |
+
+Il est servi depuis **la même origine** (`vendor/mediapipe/1.0.1/`), jamais
+depuis un CDN. L'offline strict reste donc garanti pour le réglage par défaut ;
+un utilisateur qui active « Précis » hors-ligne devra attendre d'être en ligne
+une première fois. Ce choix évite d'imposer ~9 Mo au premier lancement à tous
+les utilisateurs.
 
 `modules/modes.js` importe le bundle et le WASM depuis `./vendor/...` et charge
 le modèle depuis `./vendor/...` — **plus aucune requête CDN à l'exécution**.
@@ -60,15 +83,16 @@ une garantie d'absence de télémétrie du fournisseur.
   éditer `sw.template.js` puis lancer `npm run build` (CI : `build:check`).
 - **Blobs et réponses privées** : jamais cachés (pas de cache de données
   utilisateur) — c'est voulu.
-- Quota : ~25 Mo de shell + ~25 Mo de vidéos en IndexedDB → bien en-deçà des
-  quotas navigateurs courants ; `QuotaExceededError` d'IndexedDB est gérée.
+- Quota : **~29 Mo** de shell (+ 9,4 Mo si le modèle « Précis » est activé) et
+  ~25 Mo de vidéos en IndexedDB → bien en-deçà des quotas navigateurs
+  courants ; `QuotaExceededError` d'IndexedDB est gérée.
 
 ## Matrice de scénarios
 
 | Scénario | Résultat |
 |---|---|
 | Premier lancement **en ligne** → mode avion ensuite | **Offline complet** (tout est précaché) |
-| **Premier lancement direct hors-ligne** (jamais vu le réseau) | **Offline complet** : shell + modules + MediaPipe précachés → calibration/run fonctionnels |
+| **Premier lancement direct hors-ligne** (jamais vu le réseau) | **Offline complet** en réglage « Équilibré » : shell + modules + MediaPipe précachés → calibration/run fonctionnels. En réglage « Précis », le modèle `full` n'est pas encore en cache : il faudra le réseau une première fois. |
 | Polices hors-ligne | Woff2 locaux précachés (identiques en ligne/offline) |
 | Mise à jour (nouvelle version SW) | `skipWaiting` + purge des vieux caches ; navigation servie depuis `index.html` même si un asset manque |
 | Quota plein pendant l'installation | SW installé quand même ; les assets manquants sont récupérés en ligne à la 1re navigation (runtime cache) |

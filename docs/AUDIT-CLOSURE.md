@@ -1,5 +1,21 @@
 # AUDIT-CLOSURE — ORI-CHALLENGE
 
+> ---
+> ⚠️ **DOCUMENT D'ARCHIVE** — instantané historique, conservé pour la traçabilité.
+> Il décrit l'état du projet **à la date indiquée ci-dessous**, pas l'état actuel.
+> Plusieurs points ont évolué depuis ; **ne pas s'en servir pour décider d'un
+> travail à faire**. Références à jour :
+> - `docs/AUDIT-CAMERA-POSE.md` — audit caméra / pose, correctifs appliqués
+> - `vendor/README.md` — version MediaPipe courante et procédure de mise à jour
+> - `docs/OFFLINE-STATUS.md` — statut offline réel
+> - `.workbuddy-ai/memory/MEMORY.md` — point d'entrée pour les agents
+>
+> En particulier : MediaPipe est passé en **1.0.1** le 2026-08-28 (cet archive
+> peut encore mentionner 0.10.14), et le cache du service worker est calculé
+> automatiquement par `build.js` (plus de « v25 » manuel).
+> ---
+
+
 > Matrice Exigence → Code → Test → Statut. Relie chaque anomalie / exigence du
 > cahier de finalisation à son commit et à sa preuve. Aucun faux ✓ : une ligne
 > n'est « fermée » que si un test exécutable ou une preuve device est documentée.

@@ -740,12 +740,28 @@ l'écran. Le badge 📏 du HUD s'allume quand le corps est assez grand.
    `modules/camera-debug.js`, activé par `?debug=camera`.
 5. ~~**P1-4** (taille du corps) et **P1-5** (exposition)~~ — **FAITS** le
    2026-08-28.
-6. **P2-6** (modèle `full` et migration `tasks-vision` 1.0.1) — **reste à
-   planifier**. Chantier séparé : re-vendoriser bundle ESM + WASM +
-   `.task`, mettre à jour sha256 et empreintes `sw.js`.
+6. ~~**P2-6** (modèle `full` et migration `tasks-vision` 1.0.1)~~ — **FAIT** le
+   2026-08-28. Migration effectuée après vérification que l'API est
+   strictement identique ; modèle `full` disponible en option, à la demande.
+   Détail et tableau comparatif au §5.
 
-**Prochaine étape : validation sur appareil réel** avec `?debug=camera`, avant
-d'envisager P2-6.
+## 7 bis. CE QUI RESTE — et ce qui ne reste pas
+
+**Il ne reste aucun correctif à écrire.** Les six causes sont traitées. Deux
+actions subsistent, qui ne sont pas du développement :
+
+| Action | Nature | Déclencheur |
+|---|---|---|
+| Valider sur appareil réel (iOS Safari, Android Chrome) avec `?debug=camera` | **vérification**, pas du code | Vaiarii |
+| Supprimer `vendor/mediapipe/0.10.14/` (24,8 Mo, non référencé ni servi) | **nettoyage** | après validation, sur demande |
+| Comprendre l'échec de `tests/test-stoprec.js` | **infrastructure** — erreur du shim au chargement du module, avant le code de l'app | à part, sans rapport |
+
+**Piège à éviter :** les §5 et §7 de ce document, ainsi que
+`docs/AUDIT-CLOSURE.md`, `docs/AUDIT-CODE-REEL.md`, `docs/CHANGELOG-FIXES.md`,
+`docs/progress.md` et `docs/CODE-DOCUMENTATION-DELTA.md`, décrivent des états
+passés. Ces trois derniers portent un bandeau « DOCUMENT D'ARCHIVE ». Ne pas
+prendre un plan déjà exécuté pour du travail restant : toujours vérifier
+l'encart de statut en tête du §0 ci-dessus, qui fait foi.
 
 ### Ce que P0-2 + P0-3 changent concrètement
 
@@ -786,12 +802,26 @@ supprimé par ces deux correctifs : il disparaîtra avec P0-1.
 
 | Fichier | Rôle | Actions |
 |---|---|---|
+| Fichier | Rôle | Ce qui a changé |
+|---|---|---|
 | `modules/video.js` | ouverture caméra, fit, miroir, enregistrement | P0-2, P0-3, P1-5 |
 | `modules/transform.js` | transform unique vidéo ↔ écran | P0-1 (`visibleSourceRect`) |
-| `modules/modes.js` | MediaPipe + `buildSignal()` + compteur | P0-1, P1-4 |
+| `modules/modes.js` | MediaPipe + `buildSignal()` + compteur | P0-1, P1-4, P2-6 (choix du modèle) |
+| `modules/pose-worker.js` | worker MediaPipe | P2-6 (chemin du runtime) |
 | `modules/challenge.js` | boucle de calibration, checks | P0-1, P1-4 |
-| `modules/fun.js`, `modules/rythme.js` | mêmes boucles | P0-1, P1-4 |
-| `modules/session-core.js` | attache vidéo, boucles | P0-3 |
-| `styles/app.css:2768-2815, 3051-3075` | boîte 9:16, `object-fit` | vérification |
-| `tests/test-transform.js`, `test-modes-partial.js`, `test-camera-portrait.py` | couverture | à étendre |
-| `tools/camera-geom.js` | script de vérification géométrique (cet audit) | à relancer après tout changement de `resolveCameraFit()`, `computeVideoTransform()` ou du CSS de la boîte 9:16 |
+| `modules/fun.js`, `modules/rythme.js` | mêmes boucles | P0-1 |
+| `modules/camera-debug.js` | overlay `?debug=camera` | §6 (nouveau) |
+| `modules/main.js` | activation du debug | §6 |
+| `modules/storage.js`, `modules/settings.js` | réglage `poseModel` | P2-6 |
+| `build.js` | `MP_VERSION`, `SHELL_EXCLUDE` | P2-6 |
+| `index.template.html` | badge 📏, réglage Qualité d'analyse | P1-4, P2-6 |
+| `styles/feature2.css` | style de l'overlay de debug | §6 (source — `app.css` est généré) |
+| `styles/feature6.css` | `.settings-row--stack` | P2-6 (source) |
+| `sw.template.js` | commentaire de version | P2-6 (source — `sw.js` est généré) |
+| `vendor/mediapipe/1.0.1/` | runtime + modèles | P2-6 |
+| `vendor/README.md` | provenance, sha256, procédure | P2-6 (réécrit) |
+| `tests/test-transform.js` | `visibleSourceRect` | P0-1 (12 assertions) |
+| `tests/test-modes-partial.js` | cadrage par zone visible | P0-1, P1-4 (11 assertions) |
+| `tests/test-camera-portrait.py` | contrat des contraintes | P0-2 (contrat mis à jour) |
+| `tools/camera-geom.js` | vérification géométrique | à relancer après tout changement de `resolveCameraFit()`, `computeVideoTransform()` ou du CSS de la boîte 9:16 |
+| `tools/concat-project.js` | concaténation du projet | régénère `temp/ORI-CHALLENGE-ALL-FILES.txt` |

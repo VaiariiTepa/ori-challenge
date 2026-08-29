@@ -1,5 +1,21 @@
 # AUDIT-CODE-REEL — ORI-CHALLENGE
 
+> ---
+> ⚠️ **DOCUMENT D'ARCHIVE** — instantané historique, conservé pour la traçabilité.
+> Il décrit l'état du projet **à la date indiquée ci-dessous**, pas l'état actuel.
+> Plusieurs points ont évolué depuis ; **ne pas s'en servir pour décider d'un
+> travail à faire**. Références à jour :
+> - `docs/AUDIT-CAMERA-POSE.md` — audit caméra / pose, correctifs appliqués
+> - `vendor/README.md` — version MediaPipe courante et procédure de mise à jour
+> - `docs/OFFLINE-STATUS.md` — statut offline réel
+> - `.workbuddy-ai/memory/MEMORY.md` — point d'entrée pour les agents
+>
+> En particulier : MediaPipe est passé en **1.0.1** le 2026-08-28 (cet archive
+> peut encore mentionner 0.10.14), et le cache du service worker est calculé
+> automatiquement par `build.js` (plus de « v25 » manuel).
+> ---
+
+
 > Audit code-level réalisé sur le code réellement exécuté (pas la doc, pas les
 > commentaires). Cartographie + matrice d'anomalies. Dernière mise à jour :
 > 2026-08-06 (passe audit P0/P1/P2).
