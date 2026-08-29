@@ -53,6 +53,11 @@ MediaPipe → comptage → résultat + replay vidéo.
   réel pour chaque combinaison source × boîte écran. À relancer après toute
   modification de `resolveCameraFit()`, `computeVideoTransform()` ou du CSS de
   la boîte 9:16.
+- **`tools/concat-project.js`** — `node tools/concat-project.js [--out f]
+  [--note "…"]`. Régénère `temp/ORI-CHALLENGE-ALL-FILES.txt`, la vue complète
+  du projet en un seul fichier (index + contenu de chaque fichier texte).
+  Les binaires sont listés mais jamais concaténés. Le fichier généré reste
+  dans `temp/` (gitignoré) ; seul le script est versionné.
 - `build.js` — génère `index.html`, `sw.js`, `styles/app.css` depuis les
   templates. **Ne pas éditer les fichiers générés**, ils sont écrasés.
 - `temp/` (gitignoré) = brouillon. Rien d'important ne doit y rester.
