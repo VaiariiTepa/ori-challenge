@@ -1,5 +1,7 @@
-/* Worker MediaPipe : l'inférence vidéo ne bloque plus le thread de l'interface. */
-import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/0.10.14/vision_bundle.mjs';
+/* Worker MediaPipe : l'inférence vidéo ne bloque plus le thread de l'interface.
+   Version du runtime à garder alignée sur modules/modes.js : l'import statique
+   ne peut pas être interpolé, donc le chemin est en dur dans les deux fichiers. */
+import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/1.0.1/vision_bundle.mjs';
 
 let landmarker = null;
 

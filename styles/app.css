@@ -3896,6 +3896,27 @@ body::before {
   font-size: 14px;
 }
 
+/* Rangée « Qualité d'analyse » : libellé + sous-titre au-dessus du groupe de
+   pastilles, car deux pastilles côte à côte ne tiennent pas dans la largeur
+   restante d'une rangée classique (titre à gauche, contrôle à droite). */
+.settings-row--stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-sm);
+}
+
+.settings-row--stack .pill-group {
+  justify-content: flex-start;
+}
+
+.settings-row--stack .config-row-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
 .settings-btns {
   display: flex;
   gap: var(--space-sm);

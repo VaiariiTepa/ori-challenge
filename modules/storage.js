@@ -369,8 +369,14 @@ const DEFAULT_SETTINGS = {
   reducedMotion: false,
   musicVolume: 0.9,
   effectsVolume: 1,
-  palette: 'hibiscus'
+  palette: 'hibiscus',
+  // Modèle de pose : 'lite' (précaché, défaut) ou 'full' (plus précis,
+  // ~9,4 Mo téléchargés à la demande puis mis en cache).
+  poseModel: 'lite'
 };
+
+// Valeurs admises pour poseModel — toute autre valeur retombe sur 'lite'.
+const KNOWN_POSE_MODELS = ['lite', 'full'];
 
 const KNOWN_PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
 
@@ -378,6 +384,7 @@ function getSettings() {
   const merged = { ...DEFAULT_SETTINGS, ...(get(KEYS.settings, {})) };
   delete merged.durationRecord;
   if (!KNOWN_PALETTES.includes(merged.palette)) merged.palette = 'hibiscus';
+  if (!KNOWN_POSE_MODELS.includes(merged.poseModel)) merged.poseModel = 'lite';
   return merged;
 }
 

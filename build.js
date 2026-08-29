@@ -50,6 +50,18 @@ const STATIC_SHELL = [
   './favicon.ico'
 ];
 
+// Version MediaPipe vendorisée (source unique de vérité côté build).
+// À garder alignée sur modules/modes.js et modules/pose-worker.js.
+const MP_VERSION = '1.0.1';
+const MP_DIR = `vendor/mediapipe/${MP_VERSION}`;
+
+// Présents sur le serveur mais VOLONTAIREMENT HORS du précache : ils
+// alourdiraient le premier lancement (~9 Mo) pour un usage minoritaire. Ils
+// sont servis depuis la même origine (pas de CDN) et mis en cache par le
+// service worker lors de leur premier chargement, donc l'offline reste réel
+// après activation. Voir docs/AUDIT-CAMERA-POSE.md §P2-6.
+const SHELL_EXCLUDE = [`./${MP_DIR}/pose_landmarker_full.task`];
+
 function readdirSafe(p) {
   return readdirSync(p, { withFileTypes: true })
     .filter((d) => d.isFile())
@@ -73,10 +85,10 @@ function contentHash(indexHtmlFinal) {
   }
   // MediaPipe vendored : le contenu des binaires fait partie de l'empreinte
   // (un bump vendor = nouvelle version de cache automatique).
-  const wasmDir = join(ROOT, 'vendor/mediapipe/0.10.14');
-  for (const f of readdirSafe(wasmDir).sort()) files.push(`vendor/mediapipe/0.10.14/${f}`);
+  const wasmDir = join(ROOT, MP_DIR);
+  for (const f of readdirSafe(wasmDir).sort()) files.push(`${MP_DIR}/${f}`);
   const wasmSub = join(wasmDir, 'wasm');
-  for (const f of readdirSafe(wasmSub).sort()) files.push(`vendor/mediapipe/0.10.14/wasm/${f}`);
+  for (const f of readdirSafe(wasmSub).sort()) files.push(`${MP_DIR}/wasm/${f}`);
   // Polices vendored + icônes : remplacer un woff2/PNG doit aussi invalider
   // le cache (même règle que vendor/).
   for (const f of readdirSafe(join(ROOT, 'assets/fonts')).sort()) files.push(`assets/fonts/${f}`);
@@ -110,16 +122,20 @@ function buildShell() {
   for (const f of readdirSafe(join(ROOT, 'modules')).filter((f) => f.endsWith('.js')).sort()) {
     shell.push(`./modules/${f}`);
   }
-  const wasmDir = join(ROOT, 'vendor/mediapipe/0.10.14');
-  for (const f of readdirSafe(wasmDir).sort()) shell.push(`./vendor/mediapipe/0.10.14/${f}`);
-  for (const f of readdirSafe(join(wasmDir, 'wasm')).sort()) shell.push(`./vendor/mediapipe/0.10.14/wasm/${f}`);
+  const wasmDir = join(ROOT, MP_DIR);
+  for (const f of readdirSafe(wasmDir).sort()) shell.push(`./${MP_DIR}/${f}`);
+  for (const f of readdirSafe(join(wasmDir, 'wasm')).sort()) shell.push(`./${MP_DIR}/wasm/${f}`);
   // Polices vendored + icônes PWA/OG : précachées pour un offline strict
   // (zéro requête réseau pour l'affichage, icônes dispo en mode avion).
   for (const f of readdirSafe(join(ROOT, 'assets/fonts')).sort()) shell.push(`./assets/fonts/${f}`);
   for (const f of readdirSafe(join(ROOT, 'assets/icons')).filter((f) => f.endsWith('.png')).sort()) {
     shell.push(`./assets/icons/${f}`);
   }
-  return [...new Set(shell)];
+  const excluded = shell.filter((entry) => SHELL_EXCLUDE.includes(entry));
+  if (excluded.length) {
+    console.log(`[build] hors précache (${excluded.length}) : ${excluded.join(', ')}`);
+  }
+  return [...new Set(shell)].filter((entry) => !SHELL_EXCLUDE.includes(entry));
 }
 
 /* ---------- 4. Bundle CSS ---------- */

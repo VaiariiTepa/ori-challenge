@@ -50,6 +50,7 @@ function renderSettings() {
     btn.setAttribute('aria-checked', String(active));
     btn.classList.toggle('active', active);
   });
+  renderPoseModel(s.poseModel);
   setRange('set-music-volume', Number(s.musicVolume ?? 0.9) * 100);
   setRange('set-effects-volume', Number(s.effectsVolume ?? 1) * 100);
   $('#set-name').value = getName();
@@ -78,6 +79,27 @@ function setAdvancedSettings(open) {
   panel.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
   button.innerHTML = `${open ? 'Masquer' : 'Afficher'} les réglages avancés <span aria-hidden="true">${open ? '⌃' : '⌄'}</span>`;
+}
+
+/* ---------- Qualité d'analyse (modèle de pose) ---------- */
+
+// P2-6 : 'lite' est précaché et démarre immédiatement ; 'full' est plus
+// précis mais pèse ~9,4 Mo, téléchargés à la demande puis mis en cache (il
+// est servi depuis la même origine, jamais depuis un CDN).
+const POSE_MODEL_HINTS = {
+  lite: 'Équilibré — modèle précâché, démarrage immédiat',
+  full: 'Précis — ~9 Mo téléchargés une fois, meilleure tenue des poses difficiles'
+};
+
+function renderPoseModel(value) {
+  const model = value === 'full' ? 'full' : 'lite';
+  document.querySelectorAll('#set-pose-model [data-pose-model]').forEach((btn) => {
+    const active = btn.dataset.poseModel === model;
+    btn.setAttribute('aria-checked', String(active));
+    btn.classList.toggle('selected', active);
+  });
+  const hint = $('#set-pose-model-hint');
+  if (hint) hint.textContent = POSE_MODEL_HINTS[model];
 }
 
 function setToggle(id, on) {
@@ -185,6 +207,23 @@ function initSettings() {
   bindToggle('set-dark', (on) => {
     saveSettings({ darkMode: on });
     document.documentElement.dataset.theme = on ? 'dark' : 'light';
+  });
+
+  // Qualité d'analyse : changer de modèle impose de recharger le landmarker,
+  // sinon l'ancien resterait en mémoire jusqu'à la fermeture de la caméra.
+  document.querySelectorAll('#set-pose-model [data-pose-model]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const model = btn.dataset.poseModel === 'full' ? 'full' : 'lite';
+      const previous = getSettings().poseModel;
+      if (previous === model) return;
+      saveSettings({ poseModel: model });
+      renderPoseModel(model);
+      // Événement plutôt qu'import direct de modes.js : évite de charger le
+      // moteur de pose (et ses effets de bord) depuis l'écran de réglages.
+      try {
+        document.dispatchEvent(new CustomEvent('ori-pose-model-changed', { detail: { model } }));
+      } catch { /* DOM facultatif */ }
+    });
   });
 
   $('#set-palettes')?.addEventListener('click', (e) => {

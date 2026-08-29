@@ -587,6 +587,20 @@
         </div>
       </div>
 
+      <div class="config-section">
+        <label class="config-label">Analyse de mouvement</label>
+        <div class="settings-row settings-row--stack">
+          <span class="config-row-text">
+            <span class="config-row-title">Qualité d’analyse</span>
+            <span class="config-row-sub" id="set-pose-model-hint">Équilibré — modèle précâché, démarrage immédiat</span>
+          </span>
+          <div class="pill-group" id="set-pose-model" role="radiogroup" aria-label="Qualité d’analyse">
+            <button class="pill" type="button" role="radio" data-pose-model="lite" aria-checked="true">Équilibré</button>
+            <button class="pill" type="button" role="radio" data-pose-model="full" aria-checked="false">Précis</button>
+          </div>
+        </div>
+      </div>
+
       <button class="settings-advanced-toggle" id="settings-advanced-toggle" type="button" aria-expanded="false" aria-controls="settings-advanced">
         Afficher les réglages avancés <span aria-hidden="true">⌄</span>
       </button>

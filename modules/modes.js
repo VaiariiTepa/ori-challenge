@@ -6,12 +6,19 @@
    3 profils de vitesse, angle face/dos worldLandmarks.
    ============================================================ */
 
-// MediaPipe tasks-vision 0.10.14 versionné LOCALEMENT (vendor/) : bundle ESM,
-// WASM (SIMD + nosimd) et modèle .task précachés par le service worker →
-// offline réel dès le premier lancement (voir vendor/README.md pour la
-// provenance + sha256 et OFFLINE-STATUS.md).
-import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/0.10.14/vision_bundle.mjs';
+// MediaPipe tasks-vision versionné LOCALEMENT (vendor/) : bundle ESM, WASM
+// (SIMD + nosimd) et modèle .task précachés par le service worker → offline
+// réel dès le premier lancement (voir vendor/README.md pour la provenance +
+// sha256, et OFFLINE-STATUS.md).
+//
+// Version du runtime — source unique de vérité, à changer ici et dans
+// pose-worker.js (l'import statique ne peut pas être interpolé).
+// Vérifié le 2026-08-28 : l'API de PoseLandmarker est strictement identique
+// entre 0.10.14 et 1.0.1 (mêmes options, mêmes valeurs par défaut, mêmes
+// types de retour). Voir docs/AUDIT-CAMERA-POSE.md §P2-6.
+import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/1.0.1/vision_bundle.mjs';
 import { video } from './video.js';
+import { getSettings } from './storage.js';
 import { scheduler } from './pose-scheduler.js';
 import { PoseState } from './pose-state.js';
 import { PoseWorkerClient } from './pose-worker-client.js';
@@ -21,8 +28,15 @@ import { setEngineStatus } from './camera-controller.js';
 // (résolue contre modules/modes.js, pas contre la page — un chemin relatif
 // fourni à FilesetResolver serait résolu contre l'URL de la page et casserait
 // l'app dès qu'elle n'est pas servie à la racine de l'origine).
-const VENDOR_BASE = new URL('../vendor/mediapipe/0.10.14/', import.meta.url).href;
-const MODEL_URL = VENDOR_BASE + 'pose_landmarker_lite.task';
+const VENDOR_BASE = new URL('../vendor/mediapipe/1.0.1/', import.meta.url).href;
+// Deux modèles au même format .task (sha256 en vendor/README.md) :
+// - lite : précaché, utilisé par défaut ;
+// - full : ~9,4 Mo, chargé à la demande via le réglage « Qualité d'analyse ».
+export const MODELS = {
+  lite: VENDOR_BASE + 'pose_landmarker_lite.task',
+  full: VENDOR_BASE + 'pose_landmarker_full.task'
+};
+const MODEL_URL = MODELS.lite;
 
 // P2.3 — Seuils MediaPipe explicites centralisés. Ces valeurs sont testées
 // pour des mouvements rapides (ori, danse tahitienne). Point de départ
@@ -249,12 +263,24 @@ function stopDetection() {
   workerErrorsInSession = 0;
 }
 
+/** Modèle effectivement utilisé, d'après le réglage « Qualité d'analyse ». */
+export function currentModelUrl() {
+  try {
+    const wanted = getSettings().poseModel;
+    return MODELS[wanted] || MODELS.lite;
+  } catch { return MODELS.lite; }
+}
+
 function loadModel(onProgress) {
   // P2.F : mémorise la promesse → jamais deux chargements concurrents.
   if (landmarker || workerClient) return Promise.resolve(landmarker || workerClient);
   if (loadPromise) return loadPromise;
   setEngineStatus('loading');
   if (onProgress) onProgress('Chargement du modèle…');
+  // P2-6 : le modèle est choisi au chargement. Un changement de réglage doit
+  // donc être suivi d'un stopDetection() pour forcer le rechargement — sinon
+  // l'ancien modèle resterait en mémoire jusqu'à la fermeture de la caméra.
+  const modelUrl = currentModelUrl();
   loadPromise = (async () => {
     try {
       // Essayer d'abord le worker vidéo
@@ -263,7 +289,7 @@ function loadModel(onProgress) {
           let client;
           client = new PoseWorkerClient({
             wasmUrl: VENDOR_BASE + 'wasm/',
-            modelUrl: MODEL_URL,
+            modelUrl: modelUrl,
             onResult: (data) => {
               // §6.1 : métriques worker — le round-trip (envoi → résultat) est
               // enregistré comme coût d'inférence (p50/p95), une seule à la fois.
@@ -303,7 +329,7 @@ function loadModel(onProgress) {
       try {
         landmarker = await PoseLandmarker.createFromOptions(fileset, {
           baseOptions: {
-            modelAssetPath: MODEL_URL,
+            modelAssetPath: modelUrl,
             delegate: 'GPU'
           },
           runningMode: 'VIDEO',
@@ -315,7 +341,7 @@ function loadModel(onProgress) {
       } catch {
         landmarker = await PoseLandmarker.createFromOptions(fileset, {
           baseOptions: {
-            modelAssetPath: MODEL_URL,
+            modelAssetPath: modelUrl,
             delegate: 'CPU'
           },
           runningMode: 'VIDEO',
@@ -399,6 +425,10 @@ document.addEventListener('ori-pose-reset', () => {
   poseState.clear();
   scheduler.reset();
 });
+// P2-6 : le réglage « Qualité d'analyse » change de modèle. Il faut décharger
+// le landmarker courant, sinon l'ancien modèle resterait en mémoire jusqu'à
+// la fermeture de la caméra et le réglage semblerait sans effet.
+document.addEventListener('ori-pose-model-changed', () => stopDetection());
 
 /* ---------- Signal fa'arapu (hanches) ---------- */
 

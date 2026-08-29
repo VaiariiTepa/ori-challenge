@@ -6,11 +6,14 @@
    Stratégie cache-first pour TOUT le shell, y compris MediaPipe.
    OFFLINE RÉEL DÈS LE PREMIER LANCEMENT (voir OFFLINE-STATUS.md) :
    - shell + styles + modules JS locaux : précachés (cache-first) ;
-   - MediaPipe versionné localement dans vendor/mediapipe/0.10.14/
-     (bundle ESM + WASM SIMD/nosimd + modèle pose_landmarker_lite.task,
-     provenance + sha256 dans vendor/README.md) → plus AUCUNE dépendance
-     runtime au CDN → calibration/run fonctionnent hors-ligne dès la 1re
-     installation ;
+   - MediaPipe versionné localement dans vendor/mediapipe/<version>/
+     (bundle ESM + WASM SIMD/nosimd + modèle .task, provenance + sha256
+     dans vendor/README.md ; la version courante est définie par MP_VERSION
+     dans build.js) → plus AUCUNE dépendance runtime au CDN →
+     calibration/run fonctionnent hors-ligne dès la 1re installation ;
+     Note : le modèle optionnel pose_landmarker_full.task est servi depuis
+     la même origine mais volontairement HORS précache (voir build.js,
+     SHELL_EXCLUDE) — il est mis en cache à son premier chargement ;
    - Polices vendored dans assets/fonts/ (Archivo + JetBrains Mono,
      2026-08-15) : précachées comme le reste du shell → zéro requête
      réseau pour l'affichage (vie privée + offline strict).
@@ -22,7 +25,7 @@
 // modification d'un module/CSS/HTML change ce hash → nouveau cache →
 // les caches obsolètes sont purgés à l'activation. Plus jamais de
 // bump manuel « v25 ».
-const CACHE = 'ori-challenge-vebb2c669c5';
+const CACHE = 'ori-challenge-vd8056c7985';
 const SHELL = [
   './',
   './index.html',
@@ -65,12 +68,12 @@ const SHELL = [
   './modules/video.js',
   './modules/views.js',
   './modules/visibility-pause.js',
-  './vendor/mediapipe/0.10.14/pose_landmarker_lite.task',
-  './vendor/mediapipe/0.10.14/vision_bundle.mjs',
-  './vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.js',
-  './vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.wasm',
-  './vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.js',
-  './vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.wasm',
+  './vendor/mediapipe/1.0.1/pose_landmarker_lite.task',
+  './vendor/mediapipe/1.0.1/vision_bundle.mjs',
+  './vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.js',
+  './vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.wasm',
+  './vendor/mediapipe/1.0.1/wasm/vision_wasm_nosimd_internal.js',
+  './vendor/mediapipe/1.0.1/wasm/vision_wasm_nosimd_internal.wasm',
   './assets/fonts/archivo-latin-ext.woff2',
   './assets/fonts/archivo-latin.woff2',
   './assets/fonts/fonts.css',
