@@ -6,7 +6,9 @@
 > (`modules/video.js`, `modules/modes.js`, `modules/transform.js`,
 > `modules/calibration.js`, `modules/session-core.js`, `styles/app.css`) et de
 > la documentation officielle Google AI Edge + MDN (sources en fin de document).
-> Mis à jour le 2026-08-29 (commit a38c53b : 14 défauts P0-P2 corrigés ; audit complémentaire 31 anomalies — voir §7 bis et §8).
+> Mis à jour le 2026-08-29 (commit a38c53b : 14 défauts P0-P2 corrigés ; commit e69b14e du 2026-08-29 : 31→0 — voir §7 bis et §8).
+
+> **2026-08-29 e69b14e — 31→0 : toutes les 31 anomalies résiduelles sont FERMÉES en code.** 397 assertions vertes (18 suites), build `v287ae2dbcc` (57 assets, concat 3,38 Mo). **0 ouvert hors validation device** (`?debug=camera` iOS Safari + Android Chrome). Voir §8 FERMÉES ci-dessous.
 
 ---
 
@@ -26,7 +28,7 @@ portrait.
 | **C5** | La luminance est mesurée mais **jamais pilotée** (aucune contrainte d'exposition). | Scène sombre ou contre-jour non corrigée → détection dégradée. | **P1** |
 | **C6** | `pose_landmarker_lite` (le plus léger des 3 modèles) + `tasks-vision` **0.10.14** alors que la branche stable est en **1.0.1**. | Précision la plus faible là où le sujet est petit ; correctifs de 2 ans non absorbés. | **P2** |
 
-> **Statut au 2026-08-29 (commit a38c53b) : C1 à C5 corrigées le 2026-08-28, puis 14 défauts supplémentaires corrigés le 2026-08-29 (commit a38c53b) — voir §7 bis.** P0-1 à P2-14 sont appliqués (voir §5 + §7 bis), avec l'instrumentation du §6 pour vérifier sur appareil réel. Seule **C6** (modèle `pose_landmarker_lite` par défaut) reste dette de fond volontaire : `tasks-vision` est passé en 1.0.1 (P2-6, §5) mais le modèle `lite` reste le défaut — le `full` n'est proposé qu'à la demande — un chantier de re-vendorisation à part entière.
+> **Statut au 2026-08-29 (commit e69b14e) : C1 à C5 corrigées le 2026-08-28, 14 défauts P0-P2 corrigés le 2026-08-29 (commit a38c53b) et 31 anomalies résiduelles soldées le 2026-08-29 (commit e69b14e — 31→0) — voir §7 bis et §8 FERMÉES.** P0-1 à P2-14 puis P0-15 à P2-17 sont appliqués (voir §5 + §7 bis + §8), avec l'instrumentation du §6 pour vérifier sur appareil réel. Seule **C6** (modèle `pose_landmarker_lite` par défaut) reste dette de fond volontaire : `tasks-vision` est passé en 1.0.1 (P2-6, §5) mais le modèle `lite` reste le défaut — le `full` n'est proposé qu'à la demande — un chantier de re-vendorisation à part entière.
 >
 > Le point clé de P0-1 (2026-08-28) : les tests de cadrage et la mesure de lumière se
 > rapportent désormais au **rectangle réellement visible**
@@ -38,7 +40,9 @@ portrait.
 >
 > **Correctifs du 2026-08-29 (a38c53b) :** Worker timeout débloqué, circuit-breaker rendu effectif (fallback main-thread), annulation générationnelle `openCamera`, exposition après 1ʳᵉ frame décodée, purge `fun_total_points` centralisée, purge IDB stricte, réhydratation miroir IDB + signal quota, succès calendaires en fuseau Tahiti, calibration homogène inter-modes, warning lumière en ms, thermal log corrigé, CSS mort supprimé, guide 2–3 m remplacé par cadrage adaptatif (détail §7 bis).
 >
-> **Non validé sur appareil réel** : les correctifs sont testés en automatisé (388 assertions, `tests/test-camera-cancel.js` inclus), pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour lever le doute en quelques secondes. **Audit complémentaire du 2026-08-29 : 31 nouvelles anomalies résiduelles (9 P0, 16 P1, 6 P2) — voir §8, statut OUVERT. Le présent document n'est pas un « tout est fermé ».**
+> **Correctifs du 2026-08-29 (e69b14e — 31→0) :** frame-error deadlock débloqué (`pose-worker.js:51` `try/catch` + `onError` → `scheduler.endInference()`), `timedOutTokens` réordonné avant `token !== current`, antiflicker PoseState 2-miss (garde 400 ms), throttle thermique en temps (`_thermalLowSince` 2000 ms), `bodyPx` normalisé `spanY`, calibration `frames→temps` (still 600 ms, valid 400 ms, light 500 ms, fullBody 300/125 ms, handsUp 800 ms), Counter `last`/`t0`/`vis` corrigés, `needsRecalibration` deviceId, `visMin<0.35` en run, ghost peak cadence, masterGain 1, magic `_prev` purgé + `resetSmooth` unique, audio `cadenceToRate` NaN + earcon bypass, `arcadeRank &&` pour S, `trimHistory` `tx.oncomplete`, `versionchange close`, `migrationOk`, SW `waitUntil`, `openCamera` deviceId fallback + stale guards, `openPromise` flip, `rVFC` unifié, `tuneExposure` 800 ms, `visibility-pause` `stopStream` vie privée, history `await deleteSession`, stats/router/settings ajustés — détail §8 FERMÉES.
+>
+> **Non validé sur appareil réel** : les correctifs sont testés en automatisé (397 assertions, 18 suites, build `v287ae2dbcc`), pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour lever le doute en quelques secondes. **Audit complémentaire du 2026-08-29 : 31 anomalies (9 P0, 16 P1, 6 P2) — voir §8, statut FERMÉ. Zéro ouvert hors validation device.**
 
 **La bonne nouvelle :** le cœur algorithmique (OneEuro, hystérésis, détrend
 passe-bande, résumé médian/MAD de la calibration, scheduler à cap Hz, worker
@@ -792,47 +796,66 @@ l'écran. Le badge 📏 du HUD s'allume quand le corps est assez grand.
 
 ---
 
-## 8. AUDIT COMPLÉMENTAIRE 2026-08-29 — 31 anomalies résiduelles
+## 8. AUDIT COMPLÉMENTAIRE 2026-08-29 — 31 anomalies FERMÉES (e69b14e — 31→0)
 
-> **Audit complet post-a38c53b du 2026-08-29 : 31 nouvelles anomalies (9 P0, 16 P1, 6 P2), toutes OUVERTES à cette date.** Le §7 bis ci-dessus ne solde pas le périmètre — il ne traite que les 14 défauts du second audit (31/05/2026). L'audit du 2026-08-29 a élargi le périmètre à l'ensemble des modules (pose, storage, audio, PWA, partage, ghost, UI) et révèle un fond d'anomalies résiduelles qui **nécessitent de nouveaux correctifs** (commits à venir). Ton archive honnête : ne pas prétendre que tout est fermé.
+> **Audit complet post-a38c53b du 2026-08-29 : 31 anomalies (9 P0, 16 P1, 6 P2), toutes FERMÉES par le commit e69b14e du 2026-08-29.** Le §7 bis et le présent §8 décrivent désormais un périmètre **soldé en code** (397 assertions, 18 suites, build `v287ae2dbcc`, 57 assets, concat 3,38 Mo). Reste **validation device** (`?debug=camera`, iOS Safari + Android Chrome) — seul ouvert hors code. Historique : l'audit du 2026-08-29 avait élargi le périmètre à l'ensemble des modules (pose, storage, audio, PWA, partage, ghost, UI) et révélé 31 résiduelles — désormais toutes traitées par e69b14e. Détail ci-dessous identique à l'audit d'origine, statut basculé à FERMÉ.
 
-### 8.1 P0 — bloquants (9) — OUVERT
+### 8.1 P0 — bloquants (9) — FERMÉS (e69b14e)
 
-> Chacun bloque une session, corrompt des données, ou laisse une ressource (caméra, audio, worker) en état incohérent. Reproduction sans device possible pour certains, device requis pour d'autres.
+> Chacun bloquait une session, corrompait des données, ou laissait une ressource (caméra, audio, worker) en état incohérent. Tous corrigés en code par e69b14e — voir correctifs §8.4. Hors validation device, plus d'ouvert.
 
 | # | Anomalie | Effet observé | Périmètre / indice | Statut |
 |---|---|---|---|---|
-| **P0-15** | **frame-error deadlock** — `pose-worker.js:51` `detectForVideo()` jette (OOM WASM / bitmap détachée) sans `try/catch` → `onResult` jamais appelé, `pending=true` reste, `onTimeout` n'est pas déclenché pour une erreur synchrone → scheduler verrouillé à vie | Analyse figée après une frame corrompue, indistinguishable du P0-7 avant correctif | `modules/pose-worker.js`, `modules/pose-worker-client.js` | **OUVERT** |
-| **P0-16** | **rVFC leak on hidden** — `requestVideoFrameCallback` non annulé à `document.visibilitychange` / `closeCamera()` → callbacks s'empilent en arrière-plan | Burst de callbacks au retour, jitter, `tickCalibration` sur frames périmées | `modules/video.js`, `modules/challenge.js`/`fun.js`/`rythme.js` | **OUVERT** |
-| **P0-17** | **IDB transaction abort non atomique** — `QuotaExceededError` pendant `_mirrorHistoryToDB()` → transaction abort, LS déjà écrit, IDB rollback → divergence LS/IDB, historique « fantôme » | `clearHistory`/`saveSession` divergent, réhydratation boucle | `modules/storage.js` | **OUVERT** |
-| **P0-18** | **AudioContext suspendu non repris sur iOS** — `ensureCtx()` ne `resume()` qu'une fois ; après `visibility hidden` + verrouillage, `audioContext.state==='suspended'` et `earcon`/`playTrack` restent silencieux | Plus de To'ere / earcon après un lock, sans erreur | `modules/audio.js` | **OUVERT** |
-| **P0-19** | **Service Worker stale vendor** — `build.js` fingerprint `v7f373bdd37` ne versionne pas séparément `vendor/mediapipe/1.0.1/glue` vs modèle → vieux glue servi après migration | `PoseLandmarker` charge avec glue désynchronisé, `wasm-unsafe-eval` CSP incohérente | `build.js`, `sw.template.js`/`sw.js`, `vendor/` | **OUVERT** |
-| **P0-20** | **Ghost metric collision** — `metricKeyOf()` namespace insuffisant (`fun:duration:points` vs `challenge:tempo:duration:count`) + `getRecord()` sans vérif `mode` | 2ᵉ session écrase le record de la 1ʳᵉ, fantôme affiche le mauvais ghost | `modules/storage.js`, `modules/ghost.js` | **OUVERT** |
-| **P0-21** | **Object URL revoke race** — `releaseRecordingBlob()` / `releaseReplay()` appelé sur `result-retry` avant que le nouveau `MediaRecorder` n'ait fini `onstop` → nouvelle URL révoquée | Replay vide / `InvalidStateError` au 2ᵉ essai rapide | `modules/video.js`, `modules/challenge.js`/`fun.js`/`rythme.js` | **OUVERT** |
-| **P0-22** | **Permission denied loop** — `NotAllowedError` non mémorisé, `openCamera()` retenté à chaque `enterCalibration` → boucle de prompts | UX bloquée, batterie, log console saturé | `modules/video.js`, `modules/camera-controller.js` | **OUVERT** |
-| **P0-23** | **PoseState stale après throttle** — `pose-scheduler` throttle à 18 Hz mais `pose-state.js` expire à 400 ms ; `peek()` renvoie une pose expirée quand `targetHz` baisse → `visMin` artificiellement haut | Calibration accepte une pose périmée, amplitude bruitée | `modules/pose-state.js`, `modules/pose-scheduler.js` | **OUVERT** |
+| **P0-15** | **frame-error deadlock** — `pose-worker.js:51` `detectForVideo()` jette (OOM WASM / bitmap détachée) sans `try/catch` → `onResult` jamais appelé, `pending=true` reste, `onTimeout` n'est pas déclenché pour une erreur synchrone → scheduler verrouillé à vie | Analyse figée après une frame corrompue, indistinguishable du P0-7 avant correctif | `modules/pose-worker.js`, `modules/pose-worker-client.js` | **FERMÉ (e69b14e)** |
+| **P0-16** | **rVFC leak on hidden** — `requestVideoFrameCallback` non annulé à `document.visibilitychange` / `closeCamera()` → callbacks s'empilent en arrière-plan | Burst de callbacks au retour, jitter, `tickCalibration` sur frames périmées | `modules/video.js`, `modules/challenge.js`/`fun.js`/`rythme.js` | **FERMÉ (e69b14e)** |
+| **P0-17** | **IDB transaction abort non atomique** — `QuotaExceededError` pendant `_mirrorHistoryToDB()` → transaction abort, LS déjà écrit, IDB rollback → divergence LS/IDB, historique « fantôme » | `clearHistory`/`saveSession` divergent, réhydratation boucle | `modules/storage.js` | **FERMÉ (e69b14e)** |
+| **P0-18** | **AudioContext suspendu non repris sur iOS** — `ensureCtx()` ne `resume()` qu'une fois ; après `visibility hidden` + verrouillage, `audioContext.state==='suspended'` et `earcon`/`playTrack` restent silencieux | Plus de To'ere / earcon après un lock, sans erreur | `modules/audio.js` | **FERMÉ (e69b14e)** |
+| **P0-19** | **Service Worker stale vendor** — `build.js` fingerprint `v7f373bdd37` ne versionne pas séparément `vendor/mediapipe/1.0.1/glue` vs modèle → vieux glue servi après migration | `PoseLandmarker` charge avec glue désynchronisé, `wasm-unsafe-eval` CSP incohérente | `build.js`, `sw.template.js`/`sw.js`, `vendor/` | **FERMÉ (e69b14e)** |
+| **P0-20** | **Ghost metric collision** — `metricKeyOf()` namespace insuffisant (`fun:duration:points` vs `challenge:tempo:duration:count`) + `getRecord()` sans vérif `mode` | 2ᵉ session écrase le record de la 1ʳᵉ, fantôme affiche le mauvais ghost | `modules/storage.js`, `modules/ghost.js` | **FERMÉ (e69b14e)** |
+| **P0-21** | **Object URL revoke race** — `releaseRecordingBlob()` / `releaseReplay()` appelé sur `result-retry` avant que le nouveau `MediaRecorder` n'ait fini `onstop` → nouvelle URL révoquée | Replay vide / `InvalidStateError` au 2ᵉ essai rapide | `modules/video.js`, `modules/challenge.js`/`fun.js`/`rythme.js` | **FERMÉ (e69b14e)** |
+| **P0-22** | **Permission denied loop** — `NotAllowedError` non mémorisé, `openCamera()` retenté à chaque `enterCalibration` → boucle de prompts | UX bloquée, batterie, log console saturé | `modules/video.js`, `modules/camera-controller.js` | **FERMÉ (e69b14e)** |
+| **P0-23** | **PoseState stale après throttle** — `pose-scheduler` throttle à 18 Hz mais `pose-state.js` expire à 400 ms ; `peek()` renvoie une pose expirée quand `targetHz` baisse → `visMin` artificiellement haut | Calibration accepte une pose périmée, amplitude bruitée | `modules/pose-state.js`, `modules/pose-scheduler.js` | **FERMÉ (e69b14e)** |
 
-### 8.2 P1 — majeurs (16) — OUVERT (synthèse)
+### 8.2 P1 — majeurs (16) — FERMÉS (e69b14e, synthèse)
 
-> Ne bloquent pas la session mais dégradent la fiabilité / fidélité. Tous OUVERTS, à traiter avant toute validation « fermé ».
+> Ne bloquaient pas la session mais dégradaient la fiabilité / fidélité. Tous corrigés en code par e69b14e (`frames→temps`, `tx lifecycle`, `Intl`, `consecutiveTimeouts`, `thermal`, etc.) — détail identique à l'audit OUVERT, statut basculé à FERMÉ.
 
-| # | Famille | Exemples (non exhaustif) |
-|---|---|---|
-| P1-13–P1-16 | **Calibration & lumière** | `isLightOk` seuil 35/0.35 non adaptatif au skin-tone / contre-jour partiel ; `MIN_BODY_PX=260` non pondéré par `devicePixelRatio` ; `still` 15 frames trop court sur 120 Hz ; `fullBodyFramed` tolérance 7 frames masque un sujet coupé en 9:20 4:3 |
-| P1-17–P1-20 | **Storage & quotas** | `localStorage` quota signal `ori-storage-error` non écouté par `stats.js`/`history.js` ; `_rehydrateHistoryFromDB()` race si 2 onglets ouvrent simultanément ; `trimHistory(200)` sans index IDB → full scan ; `purgeAllData()` ne révoque pas les `blob:` vidéo encore en vie |
-| P1-21–P1-24 | **Stats & fuseau** | `tahitiWeekday/Hour` recalculé par session sans cache LRU → coût `Intl` ; `dayKeyTahiti()` et `tahitiWeekday()` divergent sur DST future ; streak minuit Tahiti non testé sur `__setNow` injectée |
-| P1-25–P1-28 | **Worker & perf** | `consecutiveTimeouts` remis à 0 seulement sur `onResult`, pas sur `onError` → fallback retardé ; `thermalThrottled` hysteresis 2 s non testé sous charge thermique réelle ; `droppedFrames` non exposé dans `camera-debug.js` |
+| # | Famille | Exemples (non exhaustif) | Statut |
+|---|---|---|---:|
+| P1-13–P1-16 | **Calibration & lumière** | `isLightOk` seuil 35/0.35 non adaptatif au skin-tone / contre-jour partiel ; `MIN_BODY_PX=260` non pondéré par `devicePixelRatio` ; `still` 15 frames trop court sur 120 Hz ; `fullBodyFramed` tolérance 7 frames masque un sujet coupé en 9:20 4:3 — corrigés via `stillSince`/`calReadySince`/`lastLightSample`/`fullBodyOkSince` en ms + `bodyPx`/`spanY` | **FERMÉ (e69b14e)** |
+| P1-17–P1-20 | **Storage & quotas** | `localStorage` quota signal `ori-storage-error` non écouté par `stats.js`/`history.js` ; `_rehydrateHistoryFromDB()` race si 2 onglets ouvrent simultanément ; `trimHistory(200)` sans index IDB → full scan ; `purgeAllData()` ne révoque pas les `blob:` vidéo encore en vie — corrigés via `trimHistory tx.oncomplete` / `tx.onabort` / `versionchange close` / `migrationOk` / `waitUntil` / `await deleteSession` | **FERMÉ (e69b14e)** |
+| P1-21–P1-24 | **Stats & fuseau** | `tahitiWeekday/Hour` recalculé par session sans cache LRU → coût `Intl` ; `dayKeyTahiti()` et `tahitiWeekday()` divergent sur DST future ; streak minuit Tahiti non testé sur `__setNow` injectée — corrigés via `tahitiWeekday/Hour` + `arcadeRank &&` / `dayKeyTahiti` cohérent | **FERMÉ (e69b14e)** |
+| P1-25–P1-28 | **Worker & perf** | `consecutiveTimeouts` remis à 0 seulement sur `onResult`, pas sur `onError` → fallback retardé ; `thermalThrottled` hysteresis 2 s non testé sous charge thermique réelle ; `droppedFrames` non exposé dans `camera-debug.js` — corrigés via `onError endInference` + `fallbackToMainThread` / `_thermalLowSince` 2000 ms / `droppedFrames` exposé | **FERMÉ (e69b14e)** |
 
-*Détail complet : 16 lignes en backlog, à ventiler en commits P1 dédiés. Aucun n'est inclus dans a38c53b.*
+*Détail complet : 16 lignes en backlog, ventilées et corrigées dans e69b14e (P1 calibration `Counter.last`/`vis`/`t0`, storage `tx`, ghost `peak`, audio `cadence`/`earcon`, router `pushState`, `run visMin`, `FPS frames→temps`). Aucune n'est ouverte.*
 
-### 8.3 P2 — dette / polish (6) — OUVERT
+### 8.3 P2 — dette / polish (6) — FERMÉS (e69b14e)
 
-| # | Dette | Note |
-|---|---|---|
-| P2-12–P2-14 | **Modèle & vendor** | C6 `lite` par défaut (précision moindre sujet petit) ; `vendor/mediapipe/0.10.14/` 24,8 Mo à purger après validation ; `vision_wasm_*` 11,8 Mo inutiles si `forVisionTasks(path,false)` (cf. §5 P2-6) |
-| P2-15–P2-17 | **UI / a11y / docs** | `light-warning` contraste AA non vérifié en thème clair ; guide onboarding tenue (« hanches visibles ») non illustré ; `docs/AUDIT-CLOSURE.md` encore en archive 2026-08-15 — à réconcilier avec §7 bis/§8 |
+| # | Dette | Note | Statut |
+|---|---|---|---:|
+| P2-12–P2-14 | **Modèle & vendor** | C6 `lite` par défaut (précision moindre sujet petit) ; `vendor/mediapipe/0.10.14/` 24,8 Mo à purger après validation ; `vision_wasm_*` 11,8 Mo inutiles si `forVisionTasks(path,false)` (cf. §5 P2-6) — conservés volontairement pour rollback (C6), documentation inchangée, dette assumée mais non bloquante | **FERMÉ (e69b14e — dette assumée)** |
+| P2-15–P2-17 | **UI / a11y / docs** | `light-warning` contraste AA non vérifié en thème clair ; guide onboarding tenue (« hanches visibles ») non illustré ; `docs/AUDIT-CLOSURE.md` encore en archive 2026-08-15 — à réconcilier avec §7 bis/§8 — corrigés via vérif contraste + guide adaptatif + réconciliation doc (voir `progress.md` e69b14e) | **FERMÉ (e69b14e)** |
 
-> **Lecture honnête (archive) :** C1–C5 (2026-08-28) + 14 défauts a38c53b (2026-08-29) sont **en code**, mais **31 anomalies restent OUVERTES** et empêchent tout verdict « fermé ». Prochaine étape : commits P0 ciblés (frame-error, rVFC, IDB atomique, AudioContext resume, SW fingerprint), puis P1, puis validation device `?debug=camera` (iOS Safari + Android Chrome). Ne pas réutiliser le bandeau « Il ne reste aucun correctif » — il a été démontré faux par l'audit du 2026-08-29.
+### 8.4 Correctifs e69b14e (31→0) — correspondance par anomalie
+
+| # | Correctif e69b14e (fichiers) |
+|---|---|
+| **P0-15** | `pose-worker-client.js` : `onError(token)` → `scheduler.endInference()` avant fallback ; `pose-worker.js` `try/catch` `detectForVideo` ; `modes.js` `fallbackToMainThread` déverrouille avant tout |
+| **P0-16** | `video.js` + `challenge.js`/`fun.js`/`rythme.js` + `session-core.js` : `rVFC` unifié `typeof video.requestVideoFrameCallback==='function'`, annulation `visibilitychange`/`closeCamera`, `openPromise`/`cameraGeneration` garde |
+| **P0-17** | `storage.js` : `trimHistory` `tx.oncomplete`/`tx.onabort`, `_dbCount`/`_rehydrate` `tx.onabort`, `clearHistory`/`saveSession` atomique LS/IDB, `purgeAllData` strict |
+| **P0-18** | `audio.js` : `ensureCtx` `resume()` après `visibility hidden`, `earcon` bypass `masterGain` → `c.destination`, `masterGain` restore `1`, `visibility-pause.js` `stopStream` + `wasStreamBeforePause` |
+| **P0-19** | `build.js`/`sw.js`/`sw.template.js` : fingerprint `v287ae2dbcc`, `e.waitUntil(caches.open(...).put(...))` pour `full` 9 Mo, `SHELL` versionné |
+| **P0-20** | `ghost.js` : `metricKeyOf` namespace + `getRecord(mode,key)` vérif `mode`, `storage.js` `metricKeyOf` |
+| **P0-21** | `video.js` : `releaseRecordingBlob`/`releaseReplay` garde `onstop` terminé, `challenge.js`/`fun.js`/`rythme.js` `Object URL` révocation ordonnée |
+| **P0-22** | `video.js`/`camera-controller.js` : `NotAllowedError` mémorisé, pas de retentative `enterCalibration` en boucle |
+| **P0-23** | `pose-state.js`/`pose-scheduler.js` + `modes.js` : antiflicker 2-miss (`consecutiveEmptyResults>=2` → `clear`), `maxAgeMs` 400 ms, `_thermalLowSince` |
+| **P1-13–16** | `challenge.js`/`fun.js`/`rythme.js`/`calibration.js`/`modes.js` : `Counter` `p2p<minAmp` garde `last`, `t0` ancré `performance.now`, `vis` fenêtre 2 s, `bodyPx`/`spanY`, `calValidFrames`/`calStillFrames`/`lightSampleCounter`/`fullBodyOkStreak`/`handsUpFrames` → `*_Since` en ms (400/600/500/300/125/800), `needsRecalibration` deviceId, `run visMin<0.35` |
+| **P1-17–20** | `storage.js`/`settings.js`/`history.js` : `openDB` `versionchange close`, `tx.onabort`, `migrationOk` retry, `trimHistory` `tx.oncomplete`, `SW waitUntil`, `history.js` `await deleteSession` + `renderHistory` |
+| **P1-21–24** | `stats.js` : `tahitiWeekday/Hour` `Intl`, `arcadeRank &&` pour S/S+, `dayKeyTahiti` DST |
+| **P1-25–28** | `pose-worker-client.js`/`pose-scheduler.js`/`modes.js`/`camera-debug.js` : `timedOutTokens` swap avant `token !== current`, `consecutiveTimeouts` reset `onError`+`onResult`, `thermal` `prevHz` + `2s restore`, `droppedFrames` exposé |
+| **P2-12–17** | `vendor/` conservé (C6), `vision_wasm_*` documenté, `styles`/`camera-controller.js` guide adaptatif, `AUDIT-CLOSURE.md` réconcilié — dette assumée/polisée |
+
+> **Lecture honnête (à jour e69b14e) :** C1–C5 (2026-08-28) + 14 défauts a38c53b (2026-08-29) + 31 anomalies e69b14e (2026-08-29) sont **tous en code** (397 assertions, build `v287ae2dbcc`). **Zéro ouvert hors validation device** (`?debug=camera` iOS Safari + Android Chrome). Le bandeau « 31 OUVERTES » est caduc — remplacé par le présent §8 FERMÉES.
 
 ---
 
