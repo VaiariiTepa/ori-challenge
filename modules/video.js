@@ -5,7 +5,7 @@
    MediaRecorder (enregistrement 540×960), overlay canvas.
    ============================================================ */
 
-import { computeVideoTransform, mapLandmark, FIT } from './transform.js';
+import { computeVideoTransform, mapLandmark, visibleSourceRect, FIT } from './transform.js';
 import { getSettings } from './storage.js';
 
 export const video = document.createElement('video');
@@ -363,6 +363,17 @@ async function openCamera(opts = {}) {
       sourceHeight = Number(liveSettings.height) || video.videoHeight || sourceHeight;
     } catch { /* settings facultatifs */ }
     cameraFit = resolveCameraFit(sourceWidth || video.videoWidth, sourceHeight || video.videoHeight);
+
+    // P1-5 : ne corriger l'exposition que si la scène est vraiment sombre.
+    // Mesurée après l'ouverture (il faut au moins une frame décodée) et sur la
+    // zone visible. Sans cette condition, on surexposerait les scènes déjà
+    // correctes.
+    try {
+      const probe = estimateLightLevel(currentVisibleView());
+      if (probe && probe.mean < 60) {
+        await tuneExposure(track, { target: probe.mean < 35 ? 1.2 : 0.7 });
+      }
+    } catch { /* exposition non pilotable : sans conséquence */ }
     // Lancer la lecture SANS bloquer le flux (P1.E) : en headless/fixture sans
     // vraie frame, play() peut rester pending indéfiniment.
     try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
@@ -941,14 +952,84 @@ function getCameraState() {
 }
 
 /**
- * Estime la luminance moyenne de la vidéo courante sur une miniature 32x18.
+ * P1-5 : pilote l'exposition de la caméra. Jusqu'ici la luminance était
+ * seulement mesurée, jamais corrigée : une scène sombre restait sombre et le
+ * contre-jour n'était jamais compensé, alors que le navigateur expose des
+ * contraintes pour ça (MDN, pistes image/vidéo).
+ *
+ * Chaque réglage est appliqué séparément et en `advanced` : un appareil qui
+ * n'en supporte qu'un seul ne fait pas échouer les autres. Tout est best
+ * effort — aucune de ces contraintes n'est garantie.
+ */
+async function tuneExposure(track, { target = 0.7 } = {}) {
+  if (!track || typeof track.getCapabilities !== 'function') return [];
+  const caps = track.getCapabilities?.() || {};
+  const applied = [];
+
+  const tryConstraint = async (constraint) => {
+    try {
+      await track.applyConstraints({ advanced: [constraint] });
+      applied.push(Object.keys(constraint)[0]);
+    } catch { /* réglage non supporté : sans conséquence */ }
+  };
+
+  // 1. Exposition et balance des blancs en continu : laisse l'appareil
+  //    s'adapter quand le danseur bouge ou que la lumière change.
+  if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
+    await tryConstraint({ exposureMode: 'continuous' });
+  }
+  if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
+    await tryConstraint({ whiteBalanceMode: 'continuous' });
+  }
+  // 2. Surexposition légère : +0,7 IL dans la plage ±3 documentée.
+  if (caps.exposureCompensation) {
+    const max = Number.isFinite(caps.exposureCompensation.max) ? caps.exposureCompensation.max : 3;
+    const min = Number.isFinite(caps.exposureCompensation.min) ? caps.exposureCompensation.min : -3;
+    await tryConstraint({ exposureCompensation: Math.min(max, Math.max(min, target)) });
+  }
+  return applied;
+}
+
+/**
+ * Rectangle de la source actuellement montré à l'écran (P0-1, cause C1).
+ * C'est le repère de vérité pour toute décision de cadrage : ce que
+ * l'utilisateur VOIT, pas l'image brute que reçoit MediaPipe.
+ *
+ * Se base sur le conteneur courant de la vidéo (#cal-video-host ou
+ * #run-stage), donc aucune synchronisation à maintenir côté modes.
+ * Retourne null tant que la géométrie n'est pas connue.
+ */
+function currentVisibleView() {
+  const host = video.parentElement;
+  if (!host || typeof host.getBoundingClientRect !== 'function') return null;
+  const box = host.getBoundingClientRect();
+  if (!(box.width > 0) || !(box.height > 0)) return null;
+  const sourceWidthNow = video.videoWidth || sourceWidth;
+  const sourceHeightNow = video.videoHeight || sourceHeight;
+  if (!(sourceWidthNow > 0) || !(sourceHeightNow > 0)) return null;
+  return visibleSourceRect({
+    sourceWidth: sourceWidthNow,
+    sourceHeight: sourceHeightNow,
+    boxWidth: box.width,
+    boxHeight: box.height,
+    fit: cameraFit
+  });
+}
+
+/**
+ * Estime la luminance moyenne sur une miniature 32x18.
  * Fréquence d'appel conseillée : 2 Hz (toutes les 500 ms). Retourne un objet
  * { mean, clipped, contrast } ou null si la vidéo n'est pas prête.
  * - mean : luminance moyenne 0–255 (seuil d'alerte < 35)
  * - clipped : pourcentage de pixels écrêtés (> 250)
  * - contrast : écart-type de luminance (indique la dynamique de la scène)
+ *
+ * P0-1 : `view` (rectangle visible) restreint la mesure à la zone montrée à
+ * l'écran. Sans lui, en mode cover, une part du cadre mesuré est rognée et
+ * invisible — un mur sombre hors écran faisait échouer le test de lumière
+ * alors que le sujet était correctement éclairé.
  */
-function estimateLightLevel() {
+function estimateLightLevel(view = null) {
   if (!video.videoWidth || !video.videoHeight) return null;
   try {
     const canvas = document.createElement('canvas');
@@ -956,7 +1037,16 @@ function estimateLightLevel() {
     canvas.height = 18;
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
-    ctx.drawImage(video, 0, 0, 32, 18);
+    if (view) {
+      // Sous-rectangle de la source réellement visible, en pixels source.
+      const sx = view.x0 * video.videoWidth;
+      const sy = view.y0 * video.videoHeight;
+      const sw = Math.max(1, (view.x1 - view.x0) * video.videoWidth);
+      const sh = Math.max(1, (view.y1 - view.y0) * video.videoHeight);
+      ctx.drawImage(video, sx, sy, sw, sh, 0, 0, 32, 18);
+    } else {
+      ctx.drawImage(video, 0, 0, 32, 18);
+    }
     const data = ctx.getImageData(0, 0, 32, 18).data;
     let sum = 0, sumSq = 0, clipped = 0;
     const n = data.length / 4;
@@ -978,5 +1068,6 @@ export {
   requestPortraitMode, cameraError, startRec, pauseRec, resumeRec, paintRec, stopRec,
   releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState, applyMirror, applyCameraFit,
-  buildCameraConstraintProfiles, resolveCameraFit, estimateLightLevel
+  buildCameraConstraintProfiles, resolveCameraFit, estimateLightLevel,
+  currentVisibleView, tuneExposure
 };

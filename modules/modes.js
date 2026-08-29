@@ -402,7 +402,23 @@ document.addEventListener('ori-pose-reset', () => {
 
 /* ---------- Signal fa'arapu (hanches) ---------- */
 
-function buildSignal(lm, wlm) {
+/**
+ * Signal fa'arapu + tests de cadrage.
+ *
+ * P0-1 (cause C1 de l'audit) : `view` est le rectangle de la source
+ * RÉELLEMENT montré à l'écran (voir visibleSourceRect / currentVisibleView).
+ * Tous les tests de cadrage s'y rapportent désormais. Avant, ils étaient
+ * calculés sur l'image source entière alors que `object-fit: cover` en rognait
+ * 18 à 40 % : l'application jugeait bonne une position que l'utilisateur
+ * voyait coupée, et le guidage (« recule-toi ») portait sur une zone
+ * invisible. `view` null → comportement historique (source entière).
+ *
+ * P1-4 : renvoie aussi la taille du corps (`bodyFrac`, `bodyPx`). Le sujet
+ * doit occuper suffisamment de pixels : après redimensionnement vers
+ * l'entrée 224×224 du détecteur, un corps trop petit fait s'effondrer
+ * `visibility` et rend l'amplitude de calibration inexploitable.
+ */
+function buildSignal(lm, wlm, view = null) {
   const required = [11, 12, 23, 24, 25, 26];
   if (!Array.isArray(lm) || required.some((i) => {
     const p = lm[i];
@@ -420,20 +436,47 @@ function buildSignal(lm, wlm) {
   const visMin = Math.min(...vis);
   const visAvg = vis.reduce((s, x) => s + x, 0) / vis.length;
 
-  // Cadrage analytique : épaules/hanches/genoux nécessaires au comptage
+  // Cadre de référence des tests : la zone visible, ou la source entière.
+  const b = (view && Number.isFinite(view.x0) && Number.isFinite(view.x1) &&
+             Number.isFinite(view.y0) && Number.isFinite(view.y1))
+    ? { x0: view.x0, y0: view.y0, x1: view.x1, y1: view.y1 }
+    : { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const spanX = b.x1 - b.x0;
+  const spanY = b.y1 - b.y0;
+  const m = 0.02; // marge de sécurité contre les bords
+
+  // Cadrage analytique : épaules/hanches/genoux nécessaires au comptage,
+  // jugés dans ce que l'utilisateur voit.
   const inFrame = [sl, sr, hl, hr, kl, kr].every(
-    (p) => p.x > 0.03 && p.x < 0.97 && p.y > 0.02 && p.y < 0.98
+    (p) => p.x > b.x0 + m && p.x < b.x1 - m && p.y > b.y0 + m && p.y < b.y1 - m
   );
 
-  // Cadrage complet (nez + chevilles) pour garantir le "pieds à la tête"
-  // Le nez (lm 0) doit être dans le haut 15%, au moins une cheville (lm 27/28)
-  // dans le bas 20%. Tolérance temporelle appliquée par l'appelant.
+  // Cadrage complet « pieds à la tête », proportionnel à la zone visible :
+  // nez dans les 18 % du haut de la zone vue, une cheville dans les 25 % du
+  // bas. Tolérance temporelle appliquée par l'appelant.
   const nose = lm[0];
   const la = lm[27], ra = lm[28];
-  const noseVisible = nose && nose.y < 0.18 && nose.x > 0.1 && nose.x < 0.9;
-  const ankleVisible = (la && la.y > 0.75 && la.x > 0.05 && la.x < 0.95) ||
-                       (ra && ra.y > 0.75 && ra.x > 0.05 && ra.x < 0.95);
-  const fullBodyFramed = Boolean(noseVisible && ankleVisible);
+  const noseTop = b.y0 + 0.18 * spanY;
+  const ankleBottom = b.y1 - 0.25 * spanY;
+  // Le point doit être DANS la zone visible (b.y0 ≤ y ≤ b.y1) et pas seulement
+  // au-delà du seuil : sans ces bornes, une tête dépassant au-dessus de
+  // l'écran ou des pieds coupés en bas étaient comptés comme bien cadrés.
+  const noseVisible = Boolean(nose && nose.y >= b.y0 && nose.y < noseTop &&
+    nose.x > b.x0 + 0.1 * spanX && nose.x < b.x1 - 0.1 * spanX);
+  const ankleVisible = Boolean(
+    (la && la.y > ankleBottom && la.y <= b.y1 &&
+      la.x > b.x0 + 0.05 * spanX && la.x < b.x1 - 0.05 * spanX) ||
+    (ra && ra.y > ankleBottom && ra.y <= b.y1 &&
+      ra.x > b.x0 + 0.05 * spanX && ra.x < b.x1 - 0.05 * spanX)
+  );
+  const fullBodyFramed = noseVisible && ankleVisible;
+
+  // P1-4 : hauteur du corps, en fraction de la zone visible puis en pixels.
+  const bodyTop = Math.min(nose?.y ?? 1, sl.y, sr.y);
+  const bodyBottom = Math.max(la?.y ?? 0, ra?.y ?? 0);
+  const bodyFrac = Math.max(0, Math.min(1, bodyBottom - bodyTop));
+  const sourceHeightPx = video.videoHeight || 0;
+  const bodyPx = bodyFrac * sourceHeightPx;
 
   let deg = 0;
   if (wlm?.[23] && wlm?.[24] && Number.isFinite(wlm[23].x) && Number.isFinite(wlm[24].x)) {
@@ -441,7 +484,7 @@ function buildSignal(lm, wlm) {
     deg = Math.atan2(Math.abs(a.z - b.z), Math.max(Math.abs(a.x - b.x), 1e-4)) * 180 / Math.PI;
   }
 
-  return { signalA, signalB, visMin, visAvg, inFrame, fullBodyFramed, deg };
+  return { signalA, signalB, visMin, visAvg, inFrame, fullBodyFramed, deg, bodyFrac, bodyPx };
 }
 
 export {

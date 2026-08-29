@@ -35,6 +35,50 @@ export function computeVideoTransform({
   return { scale, drawWidth, drawHeight, offsetX, offsetY, mirrored };
 }
 
+/**
+ * Rectangle de l'image SOURCE réellement montré à l'écran, en coordonnées
+ * normalisées 0..1. C'est le seul repère qui doit piloter les DÉCISIONS
+ * (cadrage, lumière) : c'est la zone que l'utilisateur voit et peut corriger.
+ *
+ * Le repère source entier ne sert qu'à l'inférence — MediaPipe reçoit la
+ * frame complète, y compris les bandes rognées par `object-fit: cover`.
+ * Confondre les deux est la cause C1 de l'audit docs/AUDIT-CAMERA-POSE.md :
+ * l'application évaluait une zone que l'utilisateur ne voyait pas, et le
+ * guidage (« recule-toi ») ne correspondait à rien de perceptible.
+ *
+ * Retourne { x0, y0, x1, y1, croppedX, croppedY, transform }, ou null si la
+ * géométrie est inconnue (l'appelant raisonnera alors sur la source entière).
+ */
+export function visibleSourceRect({
+  sourceWidth, sourceHeight, boxWidth, boxHeight, fit = FIT.CONTAIN
+}) {
+  const transform = computeVideoTransform({
+    sourceWidth, sourceHeight, boxWidth, boxHeight, fit
+  });
+  if (!(transform.scale > 0)) return null;
+
+  // Fraction de la source qui tient dans la boîte, en unités de la source.
+  const spanX = boxWidth / transform.drawWidth;
+  const spanY = boxHeight / transform.drawHeight;
+
+  const x0 = Math.max(0, -transform.offsetX / transform.drawWidth);
+  const y0 = Math.max(0, -transform.offsetY / transform.drawHeight);
+
+  return {
+    x0,
+    y0,
+    x1: Math.min(1, x0 + spanX),
+    y1: Math.min(1, y0 + spanY),
+    croppedX: Math.max(0, 1 - spanX),
+    croppedY: Math.max(0, 1 - spanY),
+    boxWidth,
+    boxHeight,
+    sourceWidth,
+    sourceHeight,
+    transform
+  };
+}
+
 export function mapLandmark(landmark, transform) {
   const sx = landmark?.x ?? 0.5;
   const sy = landmark?.y ?? 0.5;
@@ -50,5 +94,6 @@ export function mapLandmark(landmark, transform) {
 export default {
   FIT,
   computeVideoTransform,
+  visibleSourceRect,
   mapLandmark
 };
