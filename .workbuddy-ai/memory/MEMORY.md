@@ -101,6 +101,24 @@ Audit caméra livré, **causes C1 à C5 toutes corrigées**.
 | P1-4 | `ae5201b` | `bodyFrac` / `bodyPx`, seuil `MIN_BODY_PX = 260`, message « Rapproche-toi », badge 📏 |
 | P1-5 | `ae5201b` | `tuneExposure()` : exposition continue + compensation, sous `mean < 60` |
 | §6 | `fda8f2a` | `modules/camera-debug.js`, actif via `?debug=camera` |
+| P2-6 | `2e21336` | `tasks-vision` 0.10.14 → **1.0.1** + modèle `full` à la demande |
+
+**MediaPipe : version courante 1.0.1** (`vendor/mediapipe/1.0.1/`).
+L'API `PoseLandmarker` est strictement identique entre 0.10.14 et 1.0.1
+(vérifié par comparaison des `vision.d.ts`). Le modèle `lite`, lui, n'a pas
+changé : sha256 identique. Procédure de mise à jour complète dans
+`vendor/README.md`.
+
+À savoir avant toute re-vendorisation : **les fichiers
+`wasm/vision_wasm_module_internal.{js,wasm}` (~11,8 Mo) sont inutiles.**
+`FilesetResolver` ne les charge que si l'on appelle `forVisionTasks(path, true)`.
+Le projet passe un seul argument → seuls `vision_wasm_internal.*` (SIMD) et
+`vision_wasm_nosimd_internal.*` (repli) sont requis.
+
+**Modèle : `lite` par défaut, `full` optionnel** (`settings.poseModel`).
+Le `full` (9,4 Mo) est exclu du précache par `SHELL_EXCLUDE` dans `build.js` et
+mis en cache à son premier chargement. Changer de modèle émet
+`ori-pose-model-changed`, écouté par `modes.js`.
 
 **Points de vigilance pour l'agent suivant :**
 
@@ -114,8 +132,17 @@ Audit caméra livré, **causes C1 à C5 toutes corrigées**.
   précaché par `sw.js` est à 57 assets, sinon le mode hors ligne sert l'ancien
   module.
 
-**Reste à faire** : validation sur appareil réel (iOS Safari, Android Chrome)
-avec `?debug=camera`, puis P2-6. Voir `docs/AUDIT-CAMERA-POSE.md` §5 et §7.
+**Reste à faire :**
+
+1. Validation sur appareil réel (iOS Safari, Android Chrome) avec
+   `?debug=camera`. Les six causes sont traitées dans le code ; rien n'a été
+   vérifié en navigateur.
+2. Supprimer `vendor/mediapipe/0.10.14/` (24,8 Mo) une fois la migration
+   validée. Conservé pour l'instant : un retour arrière ne coûte qu'un
+   changement de constante (`MP_VERSION` dans `build.js` + les deux imports).
+3. `tests/test-stoprec.js` échoue sur une erreur d'infrastructure du shim
+   (`node-brokered-fs-shim.cjs`, `instanceof is not callable`) au **chargement
+   du module**, avant d'atteindre le code de l'application. Préexistant.
 
 Dette technique identifiée : `@mediapipe/tasks-vision` pinné en **0.10.14** alors
 que npm publie **1.0.1**. Migration = chantier séparé (re-vendoriser bundle ESM
