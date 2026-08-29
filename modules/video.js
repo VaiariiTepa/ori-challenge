@@ -25,44 +25,64 @@ let appRequestedFullscreen = false;
 let portraitRequestPromise = null;
 
 const overlay = document.createElement('canvas');
-const PORTRAIT_ASPECT = 9 / 16;
-const PORTRAIT_WIDTH = 720;
-const PORTRAIT_HEIGHT = 1280;
-let cameraFit = FIT.COVER;
+// P0-3 (docs/AUDIT-CAMERA-POSE.md, cause C3) : fit par défaut = CONTAIN.
+// Tant que la géométrie réelle de la source n'est pas connue, on ne rogne
+// jamais : c'est le choix réversible. L'ancien défaut COVER figeait un zoom
+// dès que les dimensions arrivaient après l'ouverture du flux.
+let cameraFit = FIT.CONTAIN;
 let sourceWidth = 0;
 let sourceHeight = 0;
 
-/** Profils progressifs : le navigateur choisit d'abord un flux portrait réel. */
+/** Profils progressifs : préférence portrait natif, puis dégradation douce. */
 function buildCameraConstraintProfiles(useFacing, deviceId = null) {
   const device = deviceId ? { deviceId: { exact: deviceId } } : {};
-  // Champ large natif EN PREMIER : pas de crop-and-scale, pas de ratio forcé.
-  // Le ratio 9:16 est géré par la composition CSS/canvas, pas imposé au capteur.
-  const wideNative = {
+  // P0-2 (docs/AUDIT-CAMERA-POSE.md, cause C2) :
+  // 1. resizeMode 'none' — valeur « idéale », donc jamais bloquante. Sans
+  //    elle, l'agent utilisateur peut choisir « crop-and-scale » et recadrer
+  //    la sortie du capteur pour satisfaire les autres contraintes : c'est la
+  //    cause documentée du « preview zoomé ». On traduit enfin en contrainte
+  //    réelle l'intention « pas de crop-and-scale » qui n'était qu'en commentaire.
+  // 2. Préférence portrait 720×1280 (et non plus le biais paysage 1280×720) :
+  //    l'app s'affiche en portrait, le capteur ne doit pas être poussé vers un
+  //    mode paysage. Toujours en « ideal » : une webcam purement paysage
+  //    recevra son mode natif le plus proche, sans échec ni recadrage.
+  // 3. Toujours pas d'aspectRatio imposé : la composition 9:16 reste gérée
+  //    par la CSS/le canvas (décision conservée, voir test-camera-portrait.py).
+  const portraitNative = {
     facingMode: { ideal: useFacing },
-    width: { ideal: 1280 },
-    height: { ideal: 720 },
-    frameRate: { ideal: 30, max: 30 }
+    width: { ideal: 720 },
+    height: { ideal: 1280 },
+    frameRate: { ideal: 30, max: 30 },
+    resizeMode: 'none'
   };
-  // Deuxième profil : même facing, résolution libre, frameRate idéal 30.
+  // Deuxième profil : mêmes préférences, résolution laissée au matériel.
+  const nativeLoose = {
+    facingMode: { ideal: useFacing },
+    frameRate: { ideal: 30 },
+    resizeMode: 'none'
+  };
+  // Troisième profil : tolérant (navigateur ancien qui rejette resizeMode).
   const flexible = {
     facingMode: { ideal: useFacing },
     frameRate: { ideal: 30 }
   };
-  // Troisième profil : deviceId exact sans ratio forcé (caméra explicite choisie).
   return [
-    { ...wideNative, ...device },
+    { ...portraitNative, ...device },
+    { ...nativeLoose, ...device },
     { ...flexible, ...device },
-    deviceId ? { ...wideNative, ...device } : { ...wideNative },
     deviceId ? device : true
   ].map((videoConstraints) => ({ audio: false, video: videoConstraints }));
 }
 
 function resolveCameraFit(width, height) {
-  const ratio = width > 0 && height > 0 ? width / height : PORTRAIT_ASPECT;
+  // P0-3 : dimensions inconnues → CONTAIN (jamais de rognage à l'aveugle).
+  // L'ancien repli renvoyait COVER à partir d'un ratio SUPPOSÉ 9:16, et ce
+  // choix restait appliqué toute la session s'il avait été calculé trop tôt.
+  if (!(width > 0) || !(height > 0)) return FIT.CONTAIN;
   // Une source déjà portrait peut remplir le cadre. Une source paysage doit
   // rester entièrement visible pour éviter le zoom artificiel observé sur
   // certaines caméras frontales de PC et certains téléphones.
-  return ratio > 0.82 ? FIT.CONTAIN : FIT.COVER;
+  return width / height > 0.82 ? FIT.CONTAIN : FIT.COVER;
 }
 
 function applyCameraFit() {
@@ -70,6 +90,38 @@ function applyCameraFit() {
   hosts.forEach((host) => { host.dataset.videoFit = cameraFit; });
   video.dataset.videoFit = cameraFit;
 }
+
+/**
+ * P0-3 : recalcule le fit dès que la géométrie change. Avant, cameraFit
+ * n'était évalué qu'à l'ouverture du flux ; si les dimensions n'étaient pas
+ * encore connues à ce moment (track.getSettings() vide, loadedmetadata non
+ * tiré au bout du délai de 1,5 s), le repli restait appliqué TOUTE la
+ * session. Les écouteurs sont posés UNE fois au chargement du module —
+ * jamais dans openCamera(), sinon chaque flip/recalibration empilerait des
+ * listeners (fuite déjà corrigée ailleurs, ne pas la réintroduire).
+ */
+function recomputeFit() {
+  const next = resolveCameraFit(video.videoWidth || sourceWidth, video.videoHeight || sourceHeight);
+  if (next !== cameraFit) {
+    cameraFit = next;
+    applyCameraFit();
+  }
+}
+
+if (typeof video.addEventListener === 'function') {
+  video.addEventListener('loadedmetadata', recomputeFit);
+  // L'élément <video> émet son propre événement « resize » quand
+  // videoWidth/videoHeight changent (renégociation dynamique de la piste).
+  video.addEventListener('resize', recomputeFit);
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('resize', recomputeFit);
+  window.addEventListener('orientationchange', () => setTimeout(recomputeFit, 250));
+}
+try {
+  const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
+  orientation?.addEventListener?.('change', () => setTimeout(recomputeFit, 250));
+} catch { /* orientation non disponible (navigateur ancien) */ }
 
 /* ---------- Camera ---------- */
 
@@ -388,7 +440,7 @@ function closeCamera() {
   stream = null;
   video.srcObject = null;
   sourceWidth = sourceHeight = 0;
-  cameraFit = FIT.COVER;
+  cameraFit = FIT.CONTAIN; // P0-3 : retour au défaut sûr (jamais de rognage)
   applyCameraFit();
   currentDeviceId = null;
   unlockOrientation();

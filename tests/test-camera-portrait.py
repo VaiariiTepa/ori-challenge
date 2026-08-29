@@ -66,16 +66,21 @@ def test_camera_requests_portrait_fullscreen_and_lock(browser):
     })""")
     assert 'fullscreen' in calls, {'calls': calls, 'capabilities': capabilities, 'errors': errors}
     assert 'lock:portrait' in calls, {'calls': calls, 'capabilities': capabilities, 'errors': errors}
-    # Contrat caméra « champ large natif » : le ratio 9:16 n'est PLUS imposé au
-    # capteur (ni aspectRatio forcé, ni crop-and-scale) — la composition portrait
-    # est gérée par la CSS/canvas ; évite le zoom artificiel des caméras frontales
-    # qui ne fournissent qu'un flux paysage (voir buildCameraConstraintProfiles).
+    # Contrat caméra « champ large natif » (P0-2, docs/AUDIT-CAMERA-POSE.md) :
+    # - toujours pas d'aspectRatio imposé au capteur : la composition portrait
+    #   reste gérée par la CSS/canvas ;
+    # - resizeMode 'none' (idéal, non bloquant) : interdit à l'agent utilisateur
+    #   de recadrer la sortie du capteur pour satisfaire les autres contraintes
+    #   (crop-and-scale = cause documentée du « preview zoomé ») ;
+    # - préférence portrait 720×1280 (et non plus le biais paysage 1280×720)
+    #   pour ne pas pousser le capteur vers un mode paysage dans une app portrait.
     videos = [item.get('video', {}) for item in constraints if isinstance(item.get('video'), dict)]
     assert videos, {'constraints': constraints, 'errors': errors}
     first = videos[0]
     assert 'aspectRatio' not in first, {'first': first, 'constraints': constraints}
-    assert 'resizeMode' not in first, {'first': first, 'constraints': constraints}
-    assert (first.get('width') or {}).get('ideal') == 1280, {'first': first}
+    assert first.get('resizeMode') == 'none', {'first': first, 'constraints': constraints}
+    assert (first.get('width') or {}).get('ideal') == 720, {'first': first}
+    assert (first.get('height') or {}).get('ideal') == 1280, {'first': first}
     assert (first.get('frameRate') or {}).get('ideal') == 30, {'first': first}
     context.close()
 
