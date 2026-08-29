@@ -1,18 +1,19 @@
 # PLAN DE REFONTE — Ori-Challenge
 
+> **Dernière mise à jour 2026-08-29 — commit a38c53b — 14 défauts corrigés + 31 anomalies ouvertes voir AUDIT-CAMERA-POSE.md §8**
 > Document de cadrage créé le 2026-08-05, réécrit le 2026-08-05 avec corrections et précisions intégrées.
 > Objectif : lister l'existant, structurer les idées, définir le parcours et les fonctionnalités AVANT tout développement.
 
-**Statut** : Phase de cadrage — prêt pour développement Phase 1
+**Statut** : Phase de cadrage — en développement (PWA/worker/purge réalisés au 2026-08-29, 31 anomalies ouvertes — voir AUDIT-CAMERA-POSE.md §8 et ROADMAP)
 
-**Dernière mise à jour** : 2026-08-05 (ajout spécifications détaillées, réponses aux questions)
+**Dernière mise à jour** : 2026-08-29 (commit a38c53b — 14 défauts P0–P2 corrigés, 388 assertions ; audit complémentaire 31 anomalies ouvertes)
 
 ---
 
 ## 1. AUDIT DE L'EXISTANT
 
-**Fichier unique** : `index.html` (46 Ko, 467 lignes)  
-**Stack** : Vanilla JS (ES module), MediaPipe PoseLandmarker (CDN), Canvas 2D, Web Audio API
+**Fichier unique historique** : `index.html` (46 Ko, 467 lignes — état audit 2026-08-05) — codebase actuelle modularisée `modules/*.js` (~34 modules)  
+**Stack (au 2026-08-29, commit a38c53b)** : Vanilla JS (ES modules, zéro framework), MediaPipe PoseLandmarker **vendored 1.0.1** via `import.meta.url` (`vendor/mediapipe/1.0.1/vision_bundle.mjs` + `wasm/` SIMD/nosimd, modèle `pose_landmarker_lite.task` 5,8 Mo précaché, `full` 9,4 Mo à la demande), **Worker** `pose-worker.js` + `PoseWorkerClient` (timeout **250 ms**, `onTimeout`, `timedOutTokens` borné 32→16, circuit breaker `consecutiveTimeouts≥8` ≈2 s → fallback main-thread effectif `loading-main`), **scheduler 24 Hz** (`pose-scheduler.js`, `DEFAULT_TARGET_HZ=24`, throttle thermique 15 Hz / recovery 24 Hz, log `prevHz`), `PoseState` (`maxAgeMs 400 ms`), Canvas 2D (overlay + enregistrement 540×960 30 fps), Web Audio API, IndexedDB + localStorage miroir, PWA offline (precache shell fingerprinté `v7f373bdd37`, ~29,3 Mo)
 
 ### 1.1 Fonctionnalités actives
 
@@ -313,25 +314,30 @@ Résultat
 
 ## 6. SPÉCIFICATIONS TECHNIQUES
 
-### 6.1 Architecture
+### 6.1 Architecture (réelle au 2026-08-29 — commit a38c53b)
 
-- **HTML minimal** (structure, chargement des modules ES) — pas de framework
-- **Modules JS séparés** (maintenabilité) :
-  - `router.js` : Navigation entre écrans (forward/back)
-  - `state.js` : État global (mode, calibration, session, écran)
-  - `storage.js` : localStorage (records, calibration, paramètres) + IndexedDB (vidéos, sessions)
-  - `video.js` : Camera, MediaRecorder, overlay, replay
-  - `audio.js` : AudioContext, playback, mixage, BPM mapping
-  - `modes.js` : MediaPipe, calibration, comptage, scoring (Challenge/Fun/Rythmé)
-  - `magic.js` : Mode Magique, effets visuels, packs d'emojis
-  - `stats.js` : Records, progression, streak, succès
-  - `settings.js` : Paramètres app (son, vidéo, accessibilité)
-  - `pwa.js` : Service worker, installation, offline
-- **MediaPipe** : PoseLandmarker via CDN (téléchargement au premier démarrage pour usage offline)
+- **HTML minimal** (`index.html` généré depuis `index.template.html` via `build.js`) — zéro framework, ES modules natifs
+- **Modules JS réels** (`modules/`) :
+  - `router.js` / `state.js` / `views.js` : Navigation entre écrans (forward/back, `data-when`/`data-pane`/`data-dock`, header/footer fixes)
+  - `storage.js` : localStorage (records, calibration, paramètres, `KEYS.funTotal='fun_total_points'`) + IndexedDB (`ori-challenge-db`, stores `history` + `videos`) — purge stricte `purgeAllData() → {ok, videosCleared, historyCleared}`, retry `openDB()` (`_dbPromise=null` sur échec), miroir `_mirrorHistoryToDB` strict vs `BestEffort`, réhydratation `_rehydrateHistoryFromDB()` + signal quota `ori-storage-error:history-quota`
+  - `video.js` : Camera (`buildCameraConstraintProfiles` portrait `720×1280` `resizeMode:'none'`, `resolveCameraFit` `CONTAIN` par défaut, `recomputeFit` listeners `loadedmetadata`/`resize`/`orientationchange`, `cameraGeneration` annulable avec `stale()` après chaque `await`, `tuneExposure` **après 1ʳᵉ frame décodée** (`video.play()` → `loadeddata`/`canplay`/`requestVideoFrameCallback` + timeout **1200 ms**, + garde `stale()`) + `currentVisibleView()` / `estimateLightLevel(view)` restreint au rectangle visible, `applyMirror`, `MediaRecorder` 540×960 30 fps 3,5 Mbps + `paintRec`/`drawSkeleton`/`drawGhostSkeleton`)
+  - `transform.js` : Source unique de vérité géométrique — `computeVideoTransform({sourceWidth, sourceHeight, boxWidth, boxHeight, fit, mirrored})`, `visibleSourceRect({...}) → {x0,y0,x1,y1,croppedX,croppedY,transform}` (ou `null`), `mapLandmark`, `FIT={CONTAIN,COVER}`
+  - `calibration.js` : Calibration versionnée `schemaVersion:2` — `CAL_MIN_BODY_PX=260`, `CAL_LIGHT_MIN_MEAN=35`, `CAL_LIGHT_MAX_CLIPPED=0.35`, `CAL_POSE_MIN_VIS=0.5`, `CAL_ANGLE_MAX_DEG=35`, `baseCalibrationChecks(sig)`, `isLightOk(lightInfo)`, `cameraKey({facingMode,videoWidth,videoHeight,deviceId})` bucketisé, `normalizeCalibration`, `isCalibrationValidForCamera`, `needsRecalibration`, `calibrationFromCounter` (`quality`, `cameraKey`, `facingMode`, `deviceId`, `videoWidth/Height`, `modelVersion`), `summarizeCalibrationCycles` (médian/MAD)
+  - `pose-worker.js` / `pose-worker-client.js` : Worker MediaPipe — `new Worker(new URL('./pose-worker.js', import.meta.url), {type:'module'})`, `createImageBitmap(video)` transféré, timeout **250 ms** (`_timeoutId`, `onTimeout`, `_timedOutTokens: Set` borné 32→16, résultat tardif ignoré), `pending` unique, `droppedFrames`, `closed`/`_sessionGen`
+  - `pose-scheduler.js` : Cadence d'inférence — `DEFAULT_TARGET_HZ=24` (`MIN_HZ 12`, `MAX_HZ 30`), `inferenceInFlight` + `minIntervalMs`, métriques `rejectedSamples`, `p50`/`p95`, `inferFps`, régulateur thermique (`THROTTLE_THRESHOLD_MS 45` → `THERMAL_LOW_HZ 15`, `RECOVERY_THRESHOLD_MS 30` → `THERMAL_RECOVERY_HZ 24`, log `prevHz` corrigé)
+  - `pose-state.js` : Dernière pose fraîche — `maxAgeMs 400 ms`, `version`/`consumedVersion`, `update`/`get(now)`/`peek(now)`/`markMiss`/`clear`
+  - `modes.js` : Orchestration MediaPipe — `VENDOR_BASE = new URL('../vendor/mediapipe/1.0.1/', import.meta.url).href`, `MODELS={lite, full}`, `POSE_OPTIONS` (0.55/0.55/0.45), `OneEuro`/`Counter` (hystérésis, détrend 2–12 Hz), `buildSignal(lm,wlm,view)` (repère **visible** `x0..x1`/`y0..y1`, `bodyPx`/`bodyFrac`, `deg=atan2(|Δz|,|Δx|)`), `loadModel()` vendored, `fallbackToMainThread()` effectif (`backendState: starting|worker|loading-main|main|failed`, `preferMainThread`, `mainFallbackTried`, `consecutiveTimeouts≥8`), `detect`/`detectWithWorker` (`scheduler.canInfer`/`endInference`)
+  - `challenge.js` / `fun.js` / `rythme.js` : Boucles `tickCalibration`/`run` par mode — préconditions homogènes (`MIN_BODY_PX`, `lightSampleCounter 30` ≈500 ms, `fullBodyOkStreak≥7`, `lowLightSince` ms), `KEYS.funTotal` pour Fun
+  - `audio.js` : AudioContext, playback, mixage, BPM mapping (rythmé 0.7×–1.5×)
+  - `magic.js` / `packs.js` / `move-types.js` : Particules, packs d'emojis, callouts squelettiques
+  - `stats.js` : Records, progression (7j/30j/90j), `streak`/`dayKeyTahiti` + succès calendaires en **fuseau `Pacific/Tahiti`** (`tahitiWeekday`/`tahitiHour` via `Intl.DateTimeFormat` + caches `_tahitiWeekdayFmt`/`_tahitiHourFmt`)
+  - `settings.js` / `camera-controller.js` / `camera-debug.js` : Paramètres (purge stricte, toasts différenciés), guide adaptatif (sans distance 2–3 m), overlay `?debug=camera` 2,5 Hz
+  - `pwa.js` / `session-core.js` / `ghost.js` / `visibility-pause.js` : PWA, cycle session, ghost, pause visibilité
+- **MediaPipe** : `tasks-vision` **1.0.1** vendored (`vendor/mediapipe/1.0.1/vision_bundle.mjs` 155 Ko + `wasm/*` SIMD/nosimd + `pose_landmarker_lite.task` 5,8 Mo, `full` 9,4 Mo), servi même origine, précaché shell `~29,3 Mo` (full exclu `SHELL_EXCLUDE`), migration 0.10.14 vérifiée API identique
 - **Web Audio API** : AudioContext + AudioBufferSourceNode + GainNode
-- **MediaRecorder** : Enregistrement canvas + audio
-- **IndexedDB** : Stockage vidéos (5 dernières sessions)
-- **PWA** : manifest.json + service worker pour installation sur écran d'accueil
+- **MediaRecorder** : Enregistrement canvas 540×960 + audio mixé (pistes `audioStream` ajoutées)
+- **IndexedDB** : 5 dernières vidéos + historique ≤200 sessions (miroir LS strict + quota signal)
+- **PWA** : `manifest.json` (`orientation: portrait`) + `sw.js` fingerprinté `v7f373bdd37` (cache-first), precache calculé par `build.js` (auto-découverte `modules/*.js`, `vendor/`, `assets/`)
 
 ### 6.2 Format vidéo
 
@@ -356,27 +362,31 @@ Résultat
 | **Mapping cadence → BPM** | Voir section 6.6 |
 | **Import utilisateur** | Fichiers locaux (MP3, WAV, OGG), sélection de passages |
 
-### 6.4 Calibration
+### 6.4 Calibration (au 2026-08-29 — commit a38c53b)
 
 | Paramètre | Valeur |
 |---|---|
-| **Méthode** | 3 mouvements naturels |
-| **Timing** | Pas de prédéfini — attendre que les 3 mouvements soient finis |
+| **Méthode** | 3–5 mouvements naturels, résumé **médian/MAD** (`summarizeCalibrationCycles` dans `calibration.js:19`) — `minAmplitude 0.025`, `maxRelativeSpread 0.45`, `tolerance max(median*0.18, mad*3.5)`, rejets `not-enough-samples`/`outliers`/`dispersion` |
+| **Timing** | Pas de prédéfini — attendre 3 mouvements validés, timeout `calTimeoutElapsed` **12 s** (`performance.now`) |
+| **Préconditions (homogènes 3 modes, P1-12)** | `baseCalibrationChecks(sig)` → `pose: visMin>0.5 (CAL_POSE_MIN_VIS)`, `angle: deg≤35 (CAL_ANGLE_MAX_DEG)`, `frame: inFrame`, `size: bodyPx≥260 (CAL_MIN_BODY_PX)`, `fullBodyFramed` + `isLightOk(lightInfo) → mean≥35 && clipped<0.35 (CAL_LIGHT_*)` ; échantillonnage lumière `lightSampleCounter 30` (≈500 ms @60 fps), `fullBodyOkStreak≥7`, warning lumière `lowLightSince` en **ms** (`>2000 ms`) |
+| **Signal** | `buildSignal(lm,wlm,view)` sur **rectangle visible** (`visibleSourceRect`/`currentVisibleView` dans `transform.js`/`video.js:1090`), renvoie `bodyPx`/`bodyFrac` + `fullBodyFramed` proportionnel à la zone vue |
 | **Échec (pas de mouvement)** | Répéter instruction vocale |
-| **Échec (détection)** | Retry automatique avec message clair |
-| **Stockage** | localStorage `faarapu-calibration` = `{ calAmp, timestamp }` |
-| **Durée de vie** | Fixe (pas de recalibration automatique) |
-| **Recalibration** | Bouton "Re-calibrer" dans réglages + option "Départ direct" |
+| **Échec (détection)** | Retry automatique avec message clair (`not-enough-samples` / `outliers` / `dispersion`) |
+| **Stockage** | localStorage `faarapu-calibration` = `{ schemaVersion:2, calAmp, quality (0..1), timestamp, cameraKey (device:xxx ou facing:ratioBucket), facingMode, deviceId, videoWidth, videoHeight, modelVersion }` + index par caméra `faarapu-calibrations: { [cameraId]: value }` (`storage.js:10`, `calibration.js:105`) ; migration legacy `faarapu-history` → IDB |
+| **Durée de vie** | Fixe (`VALIDITY_MS = null` dans `calibration.js:12`) — pas d'expiration temporelle, invalidation uniquement si caméra change (`needsRecalibration` / `isCalibrationValidForCamera` via `cameraKey`) |
+| **Recalibration** | Bouton "Re-calibrer" dans réglages + option "Départ direct" si `!needsRecalibration(cal, getCameraState())` ; `calibrationFromCounter(counter, cam, summary)` construit la v2 avec `quality` |
 
-### 6.5 Détection angle
+### 6.5 Détection angle (au 2026-08-29 — commit a38c53b)
 
 | Paramètre | Valeur |
 |---|---|
-| **Méthode** | worldLandmarks hanches 23/24, atan2(Z,X) |
-| **Seuil** | ≤ 35° (face/dos/danse libre) |
-| **Mode Fun/Rythmé** | Angle non contraignant — l'utilisateur fait ce qu'il veut tant que le squelette est suivi |
-| **Mode Challenge** | Angle respecté pour validation du comptage |
-| **Profil de vitesse (Standard/Rapide/Turbo)** | Uniquement en mode Challenge (affine la précision du comptage). Fun et Rythmé utilisent l'amplitude/cadence brute sans profils. |
+| **Méthode** | `worldLandmarks` hanches 23/24, `deg = atan2(\|Δz\|,\|Δx\|)*180/π` (`modes.js:572` dans `buildSignal`) — sémantique Google : origine milieu hanches, `z` proche = petit |
+| **Seuil** | `CAL_ANGLE_MAX_DEG = 35°` (`calibration.js:209`) — `baseCalibrationChecks: angle = deg ≤ 35` |
+| **Application (P1-12)** | **Homogène 3 modes** depuis a38c53b — `challenge.js` / `fun.js` / `rythme.js` utilisent `baseCalibrationChecks(sig)` + `isLightOk` ; aucun mode n'ignore l'angle en calibration (ancien écart Challenge vs Fun/Rythmé corrigé) |
+| **Mode Challenge** | Angle respecté pour validation du comptage (calibration + run) |
+| **Mode Fun/Rythmé** | Angle vérifié en **calibration** (refus si >35°), non bloquant en **run** (danse libre tant que squelette suivi) |
+| **Repère** | Calcul sur `worldLandmarks` en mètres, indépendant du rectangle visible — `view` n'affecte que `inFrame`/`fullBodyFramed`/`bodyPx` |
+| **Profil de vitesse (Standard/Rapide/Turbo)** | Uniquement en mode Challenge (affine `thresholdFactor`/`ampFactor`/`minInterval` du `Counter`) — Fun et Rythmé utilisent amplitude/cadence brute sans profils. |
 
 ### 6.6 Mapping BPM (Mode Rythmé)
 
@@ -416,18 +426,19 @@ si cadence > 3 : rate = 1.0 + (cadence - 3) × 0.25
 - **Challenge** : le comptage est précis, le danseur doit maintenir la cadence choisie
 - **Fun** : le danseur fait ce qu'il veut, la musique joue au tempo choisi (pas de comptage de fa'arapu)
 
-### 6.7 Compatibilité
+### 6.7 Compatibilité (au 2026-08-29 — commit a38c53b)
 
 | Plateforme | Support | Notes |
 |---|---|---|
-| **iOS Safari** | ✅ iOS 16+ | MediaRecorder supporté |
-| **Android Chrome** | ✅ | Complet |
+| **iOS Safari** | ✅ iOS 16+ | MediaRecorder supporté ; `AudioContext` suspendu à reprendre sur `visibility` (anomalie P0-18 ouverte, voir AUDIT-CAMERA-POSE.md §8) |
+| **Android Chrome** | ✅ | Complet ; `cameraGeneration` annulable évite `NotAllowedError` loop (P0-22 ouvert) |
 | **Desktop Chrome/Firefox** | ✅ | Complet |
 | **Desktop Safari** | ✅ | Complet |
 | **HTTPS requis** | ✅ | Caméra + AudioContext nécessitent contexte sécurisé |
-| **Orientation** | Portrait uniquement — jamais en paysage | 3 verrous complémentaires : ① manifest `orientation: portrait` (PWA installée) ; ② écran plein écran « Tourne ton téléphone 🔄 » en paysage sur tout appareil tactile (`@media (orientation: landscape) and (pointer: coarse)` dans design-system.css) ; ③ `screen.orientation.lock('portrait')` à l'ouverture de la caméra et `unlock()` à la fermeture (`openCamera`/`closeCamera`, video.js) — la fenêtre caméra est donc toujours portrait |
-| **Offline** | ✅ | Chargement du modèle au premier démarrage |
-| **PWA** | ✅ | Installable sur écran d'accueil |
+| **Orientation** | Portrait uniquement — jamais en paysage | 3 verrous complémentaires : ① manifest `orientation: portrait` (PWA installée) ; ② écran plein écran « Tourne ton téléphone 🔄 » en paysage sur tout appareil tactile (`@media (orientation: landscape) and (pointer: coarse)` dans design-system.css) ; ③ `screen.orientation.lock('portrait')` à l'ouverture de la caméra et `unlock()` à la fermeture (`openCamera`/`closeCamera`, video.js:208/262) — la fenêtre caméra est donc toujours portrait |
+| **Offline** | ✅ **Vendored 1.0.1** | MediaPipe **vendored** via `import.meta.url` (`vendor/mediapipe/1.0.1/vision_bundle.mjs` + `wasm/*`, `pose_landmarker_lite.task` 5,8 Mo précaché, `full` 9,4 Mo à la demande `SHELL_EXCLUDE`), **precache shell ~29,3 Mo** fingerprinté `v7f373bdd37` (`build.js` hash contenu), offline réel **dès 1er lancement** (zéro CDN, `cdn.jsdelivr.net`/`storage.googleapis.com` supprimés), `vendor/README.md` sha256 — dette `vendor/mediapipe/0.10.14/` 24,8 Mo conservé pour rollback, à supprimer après validation terrain |
+| **PWA** | ✅ | Installable (`manifest.json` `orientation: portrait` + `sw.js` cache-first, `build.js` auto-découverte `modules/*.js`/`vendor`/`assets`, `node build.js` seul requis, `v7f373bdd37`) |
+| **Vendor legacy** | ⚠️ Dette | `vendor/mediapipe/0.10.14/` 24,8 Mo non référencé, à purger après validation device `?debug=camera` (iOS + Android) |
 
 ### 6.8 Versionnement
 
@@ -1315,4 +1326,4 @@ Point 23-27 (bassin)   → Effets de tronc
 | PWA Best Practices | Installation, offline |
 
 
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+*Mis à jour le 2026-08-29 — commit a38c53b — Ori-Challenge • Paea, Tahiti*

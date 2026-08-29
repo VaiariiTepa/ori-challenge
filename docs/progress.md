@@ -105,3 +105,36 @@ Safari et Android Chrome avec plusieurs distances, lumières et caméras.
 - [x] Direction tactile « tapa gravé » : boutons/cartes/pills/nav sculptés (enfoncement 2-3px, bande d'épaisseur 3px, motif gravé CTA), haptique 8ms au pointerdown, grain de fond 4%.
 - [x] 4 palettes (Hibiscus/Moana/'Afi/Fetia) : tokens [data-palette] sombre+clair, 43 usages rose migrés vers color-mix, sélecteur Réglages→Apparence, persistance + assainissement storage.
 - [x] Tests : audit-a11y A5b (contrastes par palette), test-settings-effects 16/16 (palettes), seed-once du localStorage.
+
+## 2026-08-29 — a38c53b : 14 défauts P0-P2 corrigés, 31 anomalies ouvertes — vérité du code
+
+> **Commit `a38c53b` du 2026-08-29** — 14 défauts confirmés en code, corrigés et vérifiés (388 assertions, `build` `v7f373bdd37` — 57 assets, 29,3 Mo précachés, `full` 9,4 Mo à la demande). Détail : `docs/AUDIT-CAMERA-POSE.md` §7 bis (14 corrigés) + §8 (31 ouverts). Ce § est la **vérité du code** à cette date ; les § précédents restent en archive. Validation terrain `?debug=camera` (iOS Safari + Android Chrome) encore requise — aucun « fermé » sans preuve device.
+
+### Phases faites (en code, avant validation device)
+
+- [x] **C1–C5 (2026-08-28)** : repère visible (`visibleSourceRect`/`currentVisibleView`), contraintes portrait `resizeMode:'none'` 720×1280, recalcul `cameraFit` (`loadedmetadata`/`resize`/`orientationchange`, `CONTAIN` par défaut), taille corps `bodyPx>=260` + badge 📏, exposition pilotée `tuneExposure` sur zone visible, modèle `full` à la demande + migration `tasks-vision` 1.0.1, instrumentation `?debug=camera` (2,5 Hz).
+- [x] **P0-7 Worker timeout débloqué** : `pose-worker-client.js` `onTimeout` + `timedOutTokens` (32→16) ; `modes.js` libère `scheduler.endInference()` et compte `consecutiveTimeouts` (reset sur `onResult`).
+- [x] **P0-8 Circuit-breaker effectif** : `fallbackToMainThread()` (`loading-main` → `main`, `preferMainThread`/`mainFallbackTried`, `consecutiveTimeouts>=8` ~2 s), `backendState` explicite `starting|worker|loading-main|main|failed`, `stopDetection()` réarme — plus de `failed` sans repli.
+- [x] **P0-9 Annulation générationnelle caméra** : `cameraGeneration` incrémentée à chaque `closeCamera()`, `stale()` après chaque `await` (`getUserMedia`, `loadedmetadata` 1,5 s, `loadeddata`/`canplay`/`rVFC` 1,2 s, `tuneExposure`), `cancelledOpen()` neutre + `stopStream()` orphelin ; test `tests/test-camera-cancel.js` (120 lignes).
+- [x] **P1-6 Exposition après 1ʳᵉ frame** : `video.play()` d'abord, attente `readyState>=2` (`loadeddata`/`canplay`/`requestVideoFrameCallback` + 1200 ms), mesure `estimateLightLevel(currentVisibleView())` après 1ʳᵉ frame, `stale()` respecté.
+- [x] **P1-7 Purge `fun_total_points`** : centralisé `KEYS.funTotal='fun_total_points'` (`storage.js:19`), `fun.js` lit `KEYS.funTotal`, `purgeAllData()` le supprime.
+- [x] **P1-8 Purge IDB stricte** : `_mirrorHistoryToDB()` strict vs `BestEffort` ; `purgeAllData()` retourne `{ok, videosCleared, historyCleared}` ; `settings.js` toaste 4 cas.
+- [x] **P1-9 IDB retry** : `openDB().catch` remet `_dbPromise=null` (retry).
+- [x] **P1-10 Miroir IDB + quota** : `_writeLSHistory()` → `bool` + `warn` + `ori-storage-error:history-quota` ; `_rehydrateHistoryFromDB()` au boot + `ensureMigration()` ; `void _rehydrateHistoryFromDB()` au chargement.
+- [x] **P1-11 Tahiti** : `tahitiWeekday()`/`tahitiHour()` via `Intl.DateTimeFormat({timeZone:'Pacific/Tahiti'})` + `formatToParts`, repli `getDay/getHours`.
+- [x] **P1-12 Calibration homogène** : `calibration.js` constantes `CAL_MIN_BODY_PX=260`/`CAL_LIGHT_MIN_MEAN=35`/`CAL_LIGHT_MAX_CLIPPED=0.35`/`CAL_POSE_MIN_VIS=0.5`/`CAL_ANGLE_MAX_DEG=35` + `baseCalibrationChecks()`/`isLightOk()` ; `challenge.js`/`fun.js`/`rythme.js` alignés (30 frames ~500 ms, `fullBodyOkStreak>=7`, `lowLightSince` en ms).
+- [x] **P2-8 Warning lumière en ms** : `lowLightSince` timestamp (`t-lowLightSince>2000`, `lightSampleCounter=30`) vs ancien `lightLowStreak` 7200 frames.
+- [x] **P2-9 Thermal log corrigé** : `prevHz` mémorisé avant `setTargetHz()`.
+- [x] **P2-10 CSS mort supprimé** : `.cam-bg-blur` + `.light-warning-icon` (19 + 5 + 14 lignes `app.css`/`components.css`/`feature2.css`).
+- [x] **P2-11 Guide adaptatif** : « Ajuste ta distance pour que tout ton corps remplisse le cadre » (`index.html`/`index.template.html`/`camera-controller.js`, sans « 2–3 m »).
+- [x] **Build** : `sw.js`/`styles/app.css`/`index.html` régénérés (`ori-challenge-v7f373bdd37`, 57 assets, 29,3 Mo `lite` précachés + 9,4 Mo `full` à la demande, concat 3,31 Mo).
+- [x] **Tests** : 388 assertions a38c53b vertes ; `npm test` (unit + `test-camera-cancel.js` + `lint` + E2E) — hors `tests/test-stoprec.js` (échec de shim, infrastructure, hors périmètre caméra).
+
+### Phases ouvertes (après a38c53b — à traiter avant toute validation « fermé »)
+
+- [ ] **31 anomalies ouvertes** (§8 `AUDIT-CAMERA-POSE.md` du 2026-08-29) : **9 P0** bloquants (P0-15 `frame-error deadlock` `pose-worker.js:51` sans `try/catch` → scheduler verrouillé, P0-16 `rVFC leak on hidden`, P0-17 `IDB transaction abort non atomique` LS/IDB divergent, P0-18 `AudioContext suspended` iOS non repris, P0-19 `SW stale vendor` fingerprint `v7f373bdd37` non versionné par glue, P0-20 `Ghost metric collision`, P0-21 `Object URL revoke race`, P0-22 `Permission denied loop`, P0-23 `PoseState stale après throttle` 400 ms vs 18 Hz) + **16 P1** majeurs (P1-13–28 : seuils `isLightOk` non adaptatifs, `MIN_BODY_PX` non pondéré `devicePixelRatio`, `still` 15 frames court sur 120 Hz, storage quotas/rehydrate race, streak Tahiti DST, `consecutiveTimeouts` non reset sur `onError`, `droppedFrames` non exposé `camera-debug.js`) + **6 P2** dette (P2-12–17 : modèle `lite` par défaut, `vendor/0.10.14` 24,8 Mo à purger, `vision_wasm_*` 11,8 Mo inutiles, contraste `light-warning`, guide tenue non illustré, `AUDIT-CLOSURE.md` en archive 2026-08-15 à réconcilier). Détail complet `AUDIT-CAMERA-POSE.md` §8.1–8.3 — aucun inclus dans `a38c53b`.
+- [ ] **Validation device réelle** : `?debug=camera` sur iOS Safari + Android Chrome (plusieurs distances/lumières/caméras), `resizeMode:'none'` effectif, `fit` `cover`/`contain`, cadrage `visibleSourceRect`, taille corps/bruit amplitude, exposition pilotée — en HTTPS.
+- [ ] **Dette build/vendor** : suppression `vendor/mediapipe/0.10.14/` (24,8 Mo) après validation terrain (rollback d'une constante) ; `tests/test-stoprec.js` shim à réparer ; purge `vision_wasm_module_internal.*` 11,8 Mo si `forVisionTasks(path,false)` confirmé.
+- [ ] **Go/No-Go** : ne pas réutiliser le bandeau « Il ne reste aucun correctif » (2026-08-28) — démontré faux par l'audit du 2026-08-29. Prochaines passes : commits P0 ciblés (frame-error, rVFC, IDB atomique, AudioContext resume, SW fingerprint), puis P1, puis re-validation `?debug=camera`.
+
+> **Lecture honnête** : `a38c53b` ferme 14 défauts en code mais ne ferme pas le périmètre — **14/14 corrigés en code, 31/31 ouverts**, validation terrain restante. Le présent `progress.md` est à jour à cette date ; les § précédents sont historiques.

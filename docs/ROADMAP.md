@@ -3,6 +3,10 @@
 > Plan de développement complet backend + frontend.
 > Ordre : features livrables de bout en bout, pas des couches séparées.
 
+> **Dernière mise à jour 2026-08-29 — commit a38c53b — 14 défauts corrigés (388 assertions) + 31 anomalies ouvertes voir AUDIT-CAMERA-POSE.md §8**
+> **Phases réalisées** : PWA offline vendored 1.0.1 (precache ~29,3 Mo, fingerprint `v7f373bdd37`), Worker `PoseWorkerClient` timeout 250 ms + circuit breaker + fallback main-thread effectif, scheduler 24 Hz + throttle thermique, `cameraGeneration` annulable, `tuneExposure` après 1ʳᵉ frame (rVFC/`loadeddata`+1200 ms), purge stricte (`KEYS.funTotal`, `historyCleared`/`videosCleared`, réhydratation + quota signal), fuseau Tahiti (`Intl` `Pacific/Tahiti`), calibration homogène (`MIN_BODY_PX 260`, `baseCalibrationChecks`/`isLightOk`).
+> **Phases ouvertes** : correction des **31 anomalies** du 2026-08-29 (9 P0, 16 P1, 6 P2) — voir AUDIT-CAMERA-POSE.md §8 (frame-error deadlock, rVFC leak, IDB atomique, AudioContext suspendu iOS, SW stale vendor, ghost collision, ObjectURL race, permission loop, PoseState stale, etc.).
+
 ---
 
 ## 🎯 STRATÉGIE
@@ -65,15 +69,15 @@ Le cœur du produit : comptage fa'arapu, calibration, run, résultat.
 
 | # | Module | Tâche | Description |
 |---|--------|-------|-------------|
-| 2.1 | `video.js` | Camera Setup | getUserMedia, facingMode, contraintes 720p |
-| 2.2 | `video.js` | Overlay Canvas | Dessin squelette + compteur + timer sur canvas |
-| 2.3 | `video.js` | MediaRecorder | Enregistrement canvas + audio |
-| 2.4 | `video.js` | Error Handling | cameraError() — messages clairs (HTTPS, permissions) |
-| 2.5 | `modes.js` | MediaPipe Setup | Chargement PoseLandmarker, détection 33 points |
-| 2.6 | `modes.js` | Calibration | 3 mouvements naturels, amplitude médiane, stockage localStorage |
-| 2.7 | `modes.js` | Comptage | OneEuro filter, détection cycles, hit validation, angle ≤ 35° |
-| 2.8 | `modes.js` | Challenge Mode | 3 types de tempo de roulement (Sprint / Endurance / Cadence max) × timing au choix 15s/30s/60s, 3 profils vitesse |
-| 2.9 | `modes.js` | Scoring | Calcul score, régularité, cadence moyenne/max |
+| 2.1 | `video.js` + `transform.js` | Camera Setup (a38c53b) | `buildCameraConstraintProfiles` portrait `720×1280` `resizeMode:'none'` (ideal), `resolveCameraFit` `CONTAIN` par défaut (jamais de rognage à l'aveugle), `recomputeFit` listeners `loadedmetadata`/`resize`/`orientationchange`+`screen.orientation`, `cameraGeneration` annulable (`stale()` après chaque `await`, `cancelledOpen` + `stopStream` orphelin, test `test-camera-cancel.js`), `tuneExposure` **après 1ʳᵉ frame** (`video.play()` → `loadeddata`/`canplay`/`requestVideoFrameCallback` +1200 ms, `estimateLightLevel(currentVisibleView())` si `mean<60`) |
+| 2.2 | `video.js` / `transform.js` | Overlay Canvas + Géométrie | `computeVideoTransform`/`visibleSourceRect`/`mapLandmark` (FIT contain/cover), `currentVisibleView()` rectangle visible, `drawSkeleton`/`drawGhostSkeleton` même transform, `applyMirror` par classe |
+| 2.3 | `video.js` | MediaRecorder | Enregistrement canvas 540×960 30 fps (VP9/H264, 3,5 Mbps) + audio mixé (`captureStream` + `audioStream` → `audioTrackCount`), `paintRec`/`stopRec` idempotent + `releaseRecordingBlob` |
+| 2.4 | `video.js` | Error Handling | `cameraError()` — messages clairs (HTTPS, permissions, `MediaPipeError`), `NotAllowedError`/`OverconstrainedError` gérés |
+| 2.5 | `modes.js` + `pose-worker.js`/`pose-worker-client.js`/`pose-scheduler.js`/`pose-state.js` | MediaPipe Setup (vendored 1.0.1) | `VENDOR_BASE=new URL('../vendor/mediapipe/1.0.1/',import.meta.url).href`, `MODELS{lite:5,8Mo précaché, full:9,4Mo à la demande}`, `PoseLandmarker` via `FilesetResolver`, **Worker** `PoseWorkerClient` timeout **250 ms** (`onTimeout`+`timedOutTokens` 32→16, `pending` unique) + **scheduler 24 Hz** (`DEFAULT_TARGET_HZ=24`, `inferenceInFlight`, throttle 15 Hz/recovery 24 Hz, `prevHz` log), **circuit breaker** `consecutiveTimeouts≥8` → `fallbackToMainThread` effectif (`loading-main`) |
+| 2.6 | `modes.js` + `calibration.js` | Calibration homogène (P1-12) | 3–5 mouvements, `summarizeCalibrationCycles` médian/MAD, `baseCalibrationChecks` (`visMin>0.5` + `deg≤35` + `inFrame` + `bodyPx≥260 MIN_BODY_PX` + `fullBodyFramed`) + `isLightOk(mean≥35&&clipped<0.35)`, `buildSignal(lm,wlm,view)` sur **rectangle visible**, stockage `faarapu-calibration` `{schemaVersion:2, calAmp, quality, cameraKey, facingMode, deviceId, videoWidth/Height, modelVersion}` + `faarapu-calibrations` index |
+| 2.7 | `modes.js` | Comptage | `OneEuro` (1,0.007) + moyenne 550 ms + détrend + passe-bande 2–12 Hz + hystérésis `adaptive = max(0.006, calAmp*thresholdFactor)`, `minAmp = calAmp*ampFactor`, angle `CAL_ANGLE_MAX_DEG 35°` (`atan2(\|Δz\|,\|Δx\|)` worldLandmarks), `PoseState` `maxAgeMs 400 ms` |
+| 2.8 | `modes.js` | Challenge Mode | 3 types de tempo de roulement (Sprint / Endurance / Cadence max) × timing 15s/30s/60s, 3 profils vitesse (Standard/Rapide/Turbo) |
+| 2.9 | `modes.js` | Scoring | Calcul score, régularité, cadence moyenne/max, `peak`, `conf` (vis+reg+p2p) |
 
 ### Frontend
 
@@ -170,10 +174,10 @@ Rétention, progression, gamification.
 
 | # | Module | Tâche | Description |
 |---|--------|-------|-------------|
-| 5.1 | `storage.js` | IndexedDB API | Stockage vidéos (5 dernières sessions), auto-suppression |
-| 5.2 | `storage.js` | Session CRUD | Créer session (vidéo + stats), lire sessions, supprimer session |
-| 5.3 | `storage.js` | Migration | Migration depuis ancien format si nécessaire |
-| 5.4 | `stats.js` | Stats Calculator | Records par mode, courbe progression (7j/30j/90j), streak, régularité moyenne |
+| 5.1 | `storage.js` | IndexedDB API (a38c53b) | Stockage vidéos (5 dernières, `trimVideos`) + `history` ≤200 sessions, `openDB()` retry (`_dbPromise=null` sur échec), miroir strict `_mirrorHistoryToDB` vs `BestEffort`, réhydratation `_rehydrateHistoryFromDB()` + signal quota `ori-storage-error:history-quota` |
+| 5.2 | `storage.js` | Session CRUD + Purge stricte | Créer/lire/supprimer session (vidéo+blob), `clearHistory()` best-effort vs `purgeAllData()` strict (`historyCleared`/`videosCleared`), `KEYS.funTotal` centralisé, `_writeLSHistory` bool + warn |
+| 5.3 | `storage.js` | Migration | Migration `faarapu-history` LS → IDB (une fois), `faarapu-calibration` v1→v2 (`cameraKey` bucketisé), `ensureMigration()` |
+| 5.4 | `stats.js` | Stats Calculator (Tahiti, a38c53b) | Records par `metricKey`, courbe 7j/30j/90j, streak `dayKeyTahiti` + succès calendaires `tahitiWeekday`/`tahitiHour` via `Intl.DateTimeFormat('Pacific/Tahiti')` (caches `_tahitiWeekdayFmt`/`_tahitiHourFmt`), régularité moyenne |
 
 ### Frontend
 
@@ -201,10 +205,10 @@ Finalisation, installation, robustesse.
 
 | # | Module | Tâche | Description |
 |---|--------|-------|-------------|
-| 6.1 | `settings.js` | Settings Manager | Sauvegarde/chargement paramètres (son, vidéo, accessibilité) |
-| 6.2 | `index.html` + `pwa.js` | Manifest | source unique `manifest.json` lié statiquement dans index.html (nom, icônes, theme, orientation portrait) — pwa.js ne fait que l'enregistrement du SW |
-| 6.3 | `pwa.js` | Service Worker | Cache offline, stratégie cache-first, mise à jour |
-| 6.4 | `pwa.js` | Installation | Prompt installation écran accueil, détection standalone |
+| 6.1 | `settings.js` + `storage.js` | Settings Manager + Purge stricte (a38c53b) | Sauvegarde/chargement paramètres (son/vidéo/accessibilité/`poseModel` lite/full) + `purgeAllData() → {ok,videosCleared,historyCleared}` (supprime `faarapu-history`/`videos` IDB + `KEYS.funTotal` + `faarapu-calibrations`), toasts différenciés `settings.js` |
+| 6.2 | `index.html` + `pwa.js` + `build.js` | Manifest + Build | source unique `manifest.json` (`orientation: portrait`) lié statiquement, `build.js` auto-découvre shell (`modules/*.js`, `vendor/mediapipe/1.0.1/`, `assets/`) + fingerprint `v7f373bdd37` (hash contenu), `SHELL_EXCLUDE` full 9,4 Mo |
+| 6.3 | `pwa.js` + `sw.template.js`/`sw.js` | Service Worker vendored (a38c53b) | Cache offline **vendored 1.0.1** (`vision_bundle.mjs` + `wasm/*` + `lite.task` précaché ~29,3 Mo, full à la demande, zéro CDN), stratégie cache-first, mise à jour + `CACHE` auto via `build.js` (plus de bump manuel) |
+| 6.4 | `pwa.js` | Installation | Prompt installation écran accueil, détection standalone, `requestPersistentStorage` |
 
 ### Frontend
 
@@ -240,26 +244,31 @@ Finalisation, installation, robustesse.
 ## 📅 PLANNING RÉVISÉ
 
 ```
-Semaine 1 : Feature 1 (Splash + Home) + Feature 2 (Challenge partiel)
-  → Storage, Router, State, Splash, Home, Camera, MediaPipe, Calibration
+Semaine 1 : Feature 1 (Splash + Home) + Feature 2 (Challenge partiel) — RÉALISÉ
+  → Storage (KEYS, LS+IDB miroir), Router, State, Splash, Home, Camera (portrait 720×1280 resizeMode:none, cameraGeneration), MediaPipe vendored 1.0.1 via import.meta.url, Calibration (MIN_BODY_PX 260)
 
-Semaine 2 : Feature 2 (Challenge complet)
-  → Comptage, Run, Résultat, Vidéo overlay, Export
+Semaine 2 : Feature 2 (Challenge complet) — RÉALISÉ (a38c53b : 14 défauts corrigés, 388 assertions)
+  → Comptage (OneEuro, scheduler 24Hz, PoseState 400ms, worker timeout 250ms + circuit breaker), Run, Résultat, Vidéo overlay (transform visibleSourceRect), Export
 
-Semaine 3 : Feature 3 (Audio + Rythmé)
-  → AudioContext, pistes, import, BPM mapping, Configuration Rythmé
+Semaine 3 : Feature 3 (Audio + Rythmé) — RÉALISÉ
+  → AudioContext, pistes, import, BPM mapping (0.7×–1.5×), Configuration Rythmé + préconditions homogènes
 
-Semaine 4 : Feature 4 (Fun + Magique)
-  → Fun Mode, points Fun, particules, packs, déclencheurs
+Semaine 4 : Feature 4 (Fun + Magique) — RÉALISÉ
+  → Fun Mode (points Fun + KEYS.funTotal, bonus riff), particules, packs, déclencheurs, callouts
 
-Semaine 5 : Feature 5 (Historique + Stats)
-  → IndexedDB, Session CRUD, Stats, Succès
+Semaine 5 : Feature 5 (Historique + Stats) — RÉALISÉ
+  → IndexedDB (videos 5 + history 200, auto-suppression), Session CRUD + purge stricte (historyCleared/videosCleared) + réhydratation + quota signal, Stats (streak Tahiti, dayKeyTahiti, succès calendaires Intl)
 
-Semaine 6 : Feature 6 (Paramètres + PWA)
-  → Settings, Manifest, Service Worker, Onboarding, HTTPS guide
+Semaine 6 : Feature 6 (Paramètres + PWA) — RÉALISÉ (a38c53b)
+  → Settings (purge stricte, toasts différenciés), Manifest portrait, Service Worker vendored offline ~29,3 Mo fingerprint v7f373bdd37, Onboarding, HTTPS guide + guide adaptatif sans 2–3 m
 
-Semaine 7 : Polish + Tests
-  → Animations, transitions, performance, accessibilité, tests device
+Semaine 7 : Polish + Tests — PARTIEL (14 défauts P0–P2 corrigés, 388 assertions vertes, validation device restante ?debug=camera)
+  → Animations, transitions, performance, accessibilité, tests device (iOS Safari + Android Chrome à valider)
+
+À FAIRE (ouvert au 2026-08-29) : 31 anomalies résiduelles (9 P0, 16 P1, 6 P2) — voir AUDIT-CAMERA-POSE.md §8
+  → P0 : frame-error deadlock (pose-worker.js:51), rVFC leak on hidden, IDB transaction abort non atomique, AudioContext suspendu non repris iOS, SW stale vendor (fingerprint), ghost metric collision, ObjectURL revoke race, permission denied loop, PoseState stale après throttle
+  → P1 : calibration & lumière (seuils non adaptatifs, MIN_BODY_PX non pondéré DPR, still 15 frames, fullBody tolérance), storage & quotas (quota signal non écouté, race 2 onglets, trimHistory sans index, purge ne révoque pas blob), stats & fuseau (coût Intl, DST, streak minuit), worker & perf (consecutiveTimeouts, thermal hysteresis, droppedFrames non exposé)
+  → P2 : modèle lite par défaut, vendor 0.10.14 24,8 Mo à purger, vision_wasm_module 11,8 Mo inutiles, light-warning contraste, onboarding hanches non illustré, AUDIT-CLOSURE.md à réconcilier
 ```
 
 ---
@@ -268,37 +277,46 @@ Semaine 7 : Polish + Tests
 
 ```
 ori-challenge/
-├── index.html              # HTML minimal + chargement modules
-├── manifest.json           # PWA manifest
-├── sw.js                   # Service Worker
+├── index.html              # HTML généré depuis index.template.html (build.js)
+├── index.template.html     # Source HTML (badge 📏, guide adaptatif)
+├── manifest.json           # PWA manifest (orientation: portrait)
+├── sw.js                   # Service Worker généré (fingerprint v7f373bdd37, cache-first, ~29,3 Mo)
+├── sw.template.js          # Template SW
+├── build.js                # Build minimal (MP_VERSION 1.0.1, SHELL auto-découverte, hash contenu)
+├── vendor/mediapipe/1.0.1/ # MediaPipe vendored (vision_bundle.mjs + wasm SIMD/nosimd + lite 5,8Mo précaché + full 9,4Mo à la demande, zéro CDN)
+├── vendor/mediapipe/0.10.14/ # Legacy 24,8 Mo conservé pour rollback (à purger après validation)
 ├── styles/
-│   ├── design-system.css   # Tokens CSS (palette, typo, spacing)
-│   ├── components.css      # Composants UI (boutons, cards, toggles)
-│   ├── animations.css      # Animations (score, timer, transitions)
-│   └── screens.css         # Styles par écran
+│   ├── design-system.css   # Tokens CSS
+│   ├── components.css      # Composants UI
+│   ├── animations.css      # Animations
+│   ├── screens.css         # Styles par écran
+│   ├── feature2.css        # Overlay caméra/debug (source, non généré)
+│   ├── feature5.css / feature6.css
+│   └── app.css             # Bundle généré (1 requête)
 ├── modules/
-│   ├── router.js           # Navigation entre écrans
-│   ├── state.js            # État global
-│   ├── storage.js          # localStorage + IndexedDB
-│   ├── video.js            # Camera, MediaRecorder, overlay
-│   ├── audio.js            # AudioContext, playback, BPM mapping
-│   ├── modes.js            # MediaPipe, calibration, comptage, scoring
-│   ├── magic.js            # Particules, packs, déclencheurs
-│   ├── stats.js            # Records, progression, streak
-│   ├── settings.js         # Paramètres app
-│   └── pwa.js              # Service Worker, installation
+│   ├── router.js / state.js / views.js / main.js
+│   ├── storage.js          # LS (KEYS.funTotal) + IDB (history/videos) + purge stricte + réhydratation + quota
+│   ├── video.js            # Camera (portrait 720×1280 resizeMode:none, cameraGeneration, tuneExposure après 1ʳᵉ frame) + MediaRecorder 540×960
+│   ├── transform.js        # computeVideoTransform / visibleSourceRect / mapLandmark (source vérité)
+│   ├── calibration.js      # CAL_MIN_BODY_PX 260 + baseCalibrationChecks / isLightOk / cameraKey / schemaVersion 2 + quality
+│   ├── pose-worker.js / pose-worker-client.js # Worker MediaPipe (timeout 250ms, timedOutTokens, circuit breaker)
+│   ├── pose-scheduler.js   # Scheduler 24Hz + throttle thermique (prevHz)
+│   ├── pose-state.js       # PoseState 400ms + versionning
+│   ├── modes.js            # MediaPipe orchestration (VENDOR_BASE import.meta.url, fallback main-thread loading-main)
+│   ├── challenge.js / fun.js / rythme.js / session-core.js
+│   ├── audio.js            # AudioContext + BPM 0.7×–1.5×
+│   ├── magic.js / packs.js / move-types.js # Effets
+│   ├── stats.js            # Records + streak Tahiti (Intl Pacific/Tahiti)
+│   ├── settings.js / camera-controller.js / camera-debug.js
+│   ├── ghost.js / share.js / result-effects.js
+│   └── pwa.js / visibility-pause.js
 ├── assets/
-│   ├── logo.svg            # Logo animé
-│   ├── icons/              # Icônes SVG
-│   └── audio/              # Pistes par défaut (Pahu, Ukulélé, Ambiance)
+│   ├── logo.svg / icons/ / audio/ / fonts/
 └── docs/
-    ├── PLAN-REFONTE.md     # CDC global
-    ├── DESIGN-SYSTEM.md    # Design system UI/UX
-    ├── TRANSITIONS.md      # Transitions & navigation
-    ├── MOTION-DESIGN.md    # Micro-interactions
-    ├── ANIMATIONS-TECHNIQUES.md  # Animations GSAP
-    ├── EFFETS-VISUELS.md   # Particules & effets
-    └── ROADMAP.md          # Ce document
+    ├── PLAN-REFONTE.md     # CDC global (MAJ 2026-08-29 a38c53b)
+    ├── AUDIT-CAMERA-POSE.md # Audit pipeline + 31 anomalies §8
+    ├── DESIGN-SYSTEM.md / TRANSITIONS.md / MOTION-DESIGN.md / EFFETS-VISUELS.md
+    └── ROADMAP.md          # Ce document (MAJ 2026-08-29 a38c53b)
 ```
 
 ---
@@ -358,4 +376,4 @@ Maximiser l'engagement, la sensation de jeu (*game-feel*) et la rétention quoti
 
 ---
 
-*Mis à jour le 2026-08-16 — Ori-Challenge • Paea, Tahiti*
+*Mis à jour le 2026-08-29 — commit a38c53b — 14 défauts corrigés + 31 anomalies ouvertes (AUDIT-CAMERA-POSE.md §8) — Ori-Challenge • Paea, Tahiti*

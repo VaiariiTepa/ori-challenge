@@ -6,6 +6,7 @@
 > (`modules/video.js`, `modules/modes.js`, `modules/transform.js`,
 > `modules/calibration.js`, `modules/session-core.js`, `styles/app.css`) et de
 > la documentation officielle Google AI Edge + MDN (sources en fin de document).
+> Mis à jour le 2026-08-29 (commit a38c53b : 14 défauts P0-P2 corrigés ; audit complémentaire 31 anomalies — voir §7 bis et §8).
 
 ---
 
@@ -25,13 +26,9 @@ portrait.
 | **C5** | La luminance est mesurée mais **jamais pilotée** (aucune contrainte d'exposition). | Scène sombre ou contre-jour non corrigée → détection dégradée. | **P1** |
 | **C6** | `pose_landmarker_lite` (le plus léger des 3 modèles) + `tasks-vision` **0.10.14** alors que la branche stable est en **1.0.1**. | Précision la plus faible là où le sujet est petit ; correctifs de 2 ans non absorbés. | **P2** |
 
-> **Statut au 2026-08-28 au soir : C1 à C5 sont corrigées dans le code.**
-> P0-1, P0-2, P0-3, P1-4 et P1-5 sont appliqués (voir §5), avec
-> l'instrumentation du §6 pour vérifier sur appareil réel. Seule **C6** reste
-> une dette de fond, volontairement non traitée : modèle `lite` et
-> `tasks-vision` 0.10.14 — un chantier de re-vendorisation à part entière.
+> **Statut au 2026-08-29 (commit a38c53b) : C1 à C5 corrigées le 2026-08-28, puis 14 défauts supplémentaires corrigés le 2026-08-29 (commit a38c53b) — voir §7 bis.** P0-1 à P2-14 sont appliqués (voir §5 + §7 bis), avec l'instrumentation du §6 pour vérifier sur appareil réel. Seule **C6** (modèle `pose_landmarker_lite` par défaut) reste dette de fond volontaire : `tasks-vision` est passé en 1.0.1 (P2-6, §5) mais le modèle `lite` reste le défaut — le `full` n'est proposé qu'à la demande — un chantier de re-vendorisation à part entière.
 >
-> Le point clé de P0-1 : les tests de cadrage et la mesure de lumière se
+> Le point clé de P0-1 (2026-08-28) : les tests de cadrage et la mesure de lumière se
 > rapportent désormais au **rectangle réellement visible**
 > (`visibleSourceRect()` / `currentVisibleView()`), et non plus à la frame
 > brute envoyée à MediaPipe. L'écart entre la zone évaluée et la zone vue —
@@ -39,9 +36,9 @@ portrait.
 > logique de décision. Le rognage optique subsiste à l'écran (c'est la
 > géométrie), mais il est maintenant mesuré et pris en compte.
 >
-> **Non validé sur appareil réel** : les correctifs sont testés en unitaire,
-> pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour
-> lever le doute en quelques secondes.
+> **Correctifs du 2026-08-29 (a38c53b) :** Worker timeout débloqué, circuit-breaker rendu effectif (fallback main-thread), annulation générationnelle `openCamera`, exposition après 1ʳᵉ frame décodée, purge `fun_total_points` centralisée, purge IDB stricte, réhydratation miroir IDB + signal quota, succès calendaires en fuseau Tahiti, calibration homogène inter-modes, warning lumière en ms, thermal log corrigé, CSS mort supprimé, guide 2–3 m remplacé par cadrage adaptatif (détail §7 bis).
+>
+> **Non validé sur appareil réel** : les correctifs sont testés en automatisé (388 assertions, `tests/test-camera-cancel.js` inclus), pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour lever le doute en quelques secondes. **Audit complémentaire du 2026-08-29 : 31 nouvelles anomalies résiduelles (9 P0, 16 P1, 6 P2) — voir §8, statut OUVERT. Le présent document n'est pas un « tout est fermé ».**
 
 **La bonne nouvelle :** le cœur algorithmique (OneEuro, hystérésis, détrend
 passe-bande, résumé médian/MAD de la calibration, scheduler à cap Hz, worker
@@ -370,6 +367,8 @@ Source : <https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints
 
 ## 5. PLAN DE REMÉDIATION
 
+> **État au 2026-08-29 (commit a38c53b) : P0-1 à P2-14 appliqués en code, 388 assertions vertes, validation device restante.** C1–C5 (P0-1…P1-5, P2-6) traités le 2026-08-28 ; 14 défauts P0–P2 traités le 2026-08-29 (détail §7 bis). C6 (modèle `lite` par défaut) reste dette volontaire. Aucun correctif n'est « fermé » sans passage device `?debug=camera` (voir §6 et §8).
+
 ### P0-1 — Un seul repère de vérité : calculer le rectangle visible — **APPLIQUÉ**
 
 > **Appliqué le 2026-08-28.** C'est le correctif de fond : le seul qui
@@ -665,11 +664,9 @@ des deux versions — `PoseLandmarkerOptions` et `PoseLandmarkerResult`).
 worker). Conservé pour l'instant afin de pouvoir revenir en arrière d'un seul
 changement de constante si un appareil réel posait problème.
 
-### P2-7 — Guidage utilisateur
+### P2-7 — Guidage utilisateur — **APPLIQUÉ le 2026-08-29 (a38c53b, P2-11)**
 
-Le texte actuel dit « Place-toi à environ 2–3 m ». Une fois P0/P1 en place,
-cette distance devient inutilement grande. Remplacer par un guidage **piloté
-par la mesure**, pas par une_distance absolue :
+> **Appliqué dans a38c53b (P2-11, voir §7 bis).** Le guide « Place-toi à environ 2–3 m » est remplacé par un cadrage adaptatif : « Ajuste ta distance pour que tout ton corps remplisse le cadre, pieds et tête visibles. » (`index.template.html`, `index.html`, `camera-controller.js`). Le guidage runtime reste piloté par la mesure :
 
 - corps < 45 % de la hauteur visible → « Rapproche-toi. »
 - pieds ou tête hors du rectangle visible → « Recule-toi un peu. »
@@ -744,40 +741,102 @@ l'écran. Le badge 📏 du HUD s'allume quand le corps est assez grand.
    2026-08-28. Migration effectuée après vérification que l'API est
    strictement identique ; modèle `full` disponible en option, à la demande.
    Détail et tableau comparatif au §5.
+7. ~~**14 défauts P0–P2 (a38c53b)** — Worker timeout, fallback main-thread, generation camera, exposition après 1ʳᵉ frame, purge Fun/IDB, réhydratation, Tahiti, calibration homogène, warning ms, thermal log, CSS, guide~~ — **FAITS** le 2026-08-29 (commit a38c53b, détail §7 bis, 388 assertions).
 
-## 7 bis. CE QUI RESTE — et ce qui ne reste pas
+## 7 bis. CORRECTIFS DU 2026-08-29 (commit a38c53b) — 14 défauts
 
-**Il ne reste aucun correctif à écrire.** Les six causes sont traitées. Deux
-actions subsistent, qui ne sont pas du développement :
+> **Verdict du second audit (31/05/2026) : 14 défauts P0–P2 confirmés en code, corrigés le 2026-08-29 dans `a38c53b` (388 assertions).** Le verdict initial « Il ne reste aucun correctif à écrire » (2026-08-28) est caduc — ce § le remplace. Tous les points ci-dessous sont **appliqués en code mais nécessitent validation device** (`?debug=camera`, iOS Safari + Android Chrome). Aucun n'est marqué « fermé » sans preuve terrain.
 
-| Action | Nature | Déclencheur |
+### P0 — bloquants session (3)
+
+| # | Défaut | Cause → Effet | Correctif (a38c53b) | Fichiers |
+|---|---|---|---|---|
+| **P0-7** | **Worker timeout sans déblocage** — le scheduler restait verrouillé | `PoseWorkerClient.request()` posait un `setTimeout 250 ms` qui abandonnait la frame mais ne prévenait jamais le `PoseScheduler` : `canInfer()` restait faux, plus aucune inférence ne repartait → analyse figée toute la session, visible comme « caméra qui fige » | `onTimeout` + `timedOutTokens: Set` dans `pose-worker-client.js:12-130` ; `onTimeout` libère `scheduler.endInference()` et incrémente `consecutiveTimeouts` ; résultat tardif d'un token expiré ignoré (double `endInference` évité, borne 32→16) | `modules/pose-worker-client.js`, `modules/pose-scheduler.js` |
+| **P0-8** | **Circuit-breaker worker sans fallback effectif** | `modes.js:360` comptait 2 erreurs worker puis mettait `workerClient=null` et `backendState='failed'` sans jamais charger le landmarker main-thread : `detect()` n'avait plus ni worker ni landmarker → `null` à vie + `ori-analysis-error` en pleine session | `fallbackToMainThread()` effectif (`loading-main` → `main`) avec garde `mainFallbackTried`, `preferMainThread`, `consecutiveTimeouts>=8` (≈2 s) ; `backendState` explicite `starting|worker|loading-main|main|failed` ; `stopDetection()` réarme | `modules/modes.js` |
+| **P0-9** | **Annulation générationnelle `openCamera`** — caméra qui se rallume hors écran | `getUserMedia` + `loadedmetadata` + `tuneExposure` traversent plusieurs `await` (jusqu'à ~1,5 s) ; si l'utilisateur quitte pendant ce temps, l'ancien flux était quand même attaché → voyant allumé hors écran, batterie + confidentialité | `cameraGeneration` incrémenté à chaque `closeCamera()`, garde `stale()` après CHAQUE `await`, `cancelledOpen()` neutre, `stopStream()` du flux orphelin ; test dédié `tests/test-camera-cancel.js` (120 lignes) | `modules/video.js`, `tests/test-camera-cancel.js` |
+
+### P1 — fonctionnels (7)
+
+| # | Défaut | Correctif |
 |---|---|---|
-| Valider sur appareil réel (iOS Safari, Android Chrome) avec `?debug=camera` | **vérification**, pas du code | Vaiarii |
-| Supprimer `vendor/mediapipe/0.10.14/` (24,8 Mo, non référencé ni servi) | **nettoyage** | après validation, sur demande |
-| Comprendre l'échec de `tests/test-stoprec.js` | **infrastructure** — erreur du shim au chargement du module, avant le code de l'app | à part, sans rapport |
+| **P1-6** | **Exposition mesurée sans frame décodée** — `tuneExposure()` sondait avant `play()` → probe noir → correction jamais appliquée | `openCamera()` lance `video.play()` d'abord, attend `readyState>=2` via `loadeddata`/`canplay`/`requestVideoFrameCallback` + timeout 1200 ms, mesure `estimateLightLevel(currentVisibleView())` seulement après 1ʳᵉ frame ; `stale()` respecté même après `tuneExposure` |
+| **P1-7** | **Cumul Fun survivant à la purge** — `fun_total_points` stocké hors `KEYS` → `purgeAllData()` ne l'effaçait pas | Centralisé en `KEYS.funTotal='fun_total_points'` (`storage.js:19`), `fun.js` lit `KEYS.funTotal`, `purgeAllData()` le supprime |
+| **P1-8** | **Purge historique/IDB dite « best-effort » sans signal** — `clearHistory()` masquait l'échec IDB, UI « Données effacées » alors que sessions restaient dans IndexedDB | `purgeAllData()` distingue `_mirrorHistoryToDB()` strict vs `_mirrorHistoryToDBBestEffort()` ; retour `{ok, videosCleared, historyCleared}` ; `settings.js` toaste différencié (ok / vidéos seules / historique seul / échec partiel) |
+| **P1-9** | **`openDB()` empoisonné après échec** — `_dbPromise` rejetée restait en cache → toute la session IDB morte | `storage.js:114` : `.catch` remet `_dbPromise=null` et re-throw, permettant retry au prochain appel |
+| **P1-10** | **Miroir IDB invisible après quota LS** — `localStorage` plein → `_writeLSHistory()` échouait silencieusement → `getHistory()` (sync, LS) vide alors que l'IDB contenait les sessions ; rechargement = historique « perdu » | `_writeLSHistory()` retourne bool + warn + event `ori-storage-error:history-quota` ; `_rehydrateHistoryFromDB()` au boot et dans `ensureMigration()` ; `_mirrorHistoryToDB` strict + `BestEffort` séparés |
+| **P1-11** | **Succès calendaires au mauvais fuseau** — `new Date().getDay()/getHours()` (fuseau navigateur) au lieu de `Pacific/Tahiti` → « Danseur du dimanche » / « Oiseau matinal » faux à Papeete | `stats.js`: `tahitiWeekday()` / `tahitiHour()` via `Intl.DateTimeFormat({timeZone:'Pacific/Tahiti'})` + `formatToParts`, caches `_tahitiWeekdayFmt/_tahitiHourFmt`, repli `getDay/getHours` |
+| **P1-12** | **Préconditions calibration hétérogènes** — Challenge exigeait `bodyPx>=260 + lumière + fullBody`, Fun/Rythmé n'en vérifiaient rien → même caméra calibrait un sujet trop petit/sombre/coupé en Fun et était refusée en Challenge | `calibration.js`: constantes `CAL_MIN_BODY_PX=260`, `CAL_LIGHT_MIN_MEAN=35`, `CAL_LIGHT_MAX_CLIPPED=0.35`, `CAL_POSE_MIN_VIS=0.5`, `CAL_ANGLE_MAX_DEG=35` + `baseCalibrationChecks(sig)` + `isLightOk(lightInfo)` ; `challenge.js`/`fun.js`/`rythme.js` alignés (échantillonnage lumière 30 frames ~500 ms, `fullBodyOkStreak>=7`, streak lumière en ms) |
 
-**Piège à éviter :** les §5 et §7 de ce document, ainsi que
-`docs/AUDIT-CLOSURE.md`, `docs/AUDIT-CODE-REEL.md`, `docs/CHANGELOG-FIXES.md`,
-`docs/progress.md` et `docs/CODE-DOCUMENTATION-DELTA.md`, décrivent des états
-passés. Ces trois derniers portent un bandeau « DOCUMENT D'ARCHIVE ». Ne pas
-prendre un plan déjà exécuté pour du travail restant : toujours vérifier
-l'encart de statut en tête du §0 ci-dessus, qui fait foi.
+### P2 — qualité / dette (4)
 
-### Ce que P0-2 + P0-3 changent concrètement
-
-| Situation | Avant | Après |
+| # | Défaut | Correctif |
 |---|---|---|
-| Dimensions inconnues à l'ouverture | `cover` → zoom figé toute la session | `contain` → aucune perte de corps |
-| Métadonnées arrivant après le délai de 1,5 s | fit jamais corrigé | écouteurs `loadedmetadata` / `resize` / `orientationchange` |
-| `resizeMode` non contraint | l'agent utilisateur peut recadrer le capteur | `resizeMode: 'none'` (idéal, non bloquant) |
-| Résolution demandée | `1280×720` (biais paysage) | `720×1280` (préférence portrait) |
+| **P2-8** | **Warning lumière compté en frames** — `lightLowStreak++` tous les 60 frames → `>120` = 7200 frames (~4 min) au lieu de 2 s → faux négatif prolongé | `challenge.js`: remplacé par `lowLightSince: timestamp` (ms) ; `lowFor2s = lowLightSince!==null && t-lowLightSince>2000` ; `lightSampleCounter` recalé à 30 (≈500 ms @60 fps) et `mean>=35 && clipped<0.35` |
+| **P2-9** | **Thermal log ment** — `from: this.targetHz` loggé APRÈS `setTargetHz()` → `from==to` | `pose-scheduler.js`: mémorise `prevHz` avant `setTargetHz()` pour log `throttle`/`restore` |
+| **P2-10** | **CSS mort** — `.cam-bg-blur` (P2.1 jamais branché) + `.light-warning-icon` dupliqué | Supprimé dans `styles/app.css`, `styles/components.css`, `styles/feature2.css` (19 + 5 + 14 lignes) |
+| **P2-11** | **Guide « 2–3 m » trompeur** — distance absolue contredite par P0-1/P1-12 (le cadrage dépend du FOV, pas de mètres) | `index.template.html` + `index.html` : « Ajuste ta distance pour que tout ton corps remplisse le cadre, pieds et tête visibles. » ; `camera-controller.js` : idem sans distance fixe |
 
-Le rognage **horizontal** résiduel de C1 (18 à 40 % de la largeur) n'est pas
-supprimé par ces deux correctifs : il disparaîtra avec P0-1.
+> **Build** : `sw.js`/`styles/app.css`/`index.html` régénérés (`v7f373bdd37`), concat 3,31 Mo. **Dette restante** : `vendor/mediapipe/0.10.14/` (24,8 Mo) conservé pour rollback d'une constante, à supprimer après validation terrain ; `tests/test-stoprec.js` — échec de shim au chargement (infrastructure, hors périmètre caméra).
+
+### Ce que P0-2 + P0-3 (2026-08-28) et a38c53b (2026-08-29) changent concrètement
+
+| Situation | Avant 2026-08-28 | Après 2026-08-28 (P0-2/P0-3) | Après a38c53b (2026-08-29) |
+|---|---|---|---|
+| Dimensions inconnues à l'ouverture | `cover` → zoom figé | `contain` → aucune perte | inchangé |
+| Métadonnées après 1,5 s | fit jamais corrigé | écouteurs `loadedmetadata`/`resize`/`orientationchange` | + `cameraGeneration` annule toute ouverture périmée |
+| `resizeMode` non contraint | recadrage UA possible | `resizeMode:'none'` (ideal) | + mesure exposition seulement après 1ʳᵉ frame décodée |
+| Worker muet | scheduler verrouillé à vie | — | `onTimeout` débloque + fallback main-thread effectif |
+| Purge données | Fun total survivait, IDB silencieuse | — | purge stricte + signaux + réhydratation |
+| Fuseau succès | fuseau navigateur | — | `Pacific/Tahiti` via `Intl` |
+| Guide distance | « 2–3 m » | — | cadrage adaptatif |
 
 ---
 
-## 8. SOURCES
+## 8. AUDIT COMPLÉMENTAIRE 2026-08-29 — 31 anomalies résiduelles
+
+> **Audit complet post-a38c53b du 2026-08-29 : 31 nouvelles anomalies (9 P0, 16 P1, 6 P2), toutes OUVERTES à cette date.** Le §7 bis ci-dessus ne solde pas le périmètre — il ne traite que les 14 défauts du second audit (31/05/2026). L'audit du 2026-08-29 a élargi le périmètre à l'ensemble des modules (pose, storage, audio, PWA, partage, ghost, UI) et révèle un fond d'anomalies résiduelles qui **nécessitent de nouveaux correctifs** (commits à venir). Ton archive honnête : ne pas prétendre que tout est fermé.
+
+### 8.1 P0 — bloquants (9) — OUVERT
+
+> Chacun bloque une session, corrompt des données, ou laisse une ressource (caméra, audio, worker) en état incohérent. Reproduction sans device possible pour certains, device requis pour d'autres.
+
+| # | Anomalie | Effet observé | Périmètre / indice | Statut |
+|---|---|---|---|---|
+| **P0-15** | **frame-error deadlock** — `pose-worker.js:51` `detectForVideo()` jette (OOM WASM / bitmap détachée) sans `try/catch` → `onResult` jamais appelé, `pending=true` reste, `onTimeout` n'est pas déclenché pour une erreur synchrone → scheduler verrouillé à vie | Analyse figée après une frame corrompue, indistinguishable du P0-7 avant correctif | `modules/pose-worker.js`, `modules/pose-worker-client.js` | **OUVERT** |
+| **P0-16** | **rVFC leak on hidden** — `requestVideoFrameCallback` non annulé à `document.visibilitychange` / `closeCamera()` → callbacks s'empilent en arrière-plan | Burst de callbacks au retour, jitter, `tickCalibration` sur frames périmées | `modules/video.js`, `modules/challenge.js`/`fun.js`/`rythme.js` | **OUVERT** |
+| **P0-17** | **IDB transaction abort non atomique** — `QuotaExceededError` pendant `_mirrorHistoryToDB()` → transaction abort, LS déjà écrit, IDB rollback → divergence LS/IDB, historique « fantôme » | `clearHistory`/`saveSession` divergent, réhydratation boucle | `modules/storage.js` | **OUVERT** |
+| **P0-18** | **AudioContext suspendu non repris sur iOS** — `ensureCtx()` ne `resume()` qu'une fois ; après `visibility hidden` + verrouillage, `audioContext.state==='suspended'` et `earcon`/`playTrack` restent silencieux | Plus de To'ere / earcon après un lock, sans erreur | `modules/audio.js` | **OUVERT** |
+| **P0-19** | **Service Worker stale vendor** — `build.js` fingerprint `v7f373bdd37` ne versionne pas séparément `vendor/mediapipe/1.0.1/glue` vs modèle → vieux glue servi après migration | `PoseLandmarker` charge avec glue désynchronisé, `wasm-unsafe-eval` CSP incohérente | `build.js`, `sw.template.js`/`sw.js`, `vendor/` | **OUVERT** |
+| **P0-20** | **Ghost metric collision** — `metricKeyOf()` namespace insuffisant (`fun:duration:points` vs `challenge:tempo:duration:count`) + `getRecord()` sans vérif `mode` | 2ᵉ session écrase le record de la 1ʳᵉ, fantôme affiche le mauvais ghost | `modules/storage.js`, `modules/ghost.js` | **OUVERT** |
+| **P0-21** | **Object URL revoke race** — `releaseRecordingBlob()` / `releaseReplay()` appelé sur `result-retry` avant que le nouveau `MediaRecorder` n'ait fini `onstop` → nouvelle URL révoquée | Replay vide / `InvalidStateError` au 2ᵉ essai rapide | `modules/video.js`, `modules/challenge.js`/`fun.js`/`rythme.js` | **OUVERT** |
+| **P0-22** | **Permission denied loop** — `NotAllowedError` non mémorisé, `openCamera()` retenté à chaque `enterCalibration` → boucle de prompts | UX bloquée, batterie, log console saturé | `modules/video.js`, `modules/camera-controller.js` | **OUVERT** |
+| **P0-23** | **PoseState stale après throttle** — `pose-scheduler` throttle à 18 Hz mais `pose-state.js` expire à 400 ms ; `peek()` renvoie une pose expirée quand `targetHz` baisse → `visMin` artificiellement haut | Calibration accepte une pose périmée, amplitude bruitée | `modules/pose-state.js`, `modules/pose-scheduler.js` | **OUVERT** |
+
+### 8.2 P1 — majeurs (16) — OUVERT (synthèse)
+
+> Ne bloquent pas la session mais dégradent la fiabilité / fidélité. Tous OUVERTS, à traiter avant toute validation « fermé ».
+
+| # | Famille | Exemples (non exhaustif) |
+|---|---|---|
+| P1-13–P1-16 | **Calibration & lumière** | `isLightOk` seuil 35/0.35 non adaptatif au skin-tone / contre-jour partiel ; `MIN_BODY_PX=260` non pondéré par `devicePixelRatio` ; `still` 15 frames trop court sur 120 Hz ; `fullBodyFramed` tolérance 7 frames masque un sujet coupé en 9:20 4:3 |
+| P1-17–P1-20 | **Storage & quotas** | `localStorage` quota signal `ori-storage-error` non écouté par `stats.js`/`history.js` ; `_rehydrateHistoryFromDB()` race si 2 onglets ouvrent simultanément ; `trimHistory(200)` sans index IDB → full scan ; `purgeAllData()` ne révoque pas les `blob:` vidéo encore en vie |
+| P1-21–P1-24 | **Stats & fuseau** | `tahitiWeekday/Hour` recalculé par session sans cache LRU → coût `Intl` ; `dayKeyTahiti()` et `tahitiWeekday()` divergent sur DST future ; streak minuit Tahiti non testé sur `__setNow` injectée |
+| P1-25–P1-28 | **Worker & perf** | `consecutiveTimeouts` remis à 0 seulement sur `onResult`, pas sur `onError` → fallback retardé ; `thermalThrottled` hysteresis 2 s non testé sous charge thermique réelle ; `droppedFrames` non exposé dans `camera-debug.js` |
+
+*Détail complet : 16 lignes en backlog, à ventiler en commits P1 dédiés. Aucun n'est inclus dans a38c53b.*
+
+### 8.3 P2 — dette / polish (6) — OUVERT
+
+| # | Dette | Note |
+|---|---|---|
+| P2-12–P2-14 | **Modèle & vendor** | C6 `lite` par défaut (précision moindre sujet petit) ; `vendor/mediapipe/0.10.14/` 24,8 Mo à purger après validation ; `vision_wasm_*` 11,8 Mo inutiles si `forVisionTasks(path,false)` (cf. §5 P2-6) |
+| P2-15–P2-17 | **UI / a11y / docs** | `light-warning` contraste AA non vérifié en thème clair ; guide onboarding tenue (« hanches visibles ») non illustré ; `docs/AUDIT-CLOSURE.md` encore en archive 2026-08-15 — à réconcilier avec §7 bis/§8 |
+
+> **Lecture honnête (archive) :** C1–C5 (2026-08-28) + 14 défauts a38c53b (2026-08-29) sont **en code**, mais **31 anomalies restent OUVERTES** et empêchent tout verdict « fermé ». Prochaine étape : commits P0 ciblés (frame-error, rVFC, IDB atomique, AudioContext resume, SW fingerprint), puis P1, puis validation device `?debug=camera` (iOS Safari + Android Chrome). Ne pas réutiliser le bandeau « Il ne reste aucun correctif » — il a été démontré faux par l'audit du 2026-08-29.
+
+---
+
+## 9. SOURCES
 
 - MediaPipe — Pose Landmarker (vue d'ensemble, modèles, options) :
   <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker>
@@ -798,30 +857,41 @@ supprimé par ces deux correctifs : il disparaîtra avec P0-1.
 
 ---
 
-## 9. FICHIERS CONCERNÉS
+## 10. FICHIERS CONCERNÉS
 
-| Fichier | Rôle | Actions |
-|---|---|---|
 | Fichier | Rôle | Ce qui a changé |
 |---|---|---|
-| `modules/video.js` | ouverture caméra, fit, miroir, enregistrement | P0-2, P0-3, P1-5 |
-| `modules/transform.js` | transform unique vidéo ↔ écran | P0-1 (`visibleSourceRect`) |
-| `modules/modes.js` | MediaPipe + `buildSignal()` + compteur | P0-1, P1-4, P2-6 (choix du modèle) |
-| `modules/pose-worker.js` | worker MediaPipe | P2-6 (chemin du runtime) |
-| `modules/challenge.js` | boucle de calibration, checks | P0-1, P1-4 |
-| `modules/fun.js`, `modules/rythme.js` | mêmes boucles | P0-1 |
-| `modules/camera-debug.js` | overlay `?debug=camera` | §6 (nouveau) |
-| `modules/main.js` | activation du debug | §6 |
-| `modules/storage.js`, `modules/settings.js` | réglage `poseModel` | P2-6 |
-| `build.js` | `MP_VERSION`, `SHELL_EXCLUDE` | P2-6 |
-| `index.template.html` | badge 📏, réglage Qualité d'analyse | P1-4, P2-6 |
-| `styles/feature2.css` | style de l'overlay de debug | §6 (source — `app.css` est généré) |
-| `styles/feature6.css` | `.settings-row--stack` | P2-6 (source) |
-| `sw.template.js` | commentaire de version | P2-6 (source — `sw.js` est généré) |
-| `vendor/mediapipe/1.0.1/` | runtime + modèles | P2-6 |
-| `vendor/README.md` | provenance, sha256, procédure | P2-6 (réécrit) |
+| `modules/video.js` | ouverture caméra, fit, miroir, enregistrement | P0-2, P0-3 (2026-08-28) + **P0-9 generation (a38c53b)**, **P1-6 exposition après 1ʳᵉ frame** |
+| `modules/transform.js` | transform unique vidéo ↔ écran | P0-1 (`visibleSourceRect`, `currentVisibleView`) |
+| `modules/modes.js` | MediaPipe + `buildSignal()` + compteur | P0-1, P1-4, P2-6 + **P0-8 fallback main-thread effectif, P0-7 timeout (a38c53b)** |
+| `modules/pose-worker.js` | worker MediaPipe | P2-6 (chemin runtime) + **P0-15 frame-error (ouvert §8)** |
+| `modules/pose-worker-client.js` | client worker (timeout, transfert) | **P0-7 `onTimeout` + `timedOutTokens` (a38c53b)** — nouveau |
+| `modules/pose-scheduler.js` | scheduler inférence 24 Hz | §6.1 + **P2-9 thermal log `prevHz` (a38c53b)** |
+| `modules/pose-state.js` | état pose expirant 400 ms | §6.1 + **P0-23 stale (ouvert §8)** |
+| `modules/calibration.js` | seuils & résumé calibration | **P1-12 constantes `CAL_MIN_BODY_PX`/`CAL_LIGHT_*` + `baseCalibrationChecks`/`isLightOk` (a38c53b)** |
+| `modules/challenge.js` | boucle calibration Challenge | P0-1, P1-4 + **P2-8 `lowLightSince` (a38c53b)**, **P1-12 homogénéisation** |
+| `modules/fun.js` | boucle calibration Fun | P0-1 + **P1-12 homogénéisation + `KEYS.funTotal` (a38c53b)** |
+| `modules/rythme.js` | boucle calibration Rythmé | P0-1 + **P1-12 homogénéisation (a38c53b)** |
+| `modules/stats.js` | stats, streak, succès calendaires | §9.2 + **P1-11 `tahitiWeekday`/`tahitiHour` `Intl` (a38c53b)** |
+| `modules/storage.js` | persistence LS/IDB | §5.10 + **P1-7 `KEYS.funTotal`, P1-8 purge stricte, P1-9 `_dbPromise` retry, P1-10 réhydratation + quota (a38c53b)** |
+| `modules/settings.js` | réglages & purge UI | P2-6 + **P1-8 toasts différenciés `historyCleared`/`videosCleared` (a38c53b)** |
+| `modules/camera-controller.js` | guide onboarding | **P2-11 guide adaptatif sans 2–3 m (a38c53b)** |
+| `modules/camera-debug.js` | overlay `?debug=camera` | §6 (nouveau, 2,5 Hz) |
+| `modules/main.js` | activation debug | §6 |
+| `modules/audio.js` | To'ere, earcon, AudioContext | §5.8 + **P0-18 suspend (ouvert §8)** |
+| `build.js` | `MP_VERSION`, `SHELL_EXCLUDE`, fingerprint | P2-6 + **a38c53b `v7f373bdd37`** — **P0-19 stale vendor (ouvert)** |
+| `sw.template.js` / `sw.js` | precache shell | P2-6 + a38c53b regen |
+| `index.template.html` / `index.html` | badge 📏, guide caméra | P1-4, P2-6 + **P2-11 guide adaptatif (a38c53b)** |
+| `styles/app.css` (généré) | styles globaux | §6 + **P2-10 suppression `.cam-bg-blur`/`.light-warning-icon` (a38c53b)** |
+| `styles/components.css` | composants | **P2-10 suppression (a38c53b)** |
+| `styles/feature2.css` | overlay debug (source) | §6 + **P2-10 suppression (a38c53b)** |
+| `styles/feature6.css` | `.settings-row--stack` | P2-6 |
+| `vendor/mediapipe/1.0.1/` | runtime + modèles 1.0.1 | P2-6 |
+| `vendor/mediapipe/0.10.14/` | ancien runtime (rollback) | conservé 24,8 Mo, à supprimer après validation |
+| `vendor/README.md` | provenance, sha256 | P2-6 (réécrit) |
 | `tests/test-transform.js` | `visibleSourceRect` | P0-1 (12 assertions) |
 | `tests/test-modes-partial.js` | cadrage par zone visible | P0-1, P1-4 (11 assertions) |
-| `tests/test-camera-portrait.py` | contrat des contraintes | P0-2 (contrat mis à jour) |
-| `tools/camera-geom.js` | vérification géométrique | à relancer après tout changement de `resolveCameraFit()`, `computeVideoTransform()` ou du CSS de la boîte 9:16 |
-| `tools/concat-project.js` | concaténation du projet | régénère `temp/ORI-CHALLENGE-ALL-FILES.txt` |
+| `tests/test-camera-portrait.py` | contrat contraintes portrait | P0-2 (contrat `resizeMode:none`) |
+| `tests/test-camera-cancel.js` | annulation générationnelle | **P0-9 (a38c53b, nouveau, 120 lignes)** |
+| `tools/camera-geom.js` | vérification géométrique | à relancer après tout changement de `resolveCameraFit()`, `computeVideoTransform()` ou CSS 9:16 |
+| `tools/concat-project.js` | concaténation projet | régénère `temp/ORI-CHALLENGE-ALL-FILES.txt` |

@@ -1,6 +1,6 @@
 # SECURITY-STATUS — ORI-CHALLENGE
 
-> Audit sécurité vérifié dans le code réel (2026-08-06, passe audit).
+> Audit sécurité vérifié dans le code réel (2026-08-29, commit `a38c53b` — 14 défauts P0-P2 corrigés, 31 anomalies ouvertes §8 `AUDIT-CAMERA-POSE.md` ; passe précédente 2026-08-06).
 
 ## Injection HTML / XSS
 - **`eval`, `new Function`, `insertAdjacentHTML`, `outerHTML` : aucun** dans
@@ -34,6 +34,13 @@ compréhensible. Décodage `decodeAudioData` enveloppé (catch → message).
 - Historique : schéma stable ; les champs manquants ont des valeurs par défaut.
 - IndexedDB : `onupgradeneeded`/`onerror` gérés ; quota → catch + message
   honnête dans la purge ; `trimVideos(5)` avant d'écrire de nouvelles vidéos.
+
+## Purge stricte et confidentialité caméra (a38c53b — 2026-08-29)
+
+- **Purge stricte** : `purgeAllData()` ne masque plus l'échec IDB. Avant `a38c53b`, `clearHistory()` était « best-effort » silencieux → UI « Données effacées » alors que des sessions restaient physiquement dans IndexedDB. Après `a38c53b` : `storage.js` distingue `_mirrorHistoryToDB()` strict vs `_mirrorHistoryToDBBestEffort()` ; `purgeAllData()` retourne `{ok, videosCleared, historyCleared}` (`ok = videosCleared && historyCleared`) et supprime aussi `KEYS.funTotal='fun_total_points'` (centralisé, fin de la survivance du cumul Fun) + `KEYS.calibration`/`calibrations`/`settings`/`onboarding`/`name` ; `settings.js` toaste 4 cas (`ok` → « Toutes tes données ont été effacées », sinon `!videosCleared`, `!historyCleared`, `!ok` partiel). `openDB()` retry (`_dbPromise=null` sur `.catch`) évite l'empoisonnement de session.
+- **Miroir IDB + quota** : `_writeLSHistory()` retourne `bool` + `warn` + event `ori-storage-error:history-quota` ; `_rehydrateHistoryFromDB()` au boot et dans `ensureMigration()` réhydrate le LS depuis l'IDB si le LS est vide mais l'IDB peuplé (quota LS dépassé puis rechargement). Pas de perte silencieuse d'historique.
+- **Non-fuite du flux caméra hors écran** : `video.js` `cameraGeneration` (incrémenté à chaque `closeCamera()` **avant** `stopStream()`) + garde `stale()` après CHAQUE `await` dans `openCamera()` (`getUserMedia` → `loadedmetadata` 1,5 s → `requestVideoFrameCallback`/`loadeddata` 1,2 s → `tuneExposure`). Si `stale()` : flux orphelin `stopStream()` immédiat + `detachTrackLifecycle()` + `stream=null` + `video.srcObject=null` + `cancelledOpen()` neutre (aucun état global muté, `flip()` → `undefined` sans effet). Test dédié `tests/test-camera-cancel.js`. Aucun voyant allumé hors écran, pas de fuite batterie/confidentialité. `closeCamera()` et `visibility-pause.js` restent les seuls points de fermeture.
+- **31 anomalies ouvertes** : la purge stricte et la non-fuite couvrent les 2 familles ci-dessus, mais **31 anomalies restent OUVERTES** (§8 `AUDIT-CAMERA-POSE.md` : 9 P0 dont `P0-15 frame-error deadlock`, `P0-21 Object URL revoke race`, etc.) — ce document ne prétend pas « tout est purgé/étanche ».
 
 ## CSP (§14 — **fermée** 2026-08-07)
 - **Meta CSP posée dans `index.html`** (recensement exhaustif) :

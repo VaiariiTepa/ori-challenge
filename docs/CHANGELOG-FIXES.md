@@ -19,6 +19,41 @@
 > Corrections appliquées lors de la mission « corriger le mode Fun et les défauts partagés ».
 > Chaque entrée : cause racine → correction → fichier(s) → test.
 
+## Passe a38c53b — 14 défauts P0-P2 (2026-08-29) — 31 anomalies ouvertes
+
+> **Commit `a38c53b` du 2026-08-29** — 14 défauts confirmés en code, corrigés et vérifiés (388 assertions, dont `tests/test-camera-cancel.js` nouveau + `build: regen sw.js/styles/app.css/index.html v7f373bdd37`). Détail complet dans `docs/AUDIT-CAMERA-POSE.md` §7 bis/§8. **31 anomalies résiduelles restent OUVERTES** à cette date (9 P0, 16 P1, 6 P2 — voir §8 de l'audit), toutes à traiter avant validation terrain `?debug=camera` (iOS Safari + Android Chrome).
+
+### P0 — bloquants session (3)
+
+| # | Défaut | Cause → Effet | Correctif (a38c53b) | Fichiers / test |
+|---|---|---|---|---|
+| **P0-7** | Worker timeout sans déblocage | `PoseWorkerClient` timeout 250 ms abandonnait la frame sans prévenir `PoseScheduler` → `canInfer()` restait bloqué → analyse figée (« caméra qui fige ») | `onTimeout` + `timedOutTokens: Set` (borne 32→16) ; `onTimeout` libère `scheduler.endInference()` et incrémente `consecutiveTimeouts` ; résultat tardif ignoré (double `endInference` évité) | `modules/pose-worker-client.js`, `modules/modes.js`, `modules/pose-scheduler.js` |
+| **P0-8** | Circuit-breaker worker sans fallback effectif | 2 erreurs worker → `workerClient=null` + `backendState='failed'` sans charger le landmarker main-thread → `detect()` → `null` à vie + `ori-analysis-error` | `fallbackToMainThread()` effectif : `loading-main` → `main` avec garde `mainFallbackTried`/`preferMainThread`, `consecutiveTimeouts>=8` (~2 s), `backendState` explicite `starting\|worker\|loading-main\|main\|failed`, `stopDetection()` réarme | `modules/modes.js` |
+| **P0-9** | Caméra qui se rallume hors écran (annulation générationnelle) | `getUserMedia` + `loadedmetadata` + `tuneExposure` traversent ~1,5 s d'`await` ; quitter pendant ce temps laissait le flux attaché hors écran (voyant allumé, batterie, confidentialité) | `cameraGeneration` incrémentée à chaque `closeCamera()`, garde `stale()` après CHAQUE `await`, `cancelledOpen()` neutre, `stopStream()` du flux orphelin ; test `tests/test-camera-cancel.js` (120 lignes) | `modules/video.js`, `tests/test-camera-cancel.js` |
+
+### P1 — fonctionnels (7)
+
+| # | Défaut | Correctif |
+|---|---|---|
+| **P1-6** | Exposition mesurée sans frame décodée → `tuneExposure()` sondait avant `play()` (probe noir, correction jamais appliquée) | `openCamera()` lance `video.play()` d'abord, attend `readyState>=2` via `loadeddata`/`canplay`/`requestVideoFrameCallback` + timeout 1200 ms, mesure `estimateLightLevel(currentVisibleView())` seulement après 1ʳᵉ frame ; `stale()` respecté même après `tuneExposure` |
+| **P1-7** | Cumul Fun survivant à la purge — `fun_total_points` hors `KEYS` → `purgeAllData()` ne l'effaçait pas | Centralisé en `KEYS.funTotal='fun_total_points'` (`modules/storage.js:19`), `fun.js` lit `KEYS.funTotal`, `purgeAllData()` le supprime (`remove(KEYS.funTotal)`) |
+| **P1-8** | Purge historique/IDB « best-effort » silencieuse → UI « Données effacées » alors que sessions restaient en IDB | `purgeAllData()` distingue `_mirrorHistoryToDB()` strict vs `_mirrorHistoryToDBBestEffort()` ; retour `{ok, videosCleared, historyCleared}` ; `settings.js` toaste différencié (ok / vidéos seules / historique seul / échec partiel `!ok`) |
+| **P1-9** | `openDB()` empoisonné après échec — `_dbPromise` rejetée restait en cache → IDB morte toute la session | `storage.js:114` : `.catch` remet `_dbPromise=null` et re-throw (retry au prochain appel) |
+| **P1-10** | Miroir IDB invisible après quota LS — `localStorage` plein → `_writeLSHistory()` silencieuse → `getHistory()` (sync LS) vide alors que l'IDB contenait les sessions ; rechargement = historique « perdu » | `_writeLSHistory()` retourne `bool` + `warn` + event `ori-storage-error:history-quota` ; `_rehydrateHistoryFromDB()` au boot et dans `ensureMigration()` ; `void _rehydrateHistoryFromDB()` au chargement du module ; `_mirrorHistoryToDB` strict / `BestEffort` séparés |
+| **P1-11** | Succès calendaires au mauvais fuseau — `getDay()/getHours()` navigateur au lieu de `Pacific/Tahiti` → « Danseur du dimanche », « Oiseau matinal », « Noceur » faux à Papeete | `stats.js` : `tahitiWeekday()` / `tahitiHour()` via `Intl.DateTimeFormat({timeZone:'Pacific/Tahiti'})` + `formatToParts`, caches `_tahitiWeekdayFmt`/`_tahitiHourFmt`, repli `getDay/getHours` |
+| **P1-12** | Préconditions calibration hétérogènes — Challenge exigeait `bodyPx>=260 + lumière + fullBody`, Fun/Rythmé rien → même caméra calibrait un sujet trop petit/sombre/coupé en Fun et refusée en Challenge | `calibration.js` : constantes `CAL_MIN_BODY_PX=260` / `CAL_LIGHT_MIN_MEAN=35` / `CAL_LIGHT_MAX_CLIPPED=0.35` / `CAL_POSE_MIN_VIS=0.5` / `CAL_ANGLE_MAX_DEG=35` + `baseCalibrationChecks(sig)` + `isLightOk(lightInfo)` ; `challenge.js`/`fun.js`/`rythme.js` alignés (échantillonnage lumière 30 frames ~500 ms @60fps, `fullBodyOkStreak>=7`, streak lumière en ms `lowLightSince`) |
+
+### P2 — qualité / dette (4)
+
+| # | Défaut | Correctif |
+|---|---|---|
+| **P2-8** | Warning lumière compté en frames — `lightLowStreak++` tous les 60 frames → `>120` = 7200 frames (~4 min) au lieu de 2 s → faux négatif prolongé | `challenge.js` : `lowLightSince: timestamp` (ms) ; `lowFor2s = lowLightSince!==null && t-lowLightSince>2000` ; `lightSampleCounter` recalé à 30 (~500 ms @60fps), `mean>=35 && clipped<0.35` |
+| **P2-9** | Thermal log mentait — `from: this.targetHz` loggé APRÈS `setTargetHz()` → `from==to` | `pose-scheduler.js` : mémorise `prevHz` avant `setTargetHz()` pour log `throttle`/`restore` |
+| **P2-10** | CSS mort — `.cam-bg-blur` (P2.1 jamais branché) + `.light-warning-icon` dupliqué | Supprimé dans `styles/app.css` (19 lignes), `styles/components.css` (5), `styles/feature2.css` (14) |
+| **P2-11** | Guide « 2–3 m » trompeur — distance absolue contredite par P0-1/P1-12 (cadrage dépend du FOV, pas de mètres) | `index.template.html` + `index.html` : « Ajuste ta distance pour que tout ton corps remplisse le cadre, pieds et tête visibles. » ; `camera-controller.js` : idem sans distance fixe |
+
+> **Build** : `sw.js` / `styles/app.css` / `index.html` régénérés (`v7f373bdd37`, 57 assets, concat 3,31 Mo). **Dette restante** : `vendor/mediapipe/0.10.14/` (24,8 Mo) conservé pour rollback d'une constante, à supprimer après validation terrain. **Verdict** : 14/14 corrigés en code (388 assertions), **31 anomalies ouvertes** (§8 audit) — le document n'est pas un « tout est fermé ».
+
 ## Passe v0.3.0 — Audit Sécurité, RGPD, Gamification & UX (2026-08-15)
 
 - **Politique de confidentialité & RGPD** : Ajout de la section « Vie privée » dans Réglages détaillant le traitement 100% local, la caméra sans export serveur, les vidéos IndexedDB et le rôle de Google Fonts.
