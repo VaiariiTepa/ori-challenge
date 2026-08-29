@@ -1,0 +1,624 @@
+# AUDIT CAMÉRA & POSE — ORI-CHALLENGE
+
+> Analyse du pipeline caméra + MediaPipe, diagnostic du problème « caméra
+> frontale plein écran portrait trop zoomée, calibration imprécise », et plan
+> de remédiation chiffré. Réalisé le 2026-08-28 à partir du code exécuté
+> (`modules/video.js`, `modules/modes.js`, `modules/transform.js`,
+> `modules/calibration.js`, `modules/session-core.js`, `styles/app.css`) et de
+> la documentation officielle Google AI Edge + MDN (sources en fin de document).
+
+---
+
+## 0. RÉSUMÉ EXÉCUTIF
+
+Le symptôme rapporté (« trop zoomé, obligé de reculer loin, points de
+calibration pas bons ») n'est **pas** un bug MediaPipe. C'est un **conflit de
+repères de coordonnées** aggravé par des contraintes caméra inadaptées au
+portrait.
+
+| # | Cause racine | Effet observé | Gravité |
+|---|---|---|---|
+| **C1** | Les tests de cadrage (`inFrame`, `fullBodyFramed`) et la mesure de lumière sont calculés dans le repère **image source**, alors que l'utilisateur ne voit qu'un **sous-rectangle rogné** de cette image. | Le guidage (« recule-toi ») ne correspond pas à ce que l'utilisateur voit. Il recule pour satisfaire une zone qu'il ne voit pas. | **P0** |
+| **C2** | Le profil de contraintes n°1 demande **`1280×720` (paysage)** à une app fondamentalement portrait, et ne contraint ni `aspectRatio` ni `resizeMode`. | Le navigateur peut livrer un flux **recadré par la couche caméra** → champ de vision réduit → impression de zoom. | **P0** |
+| **C3** | `cameraFit` vaut **`cover` par défaut**, et n'est **jamais recalculé** après `loadedmetadata` ni après `resize` / `orientationchange`. | Si les dimensions sont inconnues au moment du calcul (course au démarrage), le zoom reste appliqué toute la session. | **P0** |
+| **C4** | Aucune mesure de **la taille réelle du corps en pixels** ; seule une condition normalisée `nez.y<0.18 && cheville.y>0.75` est vérifiée. | À distance, le sujet devient petit dans l'entrée **224×224** du détecteur → `visibility` s'effondre → amplitude de calibration bruitée. | **P1** |
+| **C5** | La luminance est mesurée mais **jamais pilotée** (aucune contrainte d'exposition). | Scène sombre ou contre-jour non corrigée → détection dégradée. | **P1** |
+| **C6** | `pose_landmarker_lite` (le plus léger des 3 modèles) + `tasks-vision` **0.10.14** alors que la branche stable est en **1.0.1**. | Précision la plus faible là où le sujet est petit ; correctifs de 2 ans non absorbés. | **P2** |
+
+**La bonne nouvelle :** le cœur algorithmique (OneEuro, hystérésis, détrend
+passe-bande, résumé médian/MAD de la calibration, scheduler à cap Hz, worker
+MediaPipe) est de très bonne facture. Il ne faut pas le réécrire — il faut
+**corriger la géométrie et les contraintes caméra qui l'alimentent**.
+
+---
+
+## 1. CARTOGRAPHIE DU PIPELINE (ce qui se passe réellement, frame par frame)
+
+```
+┌── getUserMedia(constraints)            modules/video.js:36  buildCameraConstraintProfiles()
+│     profil 1 : facingMode ideal, 1280×720 ideal, frameRate ideal 30 max 30
+│     profil 2 : facingMode ideal, frameRate ideal 30
+│     profil 3 : deviceId exact + 1280×720
+│     profil 4 : deviceId exact seul  |  true
+│     └─ si OverconstrainedError → repli facingMode seul
+│
+├─ track.applyConstraints({ advanced:[{ zoom: caps.zoom.min }] })   video.js:291
+│     └─ tentative de retour au champ le plus large (souvent non supporté)
+│
+├─ resolveCameraFit(w, h)                 video.js:60
+│     ratio = w/h ; ratio > 0.82 → CONTAIN  (sinon → COVER)
+│     ⚠ si w ou h = 0 → ratio = 9/16 = 0.5625 → COVER
+│
+├─ applyCameraFit()                       video.js:68
+│     pose data-video-fit sur #cal-video-host / #run-stage
+│     → CSS : object-fit: cover (défaut) ou contain (styles/app.css:2801-2815)
+│
+│  ╔══════════════════════ LA RUPTURE DE REPÈRE ══════════════════════╗
+│  ║  Le <video> est étiré/rogné par la CSS.                           ║
+│  ║  Mais `createImageBitmap(video)` + `drawImage(video,…)`           ║
+│  ║  utilisent la SOURCE COMPLÈTE.                                    ║
+│  ║  → MediaPipe analyse des pixels que l'écran ne montre pas.        ║
+│  ╚═══════════════════════════════════════════════════════════════════╝
+│
+├─ boucle rVFC / RAF                      session-core.js:89  startCalLoop()
+│     └─ tickCalibration(t)               challenge.js:386
+│
+├─ detect(t)                              modes.js:350
+│     └─ scheduler.canInfer(now)          pose-scheduler.js:39  (cap 24 Hz)
+│     └─ PoseWorkerClient.request(video, now)  pose-worker-client.js:86
+│           └─ createImageBitmap(video) → postMessage(transfert) → Worker
+│                 └─ landmarker.detectForVideo(bitmap, timestamp)  pose-worker.js:51
+│                       └─ { landmarks, worldLandmarks } → postMessage
+│     └─ PoseState.update() / .peek()     pose-state.js  (expiration 400 ms)
+│
+├─ buildSignal(lm, wlm)                   modes.js:405   ← ⚠ repère SOURCE
+│     signalA = (midHip.x − midShoulder.x) / longueur_torse   (invariant d'échelle)
+│     signalB = largeur_hanches / largeur_épaules
+│     inFrame        = tous les x∈]0.03,0.97[ et y∈]0.02,0.98[   ⚠ SOURCE
+│     fullBodyFramed = nez.y<0.18 && une cheville y>0.75          ⚠ SOURCE
+│     deg (face/dos) = atan2(|Δz|,|Δx|) sur worldLandmarks 23/24  ✓ correct
+│
+├─ counter.push(t, signalA, signalB, visAvg, learning)   modes.js:98
+│     OneEuro(1, 0.007) → moyenne glissante 550 ms → détrend
+│     → passe-bande ~2–12 Hz → hystérésis ±adaptive → cycle si p2p ≥ minAmp
+│
+├─ drawOverlay()                          challenge.js:340
+│     drawSkeleton(ctx, lm, { fit: getCameraState().fit, mirrored:false })
+│     → transform.js:17 computeVideoTransform() (cover/contain)
+│     → transform.js:38 mapLandmark()  … dans le repère de la BOÎTE écran
+│
+└─ estimateLightLevel()                   video.js:899   ← ⚠ repère SOURCE (toute la frame)
+      miniature 32×18 de la vidéo entière, seuil mean < 35, clipped > 0.35
+```
+
+### Le point crucial
+
+Il existe **trois repères** dans le code, et ils ne sont jamais réconciliés :
+
+1. **Repère source** — coordonnées normalisées `0..1` de la frame caméra brute.
+   C'est celui de MediaPipe, de `buildSignal()` et de `estimateLightLevel()`.
+2. **Repère boîte écran** — le rectangle CSS 9:16 (`#cal-video-host`,
+   `#run-stage`). C'est celui de `drawSkeleton()` et du canvas `overlay`.
+3. **Repère visible** — l'intersection des deux : ce que l'utilisateur voit
+   réellement. **Il n'est calculé nulle part.**
+
+`transform.js` convertit correctement 1 → 2. Mais tous les **tests de
+décision** (cadrage, lumière) restent en 1, alors que l'utilisateur ne raisonne
+qu'en 3.
+
+---
+
+## 2. CALCULS : ce qui est réellement rogné
+
+Boîte écran réelle d'après `styles/app.css:2768` :
+`width: min(100vw, calc(100dvh * 9 / 16)); height: 100%`
+
+Script de vérification : `temp/geom.js`. Résultats :
+
+### Écran 9:20 (Android typique, 360×800 → boîte 360×800, ratio 0.450)
+
+| Source caméra | `fit` | Visible à l'écran | Rogné |
+|---|---|---|---|
+| Frontale portrait **720×1280** | `cover` | **80 %** largeur × 100 % hauteur | **20 %** en largeur |
+| Frontale portrait **480×640** (4:3) | `cover` | **60 %** largeur × 100 % hauteur | **40 %** en largeur |
+| Frontale portrait 1080×1920 | `cover` | 80 % × 100 % | 20 % |
+| Webcam PC **1280×720** (paysage) | `contain` | 100 % × 100 %, mais image de **203 px** dans 800 px | bandes noires |
+| Webcam PC 640×480 | `contain` | 100 % × 100 %, image de **270 px** dans 800 px | bandes noires |
+
+### Écran 9:19.5 (iPhone, 390×844 → boîte 390×844, ratio 0.462)
+
+Mêmes ordres de grandeur : **18 %** de la largeur rognés en 720×1280,
+**38 %** en 480×640.
+
+### Conséquence chiffrée sur `inFrame`
+
+`buildSignal()` exige `x ∈ ]0.03, 0.97[`. Sur un Android 9:20 avec une source
+720×1280, le rectangle visible est `x ∈ [0.10, 0.90]`.
+
+```
+   bord source 0.00        0.10            visible            0.90       1.00
+        │                   │◄──────── ce que l'user voit ────────►│         │
+        │◄─ accepté par ───────────────────────────────────────────────────►│
+                        inFrame (0.03 → 0.97)
+```
+
+→ **7 % de chaque bord sont « valides » pour l'app mais invisibles à l'écran.**
+Sur une source 4:3 (480×640), l'écart monte à **17 % par bord**.
+
+C'est exactement le ressenti « la calibration des points n'était pas bonne » :
+le squelette est bien aligné avec la vidéo, mais la **zone de validité** annoncée
+par l'application ne correspond pas au cadre perçu.
+
+### Conséquence sur la taille du sujet dans le réseau
+
+MediaPipe redimensionne la **source entière** vers **224×224** (détecteur) puis
+**256×256** (landmarker) — valeurs officielles, voir §4.
+
+| Corps = X % de la hauteur source (720×1280) | Pixels source | Après resize 224 |
+|---|---|---|
+| 90 % (sujet proche) | 1152 px | ~202 px |
+| 60 % | 768 px | ~134 px |
+| 35 % (sujet loin) | 448 px | **~78 px** |
+
+En dessous de ~100 px de hauteur de corps dans l'entrée 224, le détecteur
+BlazePose perd en fiabilité : `visibility` chute, les hanches (landmarks 23/24)
+— **celles qui portent tout le comptage** — deviennent bruitées. Le signal
+`p2p` se met à osciller, et `summarizeCalibrationCycles()` rejette alors la
+calibration pour cause de `dispersion` ou `outliers` (`calibration.js:19-61`).
+
+---
+
+## 3. DIAGNOSTIC DÉTAILLÉ
+
+### C1 — Repère source vs repère visible (P0)
+
+`modules/modes.js:405-445` calcule `inFrame` et `fullBodyFramed` sur les
+landmarks bruts. Avec `cover`, jusqu'à **40 % de la largeur** disparaît à
+l'écran. L'application demande donc à l'utilisateur de se cadrer par rapport à
+une image qu'il ne voit pas.
+
+**Corollaire sur la lumière :** `estimateLightLevel()` (video.js:899) échantillonne
+les 32×18 pixels de **toute la frame**. En `cover` avec 20–40 % de rognage, une
+part significative de cette mesure porte sur des zones hors écran. Un mur sombre
+hors cadre fait échouer le test de luminosité alors que le sujet est bien éclairé.
+
+### C2 — Contraintes `getUserMedia` inadaptées au portrait (P0)
+
+`modules/video.js:36-58` :
+
+```js
+const wideNative = {
+  facingMode: { ideal: useFacing },
+  width: { ideal: 1280 },
+  height: { ideal: 720 },        // ← cible PAYSAGE pour une app PORTRAIT
+  frameRate: { ideal: 30, max: 30 }
+};
+```
+
+Trois problèmes documentés :
+
+1. **Cible paysage.** Demander `1280×720` pousse la pile caméra vers un mode
+   capteur paysage. Sur de nombreux téléphones, le flux portrait est ensuite
+   dérivé par recadrage du capteur → champ de vision réduit.
+2. **`resizeMode` non contraint.** MDN documente deux valeurs : `crop-and-scale`
+   (« the user agent can use cropping and downscaling … in order to satisfy
+   other constraints ») et `none` (« the user agent uses the resolution provided
+   by the underlying hardware »). **Faute de contrainte, le navigateur choisit
+   lui-même**, et `crop-and-scale` produit exactement l'effet « zoomé ».
+3. **Aucune contrainte `aspectRatio`.** Rien n'indique au système qu'on veut du 9:16.
+
+Le reset de zoom (`video.js:291`) est une bonne intention mais arrive **après**
+l'ouverture du flux et n'est souvent pas supporté sur mobile.
+
+### C3 — `cameraFit = COVER` par défaut, jamais recalculé (P0)
+
+```js
+let cameraFit = FIT.COVER;                             // video.js:31
+function resolveCameraFit(width, height) {
+  const ratio = width > 0 && height > 0 ? width / height : PORTRAIT_ASPECT;  // 9/16
+  return ratio > 0.82 ? FIT.CONTAIN : FIT.COVER;
+}
+```
+
+Si `width`/`height` valent 0 (cas fréquent : `track.getSettings()` vide juste
+après `getUserMedia`, ou `loadedmetadata` non encore tiré et `video.videoWidth`
+encore à 0), alors `ratio = 0.5625`, donc **COVER**.
+
+Et `applyCameraFit()` n'est appelé qu'à trois endroits :
+`video.js:320` (dans `openCamera`), `session-core.js:29` (`attachVideo`) et
+`session-core.js:40` (`attachVideoToStage`). **Vérifié : aucun listener
+`loadedmetadata`, `resize` ou `orientationchange` ne relance le calcul.**
+
+→ Si le fit est déterminé trop tôt, il reste faux **toute la session**.
+
+### C4 — Pas de mesure de taille du sujet (P1)
+
+`fullBodyFramed` exige `nez.y < 0.18` **et** une cheville à `y > 0.75` : le
+corps doit occuper **au moins 57 %** de la hauteur source. C'est une contrainte
+normalisée, correcte en soi, mais elle ne dit rien de la **taille en pixels**.
+
+Or deux situations satisfont cette condition :
+- sujet **proche** : corps = 1000 px → détection excellente ;
+- sujet **loin** : corps = 460 px → encore acceptable, mais si la source est
+  elle-même petite (480×640), le corps tombe à ~250 px → après resize 224,
+  **~78 px** → qualité marginale.
+
+Le code ne distingue pas les deux.
+
+### C5 — Lumière mesurée, jamais pilotée (P1)
+
+`estimateLightLevel()` ne sert qu'à afficher un avertissement. Rien n'agit sur
+la caméra. MDN documente pourtant, sur les pistes image/vidéo :
+
+| Contrainte | Type | Valeurs |
+|---|---|---|
+| `exposureMode` | chaîne | `none` \| `manual` \| `single-shot` \| **`continuous`** |
+| `whiteBalanceMode` | chaîne | idem |
+| `exposureCompensation` | double | ajustement **±3 IL** |
+| `iso`, `brightness`, `contrast`, `saturation`, `sharpness` | double | — |
+| `torch` | booléen | lampe (caméra arrière) |
+
+Aucune n'est utilisée. Donc une scène sombre reste sombre, et le contre-jour
+n'est jamais compensé.
+
+### C6 — Modèle `lite` et version `0.10.14` (P2)
+
+- `pose_landmarker_lite` est le **plus léger** des trois bundles (`lite` /
+  `full` / `heavy`). C'est un choix défendable pour la latence, mais c'est
+  aussi le moins précis — précisément là où le sujet est petit et loin.
+- **npm : `@mediapipe/tasks-vision` est en `1.0.1`** (publié ~1 mois avant
+  l'audit). Le projet pinne **0.10.14** (août 2024) : deux ans de correctifs
+  WASM / delegate GPU / worker non absorbés.
+
+### Sur la tenue et la luminosité (hypothèse de l'utilisateur)
+
+L'hypothèse est **partiellement fondée**, mais pas là où on l'attend :
+
+- **La luminosité joue, oui** — mais surtout via le *contraste sujet/fond* et
+  le contre-jour, pas via la luminosité absolue. C5 est donc une vraie piste.
+- **La tenue joue, oui** — mais pas parce qu'elle est « claire ou sombre ».
+  BlazePose est entraîné sur des personnes habillées. Ce qui le pénalise c'est
+  une tenue **très ample qui masque la ligne des hanches** (pareo long, jupe
+  large descendant sous les hanches) ou une tenue **de la même teinte que le
+  fond**, qui effondre le contraste. Or le signal du fa'arapu repose
+  **exclusivement** sur les landmarks 23/24 (hanches) et 11/12 (épaules).
+- Ce qui **ne joue pas** : la couleur en soi, ou le fait d'être torse nu.
+
+---
+
+## 4. CE QUE DIT LA DOC OFFICIELLE (références vérifiées)
+
+Source : <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker>
+et <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js>
+
+### Modèles
+
+| Bundle | Détecteur | Landmarker | Type |
+|---|---|---|---|
+| `pose_landmarker_lite` | **224 × 224 × 3** | **256 × 256 × 3** | float16 |
+| `pose_landmarker_full` | 224 × 224 × 3 | 256 × 256 × 3 | float16 |
+| `pose_landmarker_heavy` | 224 × 224 × 3 | 256 × 256 × 3 | float16 |
+
+Le bundle contient **deux modèles** : un détecteur de présence, puis un
+landmarker 33 points (variante de BlazePose + GHUM).
+
+### Options et valeurs par défaut
+
+| Option | Défaut | Projet |
+|---|---|---|
+| `runningMode` | `IMAGE` | `VIDEO` ✓ |
+| `numPoses` | `1` | `1` ✓ |
+| `minPoseDetectionConfidence` | `0.5` | `0.55` |
+| `minPosePresenceConfidence` | `0.5` | `0.55` |
+| `minTrackingConfidence` | `0.5` | `0.45` |
+| `outputSegmentationMasks` | `false` | non défini (⇒ `false`) ✓ |
+
+### Sémantique des sorties (à retenir)
+
+- `landmarks[].x/y` : normalisés `0..1` **par la largeur / hauteur de l'image**.
+  ⚠ Confirmation officielle que c'est le repère **source**, pas le repère écran.
+- `landmarks[].z` : profondeur, **origine au milieu des hanches** ; « the
+  smaller the value, the closer the landmark is to the camera ».
+- `landmarks[].visibility` : probabilité que le point soit visible dans l'image.
+- `worldLandmarks[]` : coordonnées **en mètres**, origine au milieu des hanches.
+
+> Le calcul d'angle face/dos dans `buildSignal()`
+> (`atan2(|z23−z24|, |x23−x24|)` sur les worldLandmarks) est donc **sémantiquement
+> correct**, et le seuil `deg ≤ 35` est cohérent. Rien à corriger de ce côté.
+
+### Landmarks utilisés par le projet (vérifiés sur la liste officielle des 33)
+
+`0` nez · `11/12` épaules · `13/14` coudes · `15/16` poignets ·
+`23/24` hanches · `25/26` genoux · `27/28` chevilles. ✔ Indices corrects.
+
+### `getUserMedia` — contraintes utiles (MDN)
+
+Source : <https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints>
+
+- **`resizeMode`** (piste vidéo) : `crop-and-scale` | `none`. Non contraint ⇒
+  le navigateur choisit selon une « fitness distance ».
+- **`aspectRatio`** : `ConstrainDouble`, non utilisé par le projet.
+- Contrôles d'image : `exposureCompensation` (±3 IL), `exposureMode`,
+  `whiteBalanceMode`, `iso`, `brightness`, `contrast`, `saturation`,
+  `sharpness`, `focusDistance`, `zoom`, `torch`, `colorTemperature`.
+- `min` / `max` / `exact` / `ideal` : `exact` et `min` sont **obligatoires**,
+  `ideal` est une préférence. `advanced: [...]` permet des jeux alternatifs.
+
+---
+
+## 5. PLAN DE REMÉDIATION
+
+### P0-1 — Un seul repère de vérité : calculer le rectangle visible
+
+Ajouter dans `modules/transform.js` :
+
+```js
+/**
+ * Rectangle de l'image SOURCE réellement montré à l'écran, en coordonnées
+ * normalisées 0..1. C'est le seul repère qui doit piloter les tests de
+ * cadrage : c'est ce que l'utilisateur voit.
+ */
+export function visibleSourceRect(tf, sourceWidth, sourceHeight) {
+  if (!tf || !(tf.scale > 0)) return { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const visW = 1 / (tf.scale * sourceWidth);   // en unités normalisées source
+  const visH = 1 / (tf.scale * sourceHeight);
+  return {
+    x0: Math.max(0, -tf.offsetX / (tf.scale * sourceWidth)),
+    y0: Math.max(0, -tf.offsetY / (tf.scale * sourceHeight)),
+    x1: Math.min(1, (-tf.offsetX + 1 / tf.scale) / sourceWidth),
+    y1: Math.min(1, (-tf.offsetY + 1 / tf.scale) / sourceHeight),
+    croppedX: 1 - visW,
+    croppedY: 1 - visH
+  };
+}
+```
+
+Puis **faire dépendre `buildSignal()` de ce rectangle**. Le plus propre est de
+passer le rectangle en paramètre, pour garder la fonction pure et testable :
+
+```js
+// modes.js
+export function buildSignal(lm, wlm, view = null) {
+  // view : { x0, y0, x1, y1 } — par défaut, la source entière (comportement actuel)
+  const b = view || { x0: 0, y0: 0, x1: 1, y1: 1 };
+  const m = 0.02; // marge de sécurité
+  const inFrame = [sl, sr, hl, hr, kl, kr].every(
+    (p) => p.x > b.x0 + m && p.x < b.x1 - m && p.y > b.y0 + m && p.y < b.y1 - m
+  );
+  const topLimit   = b.y0 + 0.18 * (b.y1 - b.y0);
+  const bottomLimit = b.y1 - 0.25 * (b.y1 - b.y0);
+  const fullBodyFramed = Boolean(
+    nose && nose.y < topLimit && nose.x > b.x0 + 0.1 && nose.x < b.x1 - 0.1 &&
+    (…cheville.y > bottomLimit…)
+  );
+  …
+}
+```
+
+Les appels dans `challenge.js`, `fun.js`, `rythme.js` passeront le rectangle
+courant (mémorisé et rafraîchi à chaque `resize`).
+
+### P0-2 — Contraintes caméra orientées portrait
+
+Remplacer `buildCameraConstraintProfiles()` (video.js:36) par :
+
+```js
+function buildCameraConstraintProfiles(useFacing, deviceId = null) {
+  const device = deviceId ? { deviceId: { exact: deviceId } } : {};
+  // 1. Portrait natif, aucune échelle imposée, PAS de recadrage par l'UA.
+  const portraitNative = {
+    facingMode: { ideal: useFacing },
+    width:  { ideal: 720 },
+    height: { ideal: 1280 },
+    aspectRatio: { ideal: 9 / 16 },
+    frameRate: { ideal: 30, max: 30 },
+    resizeMode: 'none'          // ← interdit crop-and-scale : champ max
+  };
+  // 2. Portrait souple (ratio indicatif seulement)
+  const portraitSoft = {
+    facingMode: { ideal: useFacing },
+    aspectRatio: { ideal: 9 / 16 },
+    frameRate: { ideal: 30 },
+    resizeMode: 'none'
+  };
+  // 3. Paysage toléré (webcams de PC) — mais toujours sans recadrage
+  const landscapeSoft = {
+    facingMode: { ideal: useFacing },
+    frameRate: { ideal: 30 },
+    resizeMode: 'none'
+  };
+  return [
+    { ...portraitNative, ...device },
+    { ...portraitSoft,   ...device },
+    { ...landscapeSoft,  ...device },
+    deviceId ? device : true
+  ].map((video) => ({ audio: false, video }));
+}
+```
+
+> `resizeMode: 'none'` est la mitigation documentée la plus directe du
+> « preview zoomé ». Si un appareil le refuse (`OverconstrainedError`), le
+> profil suivant est tenté, puis le repli `facingMode` seul — la chaîne
+> existante absorbe déjà ce cas.
+
+### P0-3 — Recalculer le fit dès que la géométrie change
+
+Dans `modules/video.js` :
+
+```js
+function recomputeFit() {
+  const w = video.videoWidth  || sourceWidth;
+  const h = video.videoHeight || sourceHeight;
+  const next = resolveCameraFit(w, h);
+  if (next !== cameraFit) { cameraFit = next; applyCameraFit(); }
+}
+
+// dans openCamera(), juste après video.srcObject = stream :
+video.addEventListener('loadedmetadata', recomputeFit, { once: true });
+video.addEventListener('resize', recomputeFit);   // <video> émet 'resize' (spec HTML)
+
+// global, une seule fois :
+window.addEventListener('orientationchange', () => setTimeout(recomputeFit, 250));
+screen.orientation?.addEventListener?.('change', () => setTimeout(recomputeFit, 250));
+window.addEventListener('resize', recomputeFit);
+```
+
+Et **sécuriser la valeur par défaut** : quand les dimensions sont inconnues, le
+choix le plus sûr est `contain` (on ne rogne jamais le corps) :
+
+```js
+function resolveCameraFit(width, height) {
+  if (!(width > 0) || !(height > 0)) return FIT.CONTAIN; // inconnu → ne jamais rogner
+  return (width / height) > 0.82 ? FIT.CONTAIN : FIT.COVER;
+}
+```
+
+### P1-4 — Mesurer et exiger une taille de corps minimale
+
+Ajouter à `buildSignal()` une métrique exploitable :
+
+```js
+// Hauteur du corps en fraction de la hauteur SOURCE, et en pixels.
+const bodyTop = Math.min(nose?.y ?? 1, sl.y, sr.y);
+const bodyBot = Math.max(la?.y ?? 0, ra?.y ?? 0);
+const bodyFrac = Math.max(0, bodyBot - bodyTop);
+const bodyPx = bodyFrac * sourceHeight;
+```
+
+Puis un check UI `checks.size = bodyPx >= 260` (≈ 60 px après resize 224,
+plancher raisonnable) **et** refuser une calibration sous ce seuil, avec le
+message explicite : *« Rapproche-toi : ton corps est trop petit dans l'image
+pour une calibration fiable. »*
+
+C'est l'inverse du message actuel « recule-toi » — et c'est exactement le
+ressenti à corriger : **il faut aujourd'hui reculer pour entrer dans le cadre,
+alors qu'il faudrait pouvoir s'approcher.**
+
+### P1-5 — Piloter l'exposition
+
+Après l'ouverture du flux, dans `openCamera()` :
+
+```js
+async function tuneExposure(track) {
+  const caps = track.getCapabilities?.() || {};
+  const advanced = [];
+  if (caps.exposureMode?.includes('continuous'))     advanced.push({ exposureMode: 'continuous' });
+  if (caps.whiteBalanceMode?.includes('continuous')) advanced.push({ whiteBalanceMode: 'continuous' });
+  if (caps.exposureCompensation) {
+    // léger surexposition : +0.7 IL, dans la plage ±3 documentée
+    const max = caps.exposureCompensation.max ?? 3;
+    const min = caps.exposureCompensation.min ?? -3;
+    advanced.push({ exposureCompensation: Math.min(max, Math.max(min, 0.7)) });
+  }
+  if (caps.iso) advanced.push({ iso: caps.iso.max }); // seulement si très sombre
+  for (const constraint of advanced) {
+    try { await track.applyConstraints({ advanced: [constraint] }); } catch { /* optionnel */ }
+  }
+}
+```
+
+À n'appliquer que si `estimateLightLevel()` renvoie `mean < 60`, pour ne pas
+surexposer les scènes déjà correctes. Et appliquer `estimateLightLevel()` **sur
+le rectangle visible uniquement** (dessiner la sous-image, pas la frame entière).
+
+### P2-6 — Modèle et version
+
+1. **Tester `pose_landmarker_full`** sur un échantillon de sessions. Le coût est
+   réel (le bundle passe d'environ 5,8 Mo à sensiblement plus) mais la cible est
+   un sujet debout, parfois petit et loin — le cas où `lite` faiblit le plus.
+   Le garder derrière un réglage « Qualité d'analyse : Équilibré / Précis ».
+2. **Planifier la migration `tasks-vision` 0.10.14 → 1.0.1** : re-vendoriser le
+   bundle ESM + le WASM (SIMD et nosimd) + le `.task`, mettre à jour
+   `vendor/README.md` (provenance + sha256) et **les empreintes précachées dans
+   `sw.js`**, sinon le mode hors ligne casse. C'est un chantier à part entière,
+   à faire après les P0/P1.
+
+### P2-7 — Guidage utilisateur
+
+Le texte actuel dit « Place-toi à environ 2–3 m ». Une fois P0/P1 en place,
+cette distance devient inutilement grande. Remplacer par un guidage **piloté
+par la mesure**, pas par une_distance absolue :
+
+- corps < 45 % de la hauteur visible → « Rapproche-toi. »
+- pieds ou tête hors du rectangle visible → « Recule-toi un peu. »
+- `visibility` moyen < 0.6 → « Améliore la lumière, ou éloigne-toi du fond. »
+- `deg > 35` → « Place-toi davantage face à la caméra. »
+
+Et côté tenue, un conseil factuel dans l'onboarding : **porter une tenue qui
+laisse la ligne des hanches visible et contraste avec le fond** (c'est la seule
+contrainte qui pèse réellement sur BlazePose).
+
+---
+
+## 6. INSTRUMENTATION À EMBARQUER (avant/après)
+
+Sans instrumentation, ce diagnostic reste théorique. Ajouter un overlay de
+développement (derrière `?debug=camera`) affichant en direct :
+
+```
+source          : 720×1280  (ratio 0.563)
+boîte écran     : 360×800   (ratio 0.450)
+fit             : cover
+rect visible    : x[0.10, 0.90]  y[0.00, 1.00]   → 20 % rogné en largeur
+resizeMode      : « crop-and-scale »   ← alerte si différent de « none »
+zoom            : 1.0  (min 1.0)
+corps           : 58 % de la hauteur, 742 px, ~130 px @224
+visibility moy. : 0.82   visMin 0.61
+lumière (vis.)  : mean 72  clipped 0.04  contrast 41
+fps / inférence : 29.8 fps · p50 18 ms · p95 31 ms · rejets 412
+backend         : worker · GPU
+```
+
+Ce seul écran permet de trancher en 10 secondes, sur le vrai appareil, entre
+C1, C2 et C3.
+
+---
+
+## 7. ORDRE D'EXÉCUTION RECOMMANDÉ
+
+1. **P0-3** (recalcul du fit) — 30 min, risque quasi nul, corrige le zoom figé.
+2. **P0-2** (contraintes portrait + `resizeMode: 'none'`) — 1 h, corrige le
+   champ de vision. À valider sur iOS Safari et Android Chrome.
+3. **P0-1** (rectangle visible dans les tests de cadrage) — 2–3 h, touche
+   `modes.js` + les 3 modes + `tests/test-modes-partial.js`. C'est le correctif
+   de fond.
+4. **Instrumentation** (§6) — 1 h. À faire **avant** 3 si possible, pour mesurer.
+5. **P1-4** (taille du corps) et **P1-5** (exposition) — 2 h.
+6. **P2-6** (modèle / version) — à planifier séparément.
+
+---
+
+## 8. SOURCES
+
+- MediaPipe — Pose Landmarker (vue d'ensemble, modèles, options) :
+  <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker>
+- MediaPipe — Pose Landmarker guide Web/JS :
+  <https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker/web_js>
+- Modèle utilisé par le projet : `pose_landmarker_lite` —
+  <https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task>
+- `@mediapipe/tasks-vision` sur npm (version **1.0.1** au moment de l'audit,
+  projet pinné sur **0.10.14**) : <https://www.npmjs.com/package/@mediapipe/tasks-vision>
+- MDN — `MediaTrackConstraints` (`resizeMode`, `aspectRatio`, contrôles d'image,
+  `min`/`max`/`exact`/`ideal`) :
+  <https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints>
+
+> Le modèle card BlazePose GHUM 3D référencé par Google est un PDF **sans couche
+> texte** (image rasterisée) : ses métriques n'ont pas pu être extraites
+> automatiquement. Les chiffres cités ici proviennent des pages de documentation
+> ci-dessus, pas de ce PDF.
+
+---
+
+## 9. FICHIERS CONCERNÉS
+
+| Fichier | Rôle | Actions |
+|---|---|---|
+| `modules/video.js` | ouverture caméra, fit, miroir, enregistrement | P0-2, P0-3, P1-5 |
+| `modules/transform.js` | transform unique vidéo ↔ écran | P0-1 (`visibleSourceRect`) |
+| `modules/modes.js` | MediaPipe + `buildSignal()` + compteur | P0-1, P1-4 |
+| `modules/challenge.js` | boucle de calibration, checks | P0-1, P1-4 |
+| `modules/fun.js`, `modules/rythme.js` | mêmes boucles | P0-1, P1-4 |
+| `modules/session-core.js` | attache vidéo, boucles | P0-3 |
+| `styles/app.css:2768-2815, 3051-3075` | boîte 9:16, `object-fit` | vérification |
+| `tests/test-transform.js`, `test-modes-partial.js`, `test-camera-portrait.py` | couverture | à étendre |
+| `temp/geom.js` | script de vérification géométrique (cet audit) | — |
