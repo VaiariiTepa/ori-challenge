@@ -25,12 +25,23 @@ portrait.
 | **C5** | La luminance est mesurée mais **jamais pilotée** (aucune contrainte d'exposition). | Scène sombre ou contre-jour non corrigée → détection dégradée. | **P1** |
 | **C6** | `pose_landmarker_lite` (le plus léger des 3 modèles) + `tasks-vision` **0.10.14** alors que la branche stable est en **1.0.1**. | Précision la plus faible là où le sujet est petit ; correctifs de 2 ans non absorbés. | **P2** |
 
-> **Statut au 2026-08-28 au soir : C2 et C3 sont corrigées** (P0-2 et P0-3
-> appliqués, voir §5). Le zoom figé et le recadrage par l'agent utilisateur ne
-> peuvent plus se produire. **C1 reste ouverte** : les tests de cadrage
-> raisonnent toujours dans le repère source, donc l'écart entre la zone évaluée
-> et la zone réellement vue subsiste (18 à 40 % de la largeur sur un écran
-> 9:19.5 / 9:20). C'est le prochain chantier (P0-1, `visibleSourceRect()`).
+> **Statut au 2026-08-28 au soir : C1 à C5 sont corrigées dans le code.**
+> P0-1, P0-2, P0-3, P1-4 et P1-5 sont appliqués (voir §5), avec
+> l'instrumentation du §6 pour vérifier sur appareil réel. Seule **C6** reste
+> une dette de fond, volontairement non traitée : modèle `lite` et
+> `tasks-vision` 0.10.14 — un chantier de re-vendorisation à part entière.
+>
+> Le point clé de P0-1 : les tests de cadrage et la mesure de lumière se
+> rapportent désormais au **rectangle réellement visible**
+> (`visibleSourceRect()` / `currentVisibleView()`), et non plus à la frame
+> brute envoyée à MediaPipe. L'écart entre la zone évaluée et la zone vue —
+> 18 à 40 % de la largeur sur un écran 9:19.5 / 9:20 — n'existe plus dans la
+> logique de décision. Le rognage optique subsiste à l'écran (c'est la
+> géométrie), mais il est maintenant mesuré et pris en compte.
+>
+> **Non validé sur appareil réel** : les correctifs sont testés en unitaire,
+> pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour
+> lever le doute en quelques secondes.
 
 **La bonne nouvelle :** le cœur algorithmique (OneEuro, hystérésis, détrend
 passe-bande, résumé médian/MAD de la calibration, scheduler à cap Hz, worker
@@ -355,7 +366,39 @@ Source : <https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints
 
 ## 5. PLAN DE REMÉDIATION
 
-### P0-1 — Un seul repère de vérité : calculer le rectangle visible
+### P0-1 — Un seul repère de vérité : calculer le rectangle visible — **APPLIQUÉ**
+
+> **Appliqué le 2026-08-28.** C'est le correctif de fond : le seul qui
+> supprime l'écart entre la zone évaluée par l'application et la zone vue par
+> l'utilisateur. Deux différences avec la proposition initiale, découvertes en
+> écrivant les tests :
+>
+> 1. `visibleSourceRect()` **calcule son propre transform** au lieu de le
+>    recevoir tout fait, et le renvoie. Un appelant qui construirait le
+>    transform de son côté pouvait passer un `fit` différent de celui réellement
+>    appliqué par la CSS — la source même de la divergence.
+> 2. `fullBodyFramed` exige que les points soient **dans** la zone visible
+>    (`y ≥ b.y0`, `y ≤ b.y1`), et pas seulement au-delà d'un seuil. Sans ces
+>    bornes, une tête dépassant au-dessus de l'écran ou des pieds coupés en bas
+>    étaient comptés comme bien cadrés. Le test
+>    « tête dépassant au-dessus de l'écran → corps entier non cadré » a révélé
+>    ce manque.
+
+Mise en œuvre réelle, en trois endroits :
+
+- **`modules/transform.js`** — `visibleSourceRect({ sourceWidth, sourceHeight,
+  boxWidth, boxHeight, fit })` → `{ x0, y0, x1, y1, croppedX, croppedY,
+  boxWidth, boxHeight, transform }`, `null` si la géométrie est inconnue.
+- **`modules/video.js`** — `currentVisibleView()` lit le conteneur courant de
+  la vidéo (`#cal-video-host` ou `#run-stage`) et retourne le rectangle à jour.
+  Aucune synchronisation à maintenir côté modes. `estimateLightLevel(view)`
+  restreint la mesure à la zone visible.
+- **`modules/modes.js`** — `buildSignal(lm, wlm, view)` : les tests de cadrage
+  se rapportent au rectangle. `view` absent → comportement historique sur la
+  source entière, ce qui garantit la non-régression.
+
+Propagé dans les 3 modes : `challenge.js` (calibration + run + lumière),
+`fun.js`, `rythme.js`.
 
 Ajouter dans `modules/transform.js` :
 
@@ -508,7 +551,12 @@ initiale → attente des métadonnées (1,5 s max) → réévaluation →
 arrivent **après** l'expiration du délai, ce qui est précisément le cas qui
 laissait le zoom figé. `closeCamera()` repasse aussi en `CONTAIN`.
 
-### P1-4 — Mesurer et exiger une taille de corps minimale
+### P1-4 — Mesurer et exiger une taille de corps minimale — **APPLIQUÉ**
+
+> **Appliqué le 2026-08-28.** `buildSignal()` renvoie `bodyFrac` et `bodyPx` ;
+> `challenge.js` ajoute `checks.size = bodyPx >= 260` (`MIN_BODY_PX`), refuse
+> la calibration sous ce seuil et affiche « Rapproche-toi… ». Un badge 📏 a été
+> ajouté au HUD de calibration (`index.template.html`).
 
 Ajouter à `buildSignal()` une métrique exploitable :
 
@@ -529,7 +577,18 @@ C'est l'inverse du message actuel « recule-toi » — et c'est exactement le
 ressenti à corriger : **il faut aujourd'hui reculer pour entrer dans le cadre,
 alors qu'il faudrait pouvoir s'approcher.**
 
-### P1-5 — Piloter l'exposition
+### P1-5 — Piloter l'exposition — **APPLIQUÉ**
+
+> **Appliqué le 2026-08-28.** `tuneExposure(track, { target })` dans
+> `modules/video.js`, appelée depuis `openCamera()` **uniquement si la scène
+> est vraiment sombre** (`mean < 60`, sinon on surexposerait les scènes
+> correctes). Mesure faite après l'ouverture du flux, sur la zone visible.
+> Chaque réglage est appliqué séparément en `advanced` : un appareil qui n'en
+> supporte qu'un seul ne fait pas échouer les autres.
+>
+> Écart volontaire avec la proposition : la contrainte `iso` a été écartée.
+> Forcer `caps.iso.max` dégrade le bruit et le rendu, ce qui nuit à la
+> détection — la surexposition par `exposureCompensation` suffit.
 
 Après l'ouverture du flux, dans `openCamera()` :
 
@@ -585,10 +644,19 @@ contrainte qui pèse réellement sur BlazePose).
 
 ---
 
-## 6. INSTRUMENTATION À EMBARQUER (avant/après)
+## 6. INSTRUMENTATION — **APPLIQUÉE**
 
-Sans instrumentation, ce diagnostic reste théorique. Ajouter un overlay de
-développement (derrière `?debug=camera`) affichant en direct :
+> **Appliquée le 2026-08-28.** Module `modules/camera-debug.js`, activé par
+> `?debug=camera` dans l'URL (ex. `http://localhost/ori-challenge/?debug=camera`),
+> rafraîchi à 2,5 Hz. Branché dans `main.js` après l'init PWA.
+>
+> Le style vit dans `styles/feature2.css` (source) — **pas dans
+> `styles/app.css`**, qui est généré par `build.js` et serait écrasé.
+> Le module étant dans `modules/`, il entre automatiquement dans le shell
+> précaché par `sw.js` : **penser à relancer `node build.js`** après l'avoir
+> créé (57 assets au lieu de 56).
+
+Sans instrumentation, ce diagnostic reste théorique. L'overlay affiche en direct :
 
 ```
 source          : 720×1280  (ratio 0.563)
@@ -605,7 +673,19 @@ backend         : worker · GPU
 ```
 
 Ce seul écran permet de trancher en 10 secondes, sur le vrai appareil, entre
-C1, C2 et C3.
+C1, C2 et C3. Lecture attendue une fois les correctifs appliqués :
+
+- `resizeMode` doit valoir **`none`** (alerté en orange si `crop-and-scale`) ;
+- `fit` doit être **`cover`** sur une source portrait, **`contain`** sur une
+  webcam paysage ;
+- `rogné` affiche la part réelle perdue — elle est désormais **prise en compte**
+  par les tests de cadrage, plus ignorée ;
+- `lumière` est mesurée sur la zone visible uniquement.
+
+**Comment valider sur le téléphone :** servir le projet en HTTPS (obligatoire
+pour `getUserMedia`), ouvrir l'URL avec `?debug=camera`, lancer une
+calibration, et vérifier que le guidage correspond à ce qui est visible à
+l'écran. Le badge 📏 du HUD s'allume quand le corps est assez grand.
 
 ---
 
@@ -613,15 +693,21 @@ C1, C2 et C3.
 
 1. ~~**P0-3** (recalcul du fit)~~ — **FAIT** le 2026-08-28.
 2. ~~**P0-2** (contraintes portrait + `resizeMode: 'none'`)~~ — **FAIT** le
-   2026-08-28. Reste à valider sur un vrai appareil (iOS Safari, Android
-   Chrome) : le correctif est appliqué, la vérification terrain non.
-3. **P0-1** (rectangle visible dans les tests de cadrage) — 2–3 h, touche
-   `modes.js` + les 3 modes + `tests/test-modes-partial.js`. C'est le correctif
-   de fond, le seul qui supprime réellement l'écart entre la zone évaluée et la
-   zone vue.
-4. **Instrumentation** (§6) — 1 h. À faire **avant** 3 si possible, pour mesurer.
-5. **P1-4** (taille du corps) et **P1-5** (exposition) — 2 h.
-6. **P2-6** (modèle / version) — à planifier séparément.
+   2026-08-28.
+3. ~~**P0-1** (rectangle visible dans les tests de cadrage)~~ — **FAIT** le
+   2026-08-28. `visibleSourceRect()` dans `transform.js`, propagation dans
+   `modes.js` et les 3 modes, plus la mesure de lumière restreinte à la zone
+   visible.
+4. ~~**Instrumentation** (§6)~~ — **FAIT** le 2026-08-28.
+   `modules/camera-debug.js`, activé par `?debug=camera`.
+5. ~~**P1-4** (taille du corps) et **P1-5** (exposition)~~ — **FAITS** le
+   2026-08-28.
+6. **P2-6** (modèle `full` et migration `tasks-vision` 1.0.1) — **reste à
+   planifier**. Chantier séparé : re-vendoriser bundle ESM + WASM +
+   `.task`, mettre à jour sha256 et empreintes `sw.js`.
+
+**Prochaine étape : validation sur appareil réel** avec `?debug=camera`, avant
+d'envisager P2-6.
 
 ### Ce que P0-2 + P0-3 changent concrètement
 
