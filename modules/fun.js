@@ -151,15 +151,25 @@ let calPhase = null;
 const calHandles = { vfc: null, raf: null }; // handles rVFC/RAF (session-core)
 let calStart = 0;
 let calSessionToken = 0; // cause P0.B : ignore les callbacks/anciens de session précédente
-let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter
+let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter (legacy)
 let calReady = false;     // pose stable initiale obligatoire
+let calReadySince = null; // P1-03 : fenêtre valide 10 frames → ~400ms
 let calCenter = null;    // P2-1 : centre du corps (check « still »)
-let calStillFrames = 0;  // P2-1 : frames consécutives stables
+let stillSince = null; // P1-03 : remplace calStillFrames 15 → 600ms
+let calStillFrames = 0;  // P2-1 : frames consécutives stables (legacy)
+let lastLightSample = -Infinity; // P1-03 : remplace funLightSampleCounter 30 → 500ms
 // P1-10 : mêmes garanties que Challenge (taille, lumière, cadrage)
-let funLightSampleCounter = 0;
+let funLightSampleCounter = 0; // legacy
 let funLowLightSince = null;
 let funFullBodyOkStreak = 0;
 let funFullBodyMissStreak = 0;
+let funFullBodyOkSince = null; // P1-03 : 7 frames → 300ms stable
+let funFullBodyMissSince = null; // P1-03 : miss 3 → 125ms
+const CAL_VALID_MS = 400;
+const STILL_MS = 600;
+const LIGHT_SAMPLE_MS = 500;
+const FULLBODY_STABLE_MS = 300;
+const FULLBODY_MISS_MS = 125;
 let launching = false; // anti double-trigger du départ direct
 let funRunning = false;   // P1.D : la boucle run tourne
 let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
@@ -215,13 +225,18 @@ function enterFunCalibration(replace = false) {
   counter.speed = 'standard';    // profil neutre pour la calibration
   calStart = 0;
   calValidFrames = 0;
+  calReadySince = null;
   calCenter = null;
+  stillSince = null;
   calStillFrames = 0;
   calReady = false;
   funLightSampleCounter = 0;
+  lastLightSample = -Infinity;
   funLowLightSince = null;
   funFullBodyOkStreak = 0;
   funFullBodyMissStreak = 0;
+  funFullBodyOkSince = null;
+  funFullBodyMissSince = null;
   fun.prevLm = null;
   calSessionToken++;             // toute callback async/detection d'avant est ignorée
   const token = calSessionToken;
@@ -336,7 +351,9 @@ function stopCalLoop() {
 }
 
 // Réutilise le counter du mode Challenge pour la calibration (médiane 3 cycles)
-const CAL_REQUIRED_VALID = 10; // frames stables requises avant d'accepter un échantillon (P0.C)
+const CAL_REQUIRED_VALID = 10; // frames stables requises avant d'accepter un échantillon (P0.C) legacy
+// P1-03 : fenêtres temporelles
+const CAL_VALID_MS_ALIAS = CAL_VALID_MS;
 
 function tickCal(t) {
   const res = detect(t);
@@ -345,8 +362,10 @@ function tickCal(t) {
   drawOverlay(true);
   if (!lm) {
     if (calPhase !== 'learning') return;
-    calValidFrames = 0; // pose perdue → on re-arme la fenêtre
+    calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
+    stillSince = null;
     calStillFrames = 0;
     calCenter = null;
     setCalStatus('Recule un peu pour voir tout ton corps.');
@@ -357,16 +376,16 @@ function tickCal(t) {
     if (calPhase !== 'learning') return;
     calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
     return;
   }
   const { signalA, signalB, visMin, visAvg, inFrame, deg, bodyPx, fullBodyFramed } = sig;
 
   // --- Validation de pose (P0.C + P1-10) : mêmes seuils que Challenge ---
   const base = baseCalibrationChecks(sig) || { pose: visMin > 0.5, angle: deg <= 35, frame: inFrame, size: (sig.bodyPx || 0) >= CAL_MIN_BODY_PX };
-  // P1-10 : échantillonnage lumière identique à Challenge (2 Hz, 30 frames)
-  funLightSampleCounter--;
-  if (funLightSampleCounter <= 0) {
-    funLightSampleCounter = 30;
+  // P1-03 : échantillonnage lumière FPS-indépendant (30 frames → 500ms)
+  if (t - lastLightSample >= LIGHT_SAMPLE_MS) {
+    lastLightSample = t;
     const lightInfo = estimateLightLevel(currentVisibleView());
     if (lightInfo) {
       const lightOk = isLightOk(lightInfo);
@@ -379,13 +398,23 @@ function tickCal(t) {
   } else {
     base.light = funLowLightSince === null;
   }
-  // Cadrage complet temporel (même tolérance que Challenge)
-  if (fullBodyFramed) { funFullBodyOkStreak++; funFullBodyMissStreak = 0; }
-  else { funFullBodyMissStreak++; if (funFullBodyMissStreak >= 3) funFullBodyOkStreak = 0; }
-  const bodyFramedStable = funFullBodyOkStreak >= 7;
+  // P1-03 : cadrage complet temporel (7 frames → 300ms, miss 3 → 125ms)
+  if (fullBodyFramed) {
+    if (funFullBodyOkSince === null) funFullBodyOkSince = t;
+    funFullBodyMissSince = null;
+    funFullBodyOkStreak = 7;
+    funFullBodyMissStreak = 0;
+  } else {
+    if (funFullBodyMissSince === null) funFullBodyMissSince = t;
+    if (t - funFullBodyMissSince >= FULLBODY_MISS_MS) {
+      funFullBodyOkSince = null;
+      funFullBodyOkStreak = 0;
+    }
+    funFullBodyMissStreak = 1;
+  }
+  const bodyFramedStable = funFullBodyOkSince !== null && t - funFullBodyOkSince >= FULLBODY_STABLE_MS;
 
-  // P2-1 : « still » = cadre stable (pas de secousse caméra) — centre du corps
-  // sans saut brusque. Pure indication UI : ne bloque jamais la calibration.
+  // P1-03 : « still » FPS-indépendant — remplace calStillFrames 15 → 600ms
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
     ? {
         x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
@@ -395,16 +424,26 @@ function tickCal(t) {
   if (sc) {
     if (calCenter) {
       const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
-      calStillFrames = jump < 0.04 ? calStillFrames + 1 : 0;
+      if (jump < 0.04) {
+        if (stillSince === null) stillSince = t;
+        calStillFrames = 15;
+      } else {
+        stillSince = null;
+        calStillFrames = 0;
+      }
+    } else if (stillSince === null) {
+      stillSince = t;
     }
     calCenter = sc;
+  } else {
+    stillSince = null;
   }
   const checks = {
     pose: base.pose,
     angle: base.angle,
     frame: base.frame,
     light: base.light !== false,
-    still: calStillFrames >= 15,
+    still: stillSince !== null && t - stillSince >= STILL_MS,
     size: base.size
   };
   ['pose', 'angle', 'frame', 'light', 'still', 'size'].forEach((k) => {
@@ -418,6 +457,8 @@ function tickCal(t) {
   if (!poseValid) {
     calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
+    stillSince = null;
     calStillFrames = 0;
     calCenter = null;
     setCalStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
@@ -439,14 +480,16 @@ function tickCal(t) {
   if (!calReady) {
     if (!checks.still) {
       setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
+      calReadySince = null;
       calValidFrames = 0;
       return;
     }
     calReady = true;
+    calReadySince = t;
     setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
   }
-  calValidFrames++;
-  if (calValidFrames < CAL_REQUIRED_VALID) return; // fenêtre stable insuffisante
+  if (calReadySince === null) calReadySince = t;
+  if (t - calReadySince < CAL_VALID_MS) return; // P1-03 : fenêtre stable insuffisante (10 frames → 400ms)
 
   // Envoyer au counter seulement des frames valides de la session courante
   if (res.cached || calPhase !== 'learning') return;
@@ -488,12 +531,17 @@ function tickCal(t) {
         calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
         calReady = false;
+        calReadySince = null;
+        stillSince = null;
         calStillFrames = 0;
         calCenter = null;
         funLightSampleCounter = 0;
+        lastLightSample = -Infinity;
         funLowLightSince = null;
         funFullBodyOkStreak = 0;
         funFullBodyMissStreak = 0;
+        funFullBodyOkSince = null;
+        funFullBodyMissSince = null;
       }, 1500);
     }
   }
@@ -658,6 +706,8 @@ function tickFun(t) {
     const slm = smoothForDetection(lm, t);
     const sig = buildSignal(slm, res.worldLandmarks, currentVisibleView());
     if (!sig) return;
+    // P1-06 : garde visibilité minimale en run (évite les faux positifs quand la pose est partielle)
+    if (sig.visMin < 0.35) return;
     // torso approximatif pour normaliser les vélocités
     const torso = Math.hypot(
       (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,

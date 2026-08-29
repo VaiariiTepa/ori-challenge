@@ -29,8 +29,13 @@ export function attachVideo(videoEl, overlayEl) {
   applyCameraFit();
 }
 
-/** Affiche la caméra live sur le stage du run (prévisualisation pendant la
- *  session). Le Challenge y monte aussi l'overlay (drawOverlay), pas Fun/Rythmé. */
+/**
+ * Affiche la caméra live sur le stage du run (prévisualisation pendant la
+ * session). Le Challenge y monte aussi l'overlay (drawOverlay), pas Fun/Rythmé.
+ * P2-4 : si openCamera a retourné {cancelled:true} (stale), l'appelant doit garder
+ * `if (res?.cancelled) return` avant cet attach — hors périmètre Groupe B (challenge/fun/rythme
+ * non modifiés), return `cancelled:true` déjà géré côté video.js openCamera.
+ */
 export function attachVideoToStage(videoEl, overlayEl, { withOverlay = false } = {}) {
   const stage = document.querySelector('#run-stage');
   if (!stage) return;
@@ -87,7 +92,8 @@ export function setupMagicLive(enabled) {
  * isActive() renvoie true (phase 'learning'/'done') — handles = { vfc, raf }.
  */
 export function startCalLoop(tick, isActive, handles) {
-  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  // P2-3 : détection rVFC fragile `in HTMLVideoElement.prototype` → unification `typeof video.requestVideoFrameCallback==='function'`
+  const use = typeof video.requestVideoFrameCallback==='function';
   const step = (t) => {
     tick(t);
     if (isActive()) {
@@ -152,7 +158,8 @@ export function startCountdown({ mode, onGo, tokenRef }) {
  * handles = { vfc, raf } (objet d'état du mode).
  */
 export function startRunLoop({ tick, isRunning, handles }) {
-  const use = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+  // P2-3 : idem — unification rVFC
+  const use = typeof video.requestVideoFrameCallback==='function';
   const step = (t) => {
     if (!isRunning() || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
     tick(t);

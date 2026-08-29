@@ -298,11 +298,20 @@ function initSettings() {
   // Données : vider l'historique (+ vidéos liées, avec confirmation)
   $('#set-clear-history')?.addEventListener('click', async () => {
     if (!await confirmDialog({ title: 'Vider l’historique ?', text: 'Toutes les sessions et leurs statistiques seront supprimées.', confirmLabel: 'Vider l’historique' })) return;
-    clearHistory();
+    // P0-1 : attend le miroir IDB (best-effort) et signale un échec éventuel
+    let historyOk = true;
+    try {
+      const hRes = await clearHistory();
+      if (hRes && hRes.ok === false) historyOk = false;
+    } catch {
+      historyOk = false;
+    }
     let videosOk = true;
     try { await clearVideos(); } catch { videosOk = false; }
     renderSettings();
-    showToast(videosOk ? 'Historique effacé' : 'Historique effacé, vidéos non supprimées (stockage indisponible)');
+    if (!historyOk && !videosOk) showToast('Échec : historique et vidéos non supprimés (stockage indisponible)');
+    else if (!historyOk) showToast('Historique non supprimé (stockage indisponible)');
+    else showToast(videosOk ? 'Historique effacé' : 'Historique effacé, vidéos non supprimées (stockage indisponible)');
   });
 
   // §5.10 — purge globale « Vider mes données » : historique + vidéos + calibration + préférences + nom

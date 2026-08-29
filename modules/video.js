@@ -290,6 +290,9 @@ async function openCamera(opts = {}) {
     // Résultat neutre d'une ouverture annulée. Aucun état global n'est muté ;
     // les trois modes ignorent la valeur de retour, et flip() lit uniquement
     // result?.facing → undefined, sans effet de bord.
+    // P2-4 : openCamera retourne {cancelled:true} quand stale() interrompt ; les
+    // appelants (challenge/fun/rythme) doivent garder `if (res?.cancelled) return`
+    // avant attachVideoToStage — hors périmètre Groupe B, doc ici et dans session-core.
     const cancelledOpen = () => ({
       cancelled: true, mirror: false, fit: cameraFit, videoWidth: 0, videoHeight: 0
     });
@@ -310,12 +313,17 @@ async function openCamera(opts = {}) {
       } catch (error) {
         lastError = error;
         // ÉTAPE 2 : si OverconstrainedError, on retente immédiatement avec
-        // des contraintes minimales (facingMode seul) avant d'échouer.
+        // des contraintes minimales (facingMode + deviceId) avant d'échouer.
+        // P1-2 : le fallback perdait deviceId {exact} → on le conserve si fourni.
         if (error?.name === 'OverconstrainedError') {
           try {
             newStream = await navigator.mediaDevices.getUserMedia({
               audio: false,
-              video: { facingMode: { ideal: useFacing } }
+              video: {
+                facingMode: { ideal: useFacing },
+                deviceId: deviceId ? { exact: deviceId } : undefined,
+                resizeMode: 'none'
+              }
             });
             break;
           } catch (fallbackError) {
@@ -326,6 +334,8 @@ async function openCamera(opts = {}) {
         // une autre. Les profils suivants gardent donc le même deviceId exact.
         if (deviceId && error?.name !== 'OverconstrainedError' && error?.name !== 'TypeError') break;
         if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') break;
+        // P2-1 : vérifier stale après chaque await dans boucle getUserMedia — if(stale()) break
+        if(stale()) break;
       }
     }
     if (!newStream) throw lastError || new DOMException('Impossible d’ouvrir la caméra.', 'NotReadableError');
@@ -373,6 +383,14 @@ async function openCamera(opts = {}) {
         await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
       }
     } catch { /* zoom non supporté */ }
+    // P2-2 : stale manquant après zoom await track.applyConstraints
+    if (stale()) {
+      detachTrackLifecycle();
+      stopStream(newStream);
+      stream = null;
+      video.srcObject = null;
+      return cancelledOpen();
+    }
 
     // Attendre les métadonnées / pouvoir lire (P1.E)
     if (video.readyState < 1) {
@@ -450,7 +468,11 @@ async function openCamera(opts = {}) {
     try {
       const probe = estimateLightLevel(currentVisibleView());
       if (probe && probe.mean < 60) {
-        await tuneExposure(track, { target: probe.mean < 35 ? 1.2 : 0.7 });
+        // P1-3 : tuneExposure peut hang (applyConstraints bloquant) → timeout 800 ms
+        await Promise.race([
+          tuneExposure(track, { target: probe.mean < 35 ? 1.2 : 0.7 }),
+          new Promise((r) => setTimeout(r, 800))
+        ]);
       }
     } catch { /* exposition non pilotable : sans conséquence */ }
     if (stale()) {
@@ -474,6 +496,9 @@ async function openCamera(opts = {}) {
 }
 
 async function nextCamera() {
+  // P1-1 : attendre la fin d'une ouverture en cours avant de stopper son flux.
+  // Sans ce guard, un flip lancé pendant openCamera stoppait le nouveau stream (race).
+  if(openPromise) try{ await openPromise }catch{}
   // P0 5.3 : un flip en cours → attendre sa résolution avant de relancer.
   // Sans ce guard, deux flips rapides ouvraient deux streams simultanément.
   if (flipPromise) return flipPromise;

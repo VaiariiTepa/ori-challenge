@@ -20,6 +20,17 @@ export class PoseState {
     this.consumedVersion = 0;
   }
 
+  /**
+   * Met à jour avec un nouveau résultat de pose.
+   * P2 : décision produit antiflicker — si `result.landmarks` est vide/null,
+   * on conserve la pose précédente jusqu'à expiration maxAgeMs (400 ms) au lieu
+   * de l'effacer immédiatement. Cela évite le clignotement du squelette sur un
+   * miss isolé (off-frame, détection manquée). L'invalidation n'intervient
+   * qu'après 2 échecs consécutifs, gérée côté appelant (modes.js onResult :
+   * `if (!landmarks) { count++; if (count>=2) poseState.clear() }`). Ainsi,
+   * 1 miss = toléré (pose gardée 400 ms), 2 miss = clear explicite.
+   * @returns {object|null} le résultat stocké, ou null si vide (pose précédente gardée)
+   */
   update(result, timestamp) {
     if (!result || !Array.isArray(result.landmarks) || !result.landmarks.length) return null;
     this.last = result;

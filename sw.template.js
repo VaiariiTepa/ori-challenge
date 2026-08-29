@@ -79,7 +79,8 @@ self.addEventListener('fetch', (e) => {
             || url.pathname.includes('/assets/');
           if (res && res.ok && isLocalAsset) {
             const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
+            // P1-6 : garde le SW vivant jusqu'à la fin du put (modèle full ~9 Mo)
+            e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, clone)));
           }
           return res;
         })

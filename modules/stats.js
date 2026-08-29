@@ -312,10 +312,13 @@ function arcadeRank(session = {}) {
   // Fun score est sur échelle différente (ex. 100+ pts)
   const effectiveScore = session.mode === 'fun' ? (session.pointsFun || score) / 2.5 : score;
 
+  // P1-03 : S+ / S exigeaient cadence OU score → Fun 500 pts (eff. 200) donnait S+ même immobile. On exige les deux pour les grades supérieurs.
   for (const r of ARCADE_RANKS) {
-    if (cadence >= r.minCadence || effectiveScore >= r.minScore) {
-      return r;
-    }
+    const needBoth = r.rank === 'S+' || r.rank === 'S';
+    const ok = needBoth
+      ? (cadence >= r.minCadence && effectiveScore >= r.minScore)
+      : (cadence >= r.minCadence || effectiveScore >= r.minScore);
+    if (ok) return r;
   }
   return ARCADE_RANKS[ARCADE_RANKS.length - 1];
 }

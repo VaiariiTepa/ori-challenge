@@ -70,6 +70,8 @@ function audioReady() {
 /* ---------- Mapping cadence → playbackRate (CDC §6.6) ---------- */
 
 function cadenceToRate(cadence) {
+  // P1-02 : garde-fou NaN/Infinity → retour neutre 1× (évite rate NaN qui coupe la piste)
+  if (!Number.isFinite(cadence)) return 1;
   // piecewise linear, plafonné 0.7–1.5
   let rate;
   if (cadence <= 3) rate = 0.7 + (cadence - 1) * 0.15;
@@ -403,7 +405,8 @@ function resumeAudioFromMovement() {
   const t = ctx.currentTime;
   masterGain.gain.cancelScheduledValues(t);
   masterGain.gain.setValueAtTime(masterGain.gain.value, t);
-  masterGain.gain.linearRampToValueAtTime(0.9, t + FADE_IN_S);
+  // P0-02 : restauration à 1 (gain nominal), pas 0.9 hardcodé qui laissait le master atténué
+  masterGain.gain.linearRampToValueAtTime(1, t + FADE_IN_S);
 }
 
 function setMusicVolume(value) {
@@ -590,7 +593,8 @@ function earcon(kind) {
   const t0 = c.currentTime;
   const g = c.createGain();
   g.gain.value = 0.5 * effectsVolume;
-  g.connect(masterGain);
+  // P1-01 : bypass du masterGain (mis à 0 par le fade silence) → earcon toujours audible
+  g.connect(c.destination);
 
   switch (kind) {
     case 'toere':     // Claquement sec To'ere

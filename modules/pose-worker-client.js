@@ -27,6 +27,9 @@ export class PoseWorkerClient {
     // P0-1 : tokens ayant dépassé le délai. Leur résultat tardif doit être
     // ignoré (le verrou d'inférence a déjà été libéré par onTimeout).
     this._timedOutTokens = new Set();
+    // P0-01/P0-02 : dernier token en erreur (frame-error synchrone, pas de
+    // timeout). Transmis à onError pour permettre au scheduler de se déverrouiller.
+    this._lastErrorToken = null;
   }
 
   start() {
@@ -61,16 +64,20 @@ export class PoseWorkerClient {
       return;
     }
     // TÂCHE 2 : ignorer les résultats d'une session précédente
+    // P0-03 : tester la sentinelle _timedOutTokens AVANT le check token !== current.
+    // Un token expiré reste dans le Set même s'il n'est plus current ; l'ordre
+    // inverse laisserait passer ce résultat tardif comme "périmé" sans nettoyer
+    // le Set, et masquerait le double endInference.
     if (data.type === 'result') {
-      if (data.token !== this._currentToken) {
-        // Résultat périmé — l'abandonner silencieusement
-        return;
-      }
       // P0-1 : résultat arrivé APRÈS le timeout. Le scheduler a déjà été
       // libéré par onTimeout ; rejouer ce résultat appellerait endInference
       // une deuxième fois et injecterait une pose périmée (> 250 ms).
       if (this._timedOutTokens?.has(data.token)) {
         this._timedOutTokens.delete(data.token);
+        return;
+      }
+      if (data.token !== this._currentToken) {
+        // Résultat périmé — l'abandonner silencieusement
         return;
       }
       this.pending = false;
@@ -81,7 +88,16 @@ export class PoseWorkerClient {
     if (data.type === 'frame-error') {
       this.pending = false;
       this._clearTimeout();
-      this.onError?.(new Error(data.message || 'Erreur d\'analyse vidéo'));
+      // P0-01/P0-02 : frame-error synchrone (OOM WASM / bitmap détachée) ne
+      // déclenche pas le timeout 250 ms → le scheduler resterait verrouillé
+      // (inferenceInFlight=true) à vie. On mémorise le token et on le
+      // transmet à onError pour que l'appelant puisse libérer endInference
+      // avant tout fallback.
+      this._lastErrorToken = data.token ?? this._currentToken ?? null;
+      const err = new Error(data.message || 'Erreur d\'analyse vidéo');
+      // Attache le token à l'erreur pour diagnostic, sans casser l'API existante
+      try { err.token = this._lastErrorToken; } catch { /* non critique */ }
+      this.onError?.(err, this._lastErrorToken);
       return;
     }
     if (data.type === 'closed') {
@@ -97,6 +113,13 @@ export class PoseWorkerClient {
     this.stop();
   }
 
+  /**
+   * Envoie une frame au worker pour inférence.
+   * @returns {Promise<boolean>} true si la frame a été envoyée, false sinon (worker fermé, busy, ou bitmap invalide).
+   * Note : async → retourne toujours une Promise (truthy) même pour `false`. L'appelant doit donc tester
+   * `result.then(sent => { if (!sent) scheduler.endInference(...) })` et ne jamais faire `if (!request(...))`.
+   * @P1 : documentation explicite du type de retour pour éviter le piège `Promise<false>` truthy.
+   */
   async request(video, timestamp) {
     if (!this.worker || this.closed) return false;
     if (this.pending) {

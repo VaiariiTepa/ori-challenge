@@ -216,8 +216,8 @@ console.log('Test audio — import fichier (P0) + capture replay + fade silence'
   const afterFade = calls.length;
   updateSilenceFade(now + 3100);  // déjà en fade → aucun re-déclenchement
   assert('fade déclenché une seule fois', calls.length === afterFade, `calls=${calls.length}`);
-  resumeAudioFromMovement();      // reprise au retour du mouvement → 0,9
-  assert('reprise rampe vers 0.9', calls.some((c) => c[0] === 'ramp' && c[1] === 0.9), JSON.stringify(calls));
+  resumeAudioFromMovement();      // reprise au retour du mouvement → 1 (P0-02 : 0.9 hardcodé corrigé)
+  assert('reprise rampe vers 1', calls.some((c) => c[0] === 'ramp' && c[1] === 1), JSON.stringify(calls));
   const afterResume = calls.length;
   markMovement(now + 3200);       // mouvement à nouveau
   updateSilenceFade(now + 3400);  // 200ms après mouvement → pas de fade

@@ -219,13 +219,27 @@ class Router {
   async _confirmAbandon() {
     if (this._confirmingAbandon) return;
     this._confirmingAbandon = true;
+    // P1-05 : le back matériel (popstate) a déjà dépilé l'historique navigateur avant le confirm async — on re-pousse l'état courant pour ne pas désync si l'utilisateur annule ; sur annulation on reste, sinon on navigue vers home. Push seulement si history déjà désync (popstate), sinon (bouton UI) on ne touche pas.
+    try {
+      if (typeof history !== 'undefined' && history.state?.screen !== this._current) {
+        this._pushState(this._current);
+      }
+    } catch { /* ignore */ }
     const leave = await confirmDialog({
       title: 'Abandonner la session ?',
       text: 'Ta session en cours et son replay ne seront pas conservés.',
       confirmLabel: 'Abandonner'
     });
     this._confirmingAbandon = false;
-    if (!leave || !ACTIVE_SESSION.has(this._current)) return;
+    if (!leave || !ACTIVE_SESSION.has(this._current)) {
+      // P1-05 fallback : si le push pré-confirm n'a pas pu resync (ou history toujours désync), tente forward
+      try {
+        if (typeof history !== 'undefined' && history.state?.screen !== this._current) {
+          try { history.forward(); } catch { this._pushState(this._current); }
+        }
+      } catch { /* ignore */ }
+      return;
+    }
     this._cleanup(this._current);
     this.show('home', { transition: 'back' });
   }

@@ -23,11 +23,14 @@ class GhostEngine {
     this.duration = durationMs || 15000;
     this.startAt = Date.now();
 
-    const rec = getRecord(mode, metricKey || defaultMetricKey(mode));
+    // P0-01 : la métrique peak est une cadence instantanée (tours/s), pas un cumul — ne pas diviser par la durée
+    const effectiveKey = metricKey || defaultMetricKey(mode);
+    const rec = getRecord(mode, effectiveKey);
     if (rec > 0) {
       this.hasRecord = true;
       this.targetScore = rec;
-      this.targetCadence = Math.max(0.8, rec / (this.duration / 1000));
+      const isPeak = effectiveKey?.endsWith(':peak');
+      this.targetCadence = isPeak ? Math.max(0.8, rec) : Math.max(0.8, rec / (this.duration / 1000));
     } else {
       // Première utilisation : pas encore de record → pas de fantôme (création du baseline)
       this.hasRecord = false;

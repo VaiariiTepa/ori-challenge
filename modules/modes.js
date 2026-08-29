@@ -104,12 +104,13 @@ class Counter {
     this.cycles = [];
     this.marks = [];
     this.t0 = null;
-    this.vis = [];
+    this.vis = []; // P2-01 : fenêtre temporelle 2000 ms (purgée sur t)
   }
   setCalibration(amp) {
     this.calAmp = Math.max(0.025, Math.min(0.16, amp));
   }
   push(t, sa, sb, vis, learning = false) {
+    // P1-02 : t0 ancré sur la même horloge que t (performance.now via rVFC), jamais Date.now
     if (this.t0 === null) this.t0 = t;
     const raw = 0.72 * this.a.filter(sa, t) + 0.28 * this.b.filter(sb, t);
     this.mean.push({ t, raw });
@@ -131,8 +132,9 @@ class Counter {
 
     this.buf.push({ t, v });
     while (this.buf.length && t - this.buf[0].t > 3000) this.buf.shift();
-    this.vis.push(vis);
-    if (this.vis.length > 120) this.vis.shift();
+    // P2-01 : moyenne de visibilité sur fenêtre temporelle 2000 ms (FPS-indépendant)
+    this.vis.push({ t, v: vis });
+    while (this.vis.length && t - this.vis[0].t > 2000) this.vis.shift();
 
     let hi = -1e9, lo = 1e9;
     for (const p of this.buf) {
@@ -149,7 +151,10 @@ class Counter {
     if (v < -adaptive) this.armed = true;
     if (this.armed && v > adaptive) {
       this.armed = false;
-      if (t - this.last >= profile.minInterval && p2p >= minAmp) {
+      // P1-01 : ne pas créer de faux trou réfractaire quand p2p < minAmp
+      if (p2p < minAmp) {
+        // amplitude insuffisante → on ne touche pas à last, le prochain pic reste détectable
+      } else if (t - this.last >= profile.minInterval) {
         const iv = this.cycles.length ? t - this.last : null;
         const prev = this.cycles.slice(-3).map((c) => c.iv).filter(Boolean);
         let reg = 1;
@@ -157,15 +162,16 @@ class Counter {
           const pm = prev.reduce((s, x) => s + x, 0) / prev.length;
           reg = Math.max(0, 1 - Math.abs(iv - pm) / pm);
         }
-        const va = this.vis.reduce((s, x) => s + x, 0) / this.vis.length;
+        const va = this.vis.length ? this.vis.reduce((s, x) => s + x.v, 0) / this.vis.length : 0;
         const conf = Math.max(0, Math.min(1,
           0.42 * va + 0.34 * reg + 0.24 * Math.min(1, p2p / Math.max(this.calAmp, 0.04))
         ));
         this.cycles.push({ t, iv, amp: p2p, conf });
         this.marks.push(t);
         hit = true;
+        this.last = t;
       }
-      this.last = t;
+      // si p2p >= minAmp mais intervalle trop court → on garde last intact (pas de trou)
     }
     while (this.marks.length && t - this.marks[0] > 3000) this.marks.shift();
     return { v, thr: adaptive, hit, p2p };
@@ -222,7 +228,15 @@ const WORKER_TIMEOUT_BEFORE_FALLBACK = 8; // ≈ 2 s à 4 Hz effectif
 // session ; et ne tenter le repli principal qu'une seule fois.
 let preferMainThread = false;
 let mainFallbackTried = false;
+// P2 : antiflicker — PoseState garde la dernière pose 400 ms (maxAgeMs).
+// Une absence isolée de landmarks (clignotement) ne doit pas effacer la pose :
+// on tolère 1 miss, on invalide seulement après 2 échecs consécutifs.
+let consecutiveEmptyResults = 0;
 
+/**
+ * Détection via worker : envoi throttlé + lecture de l'état découplé.
+ * @returns {{landmarks: any, worldLandmarks: any, cached: boolean}|null}
+ */
 function detectWithWorker(timestamp) {
   const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
   // §6.1 : le cap Hz s'applique AUSSI au chemin worker. Sans lui,
@@ -232,10 +246,13 @@ function detectWithWorker(timestamp) {
   // (rejets). endInference est appelé à l'arrivée du résultat (onResult) ou
   // immédiatement si l'envoi échoue (P0.3 correction).
   if (scheduler.canInfer(now)) {
+    /** @type {Promise<boolean>|boolean|undefined} */
     const result = workerClient?.request(video, now);
-    // P0.3 : request() est async et retourne TOUJOURS une Promise (truthy).
-    // Sans ce .then(), le scheduler reste verrouillé (inferenceInFlight=true)
-    // si createImageBitmap échoue ou si le worker ferme entre-temps.
+    // P0.3 / P1 : request() est async → toujours une Promise (truthy), même
+    // quand elle résout à `false` (busy/worker fermé/bitmap invalide). Ne jamais
+    // faire `if (!request(...))`. Le seul test valide est `.then(sent => ...)`.
+    // Déjà géré ici : si l'envoi échoue, on libère immédiatement le verrou
+    // scheduler, sinon le verrou sera libéré à l'arrivée du résultat/timeout/frame-error.
     if (result && typeof result.then === 'function') {
       result.then((sent) => {
         if (!sent) scheduler.endInference(now);
@@ -273,6 +290,7 @@ function stopDetection() {
   // P0-1/P0-2 : la caméra est fermée, la prochaine session repart d'une page
   // blanche — le worker peut être retenté même s'il avait échoué avant.
   consecutiveTimeouts = 0;
+  consecutiveEmptyResults = 0;
   preferMainThread = false;
   mainFallbackTried = false;
 }
@@ -297,6 +315,10 @@ export function currentModelUrl() {
  * n'abandonne la session QUE si ce second chargement échoue à son tour.
  */
 async function fallbackToMainThread(client, cause) {
+  // P0-01/P0-02 : déverrouiller le scheduler AVANT tout fallback. Sans cet
+  // endInference, un frame-error synchrone laisse inferenceInFlight=true et
+  // bloque toute future inférence (deadlock). Idempotent si déjà libéré.
+  try { scheduler.endInference(performance && performance.now ? performance.now() : Date.now()); } catch { /* scheduler absent en test */ }
   // Une seule tentative par session : sans ce garde, chaque erreur relancerait
   // un chargement concurrent.
   if (mainFallbackTried) return;
@@ -351,12 +373,37 @@ function loadModel(onProgress) {
               // P0-1 : le worker a répondu → ce n'était qu'un décrochage.
               consecutiveTimeouts = 0;
               if (data.sentAt) scheduler.recordDuration(data.timestamp, arrival - data.sentAt);
+              // P2 : antiflicker — PoseState garde la pose 400 ms (maxAgeMs).
+              // Une absence isolée de landmarks (clignotement/off-frame) ne doit
+              // pas effacer immédiatement la pose précédente. On invalide seulement
+              // après 2 échecs consécutifs, sinon on garde l'ancienne pose.
+              const hasLandmarks = Array.isArray(data.landmarks) && data.landmarks.length > 0;
+              if (!hasLandmarks) {
+                consecutiveEmptyResults++;
+                if (consecutiveEmptyResults >= 2) {
+                  poseState.clear();
+                  lastLandmarks = null;
+                  lastWLandmarks = null;
+                }
+                // 1er miss : on ne met pas à jour PoseState/lastLandmarks,
+                // la pose précédente reste visible jusqu'à expiration 400 ms.
+                return;
+              }
+              consecutiveEmptyResults = 0;
               poseState.update({ landmarks: data.landmarks, worldLandmarks: data.worldLandmarks }, data.timestamp);
               lastLandmarks = data.landmarks || null;
               lastWLandmarks = data.worldLandmarks || null;
             },
-            onError: (error) => {
+            onError: (error, token) => {
               if (workerClient !== client) return;
+              // P0-01/P0-02 : frame-error synchrone → le scheduler n'a pas été
+              // libéré par onResult/onTimeout. On déverrouille immédiatement
+              // avant tout circuit-breaker, sinon deadlock (inferenceInFlight=true).
+              try { scheduler.endInference(performance && performance.now ? performance.now() : Date.now()); } catch { /* scheduler absent en test */ }
+              // Optionnel : tracer le token transmis par PoseWorkerClient
+              if (token != null) {
+                try { error.token = token; } catch { /* non critique */ }
+              }
               // P0.4 : circuit breaker — après 2 erreurs worker dans la
               // session, bascule vers le landmarker main-thread. La bascule
               // est désormais EFFECTIVE (voir fallbackToMainThread).
@@ -561,12 +608,17 @@ function buildSignal(lm, wlm, view = null) {
   );
   const fullBodyFramed = noseVisible && ankleVisible;
 
-  // P1-4 : hauteur du corps, en fraction de la zone visible puis en pixels.
+  // P1-04 : hauteur du corps normalisée par la hauteur visible visibleSourceRect.spanY (FPS-indépendant, cover-crop)
+  // bodyFrac est en coordonnées source 0..1 ; on le rapporte à la hauteur visible spanY pour éviter
+  // de sous-estimer la taille quand object-fit:cover rogne 20-40% de la source
+  // visibleSourceRect.spanY = boxHeight / drawHeight = y1 - y0 de la view
   const bodyTop = Math.min(nose?.y ?? 1, sl.y, sr.y);
   const bodyBottom = Math.max(la?.y ?? 0, ra?.y ?? 0);
   const bodyFrac = Math.max(0, Math.min(1, bodyBottom - bodyTop));
   const sourceHeightPx = video.videoHeight || 0;
-  const bodyPx = bodyFrac * sourceHeightPx;
+  const spanYNorm = spanY > 1e-6 ? spanY : 1; // équivalent à visibleSourceRect.spanY
+  // normalisation : fraction visible = bodyFrac / spanY, puis en pixels source visibles
+  const bodyPx = (bodyFrac / spanYNorm) * sourceHeightPx;
 
   let deg = 0;
   if (wlm?.[23] && wlm?.[24] && Number.isFinite(wlm[23].x) && Number.isFinite(wlm[24].x)) {

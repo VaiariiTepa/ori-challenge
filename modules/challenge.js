@@ -65,9 +65,13 @@ const MIN_BODY_PX = 260;
 const checkEls = {};
 let lastGuidanceMsg = null;
 let lastGuidanceAt = 0;
-let lightSampleCounter = 0;
+// P1-03 : seuils FPS-dépendants convertis en temps (ms) — échantillonnage lumière 500ms
+let lastLightSample = -Infinity;
 let lowLightSince = null; // P2-11 : timestamp (t) du début de basse lumière continue, pour warning 2 s
-let fullBodyOkStreak = 0; // pour tolérance temporelle sur fullBodyFramed
+// P1-03 : fullBody tolérance temporelle (7 frames ~300ms stable, 3 frames ~125ms miss)
+let fullBodyOkSince = null;
+let fullBodyMissSince = null;
+let fullBodyOkStreak = 0; // conservé pour compatibilité affichage mais piloté par temps
 let fullBodyMissStreak = 0;
 
 /* ---------- Helpers DOM ---------- */
@@ -196,9 +200,16 @@ let calibrationPhase = null; // null | 'learning' | 'done' | 'failed'
 const calHandles = { vfc: null, raf: null }; // handles rVFC/RAF (session-core)
 let calStart = 0;
 let calSessionToken = 0; // P0.B : ignore callbacks d'une session précédente
-let calValidFrames = 0;  // P0.C : fenêtre de frames valides
+let calValidFrames = 0;  // P0.C : fenêtre de frames valides (legacy, remplacé par calReadySince)
 let calReady = false;     // précondition : pose stable avant les mouvements
+let calReadySince = null; // P1-03 : timestamp du début de la fenêtre valide (remplace calValidFrames 10 → ~400ms)
 const CAL_REQUIRED_VALID = 10;
+const CAL_VALID_MS = 400; // P1-03 : 10 frames @24Hz ≈400ms
+const STILL_MS = 600; // P1-03 : calStillFrames 15 → 600ms stable
+const HANDS_UP_MS = 800; // P1-03 : handsUp 20 → 800ms
+const LIGHT_SAMPLE_MS = 500; // P1-03 : lightSampleCounter 30 → 500ms
+const FULLBODY_STABLE_MS = 300; // P1-03 : fullBodyOkStreak 7 → ~300ms
+const FULLBODY_MISS_MS = 125; // P1-03 : miss 3 → ~125ms
 let launching = false; // anti double-trigger du départ direct
 let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false; // P1.D : finalisation en cours / faite
@@ -244,8 +255,10 @@ document.addEventListener('ori-analysis-error', () => {
   }
 });
 let calCenter = null;     // P2-1 : centre du corps (check « still »)
-let calStillFrames = 0;   // P2-1 : frames consécutives stables
-let handsUpFrames = 0;    // Hands-free launch (mains levées)
+let stillSince = null; // P1-03 : timestamp du début de stabilité (remplace calStillFrames 15)
+let calStillFrames = 0;   // P2-1 : legacy compteur (conservé, non utilisé)
+let handSince = null; // P1-03 : timestamp du début de mains levées (remplace handsUpFrames 20)
+let handsUpFrames = 0;    // Hands-free launch (mains levées) legacy
 
 function enterCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -263,11 +276,18 @@ function enterCalibration(replace = false) {
   for (const k of Object.keys(checks)) checks[k] = false;
   calCenter = null;
   calStillFrames = 0;
+  stillSince = null;
   calReady = false;
+  calReadySince = null;
   lowLightSince = null;
   fullBodyOkStreak = 0;
   fullBodyMissStreak = 0;
+  fullBodyOkSince = null;
+  fullBodyMissSince = null;
   lightSampleCounter = 0;
+  lastLightSample = -Infinity;
+  handSince = null;
+  handsUpFrames = 0;
   $('#light-warning')?.classList.add('hidden');
   renderChecks();
   setStatus('Préparation…');
@@ -394,10 +414,15 @@ function tickCalibration(t) {
   setSharedLm(lm);
   if (!lm) {
     if (calibrationPhase !== 'learning') { scheduleOverlayDraw(); return; }
-    calValidFrames = 0; // pose perdue → re-arme la fenêtre
     calReady = false;
-    calStillFrames = 0;
+    calReadySince = null;
+    stillSince = null;
     calCenter = null;
+    handSince = null;
+    // compat legacy
+    calValidFrames = 0;
+    calStillFrames = 0;
+    handsUpFrames = 0;
     setStatus('Recule un peu pour voir tout ton corps.');
     scheduleOverlayDraw();
     return;
@@ -407,8 +432,9 @@ function tickCalibration(t) {
   // (currentVisibleView), pas dans la frame brute envoyée à MediaPipe.
   const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
   if (!sig) {
-    calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
+    calValidFrames = 0;
     scheduleOverlayDraw();
     return;
   }
@@ -417,15 +443,10 @@ function tickCalibration(t) {
   checks.pose = visMin > 0.5;
   checks.angle = deg <= 35;
   checks.frame = inFrame;
-  // P1.1 — Contrôle de lumière réel : échantillonnage à 2 Hz (tous les ~500 ms)
-  // via un compteur décrémenté à chaque tick caméra. Si la vidéo n'est pas
-  // prête, le dernier état est conservé.
-  // P2-11 : la durée de basse lumière est mesurée en ms (lowLightSince),
-  // pas en nombre d'échantillons : l'ancien streak incrémentait tous les 60
-  // frames → 120 * 60 = 7200 frames (~4 min) pour le warning 2 s.
-  lightSampleCounter--;
-  if (lightSampleCounter <= 0) {
-    lightSampleCounter = 30; // ~500 ms à 60 fps effectif (rVFC)
+  // P1-03 — Contrôle lumière FPS-indépendant : échantillonnage à 2 Hz via timestamp
+  // remplace lightSampleCounter 30 frames (~500ms @60fps) → t - lastLightSample >= 500ms
+  if (t - lastLightSample >= LIGHT_SAMPLE_MS) {
+    lastLightSample = t;
     // P0-1 : mesurer la lumière sur la zone visible uniquement. En mode
     // cover, une partie du cadre mesuré est rognée et invisible : un mur
     // sombre hors écran faisait échouer le test alors que le sujet était bien
@@ -441,19 +462,23 @@ function tickCalibration(t) {
       }
     }
   }
-  // P1.2 — Cadrage complet avec tolérance temporelle : on exige fullBodyFramed
-  // sur au moins 7 frames parmi les 10 dernières pour autoriser les micro-
-  // mouvements. On utilise un streak reset à zéro après 3 misses consécutives.
+  // P1-03 — Cadrage complet avec tolérance temporelle FPS-indépendante
+  // remplace fullBodyOkStreak 7 / miss 3 → fenêtre 300ms stable, reset après 125ms de miss
   if (fullBodyFramed) {
-    fullBodyOkStreak++;
+    if (fullBodyOkSince === null) fullBodyOkSince = t;
+    fullBodyMissSince = null;
+    fullBodyOkStreak = 7; // compat
     fullBodyMissStreak = 0;
   } else {
-    fullBodyMissStreak++;
-    if (fullBodyMissStreak >= 3) fullBodyOkStreak = 0;
+    if (fullBodyMissSince === null) fullBodyMissSince = t;
+    if (t - fullBodyMissSince >= FULLBODY_MISS_MS) {
+      fullBodyOkSince = null;
+      fullBodyOkStreak = 0;
+    }
+    fullBodyMissStreak = 1;
   }
-  const bodyFramedStable = fullBodyOkStreak >= 7;
-  // P2-1 : « still » = cadre stable (pas de secousse caméra) — centre du corps
-  // sans saut brusque. Pure indication UI : ne bloque jamais la calibration.
+  const bodyFramedStable = fullBodyOkSince !== null && t - fullBodyOkSince >= FULLBODY_STABLE_MS;
+  // P1-03 : « still » = cadre stable via timestamp (remplace calStillFrames 15 → 600ms)
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
     ? {
         x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
@@ -463,11 +488,22 @@ function tickCalibration(t) {
   if (sc) {
     if (calCenter) {
       const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
-      calStillFrames = jump < 0.04 ? calStillFrames + 1 : 0;
+      if (jump < 0.04) {
+        if (stillSince === null) stillSince = t;
+        calStillFrames = 15; // compat
+      } else {
+        stillSince = null;
+        calStillFrames = 0;
+      }
+    } else if (stillSince === null) {
+      // premier centre, on arme le timer
+      stillSince = t;
     }
     calCenter = sc;
+  } else {
+    stillSince = null;
   }
-  checks.still = calStillFrames >= 15; // ~0,6 s de cadre stable
+  checks.still = stillSince !== null && t - stillSince >= STILL_MS;
   renderChecks();
 
   // Précondition stricte : la pose doit être visible, dans le cadre, de face,
@@ -476,10 +512,13 @@ function tickCalibration(t) {
   // garantir que les pieds sont visibles (évite les faux positifs calibration
   // avec les pieds coupés par le bas de l'écran).
   if (!(checks.pose && checks.frame && checks.angle)) {
-    calValidFrames = 0;
     calReady = false;
-    calStillFrames = 0;
+    calReadySince = null;
+    stillSince = null;
     calCenter = null;
+    handSince = null;
+    calValidFrames = 0;
+    calStillFrames = 0;
     handsUpFrames = 0;
     setStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
       : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
@@ -511,35 +550,39 @@ function tickCalibration(t) {
     setStatus('Recule-toi un peu pour voir les pieds et la tête.');
   }
 
-  // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
+  // P1-03 Hands-Free Launch FPS-indépendant : remplace handsUpFrames 20 → 800ms
   const handsUp = lm[15] && lm[16] && lm[0] &&
     lm[15].y < lm[0].y && lm[16].y < lm[0].y &&
     (lm[15].visibility ?? 1) > 0.4 && (lm[16].visibility ?? 1) > 0.4;
   if (handsUp) {
-    handsUpFrames++;
-    if (handsUpFrames >= 20) { // ~0.8s de maintien
-      handsUpFrames = 0;
+    if (handSince === null) handSince = t;
+    if (t - handSince >= HANDS_UP_MS) {
+      handSince = null;
       setStatus('🙌 Mains levées ! Lancement immédiat…');
       stopCalLoop();
       startCountdown();
       return;
     }
   } else {
-    handsUpFrames = Math.max(0, handsUpFrames - 2);
+    handSince = null;
+    handsUpFrames = 0;
   }
 
   if (!calReady) {
     if (!checks.still) {
       setStatus('Reste immobile ou lève les 2 mains 🙌 pour lancer.');
+      calReadySince = null;
       calValidFrames = 0;
       scheduleOverlayDraw();
       return;
     }
     calReady = true;
+    calReadySince = t;
     setStatus('Fais 3 fa’arapu amples ou lève les 2 mains 🙌 pour lancer.');
   }
-  calValidFrames++;
-  if (calValidFrames < CAL_REQUIRED_VALID) {
+  // P1-03 : fenêtre valide 10 frames → 400ms
+  if (calReadySince === null) calReadySince = t;
+  if (t - calReadySince < CAL_VALID_MS) {
     scheduleOverlayDraw();
     return;
   }
@@ -599,8 +642,14 @@ function tickCalibration(t) {
         calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
         calReady = false;
+        calReadySince = null;
+        stillSince = null;
         calStillFrames = 0;
         calCenter = null;
+        handSince = null;
+        lastLightSample = -Infinity;
+        fullBodyOkSince = null;
+        fullBodyMissSince = null;
         setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
       }, 1500);
     }
@@ -683,6 +732,11 @@ function tickRun(t) {
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
     if (!sig) {
+      drawOverlay();
+      return;
+    }
+    // P1-06 : garde visibilité minimale en run — évite les faux positifs quand la pose est partielle
+    if (sig.visMin < 0.35) {
       drawOverlay();
       return;
     }

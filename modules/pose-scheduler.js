@@ -29,6 +29,10 @@ export class PoseScheduler {
     this._durationsHistory = []; // ÉTAPE 4 : historique pour régulateur thermique
     this._thermalThrottled = false; // état courant du throttle
     this._thermalLog = []; // log des changements de cap (diagnostic)
+    // P2-09 : instant où la moyenne est passée sous RECOVERY_THRESHOLD_MS.
+    // Permet un restore en temps (t - firstLowTs > 2000) au lieu d'un comptage
+    // d'échantillons fragile aux variations de Hz.
+    this._thermalLowSince = null; // firstLowTs, null si pas en phase de recovery potentielle
   }
 
   setTargetHz(hz) {
@@ -88,19 +92,26 @@ export class PoseScheduler {
       this.setTargetHz(THERMAL_LOW_HZ);
       this._thermalLog.push({ t, action: 'throttle', from: prevHz, to: THERMAL_LOW_HZ, avgMs: Math.round(avg) });
       if (this._thermalLog.length > 20) this._thermalLog.shift();
+      // Réarme le timer de restore : on vient de throttler, pas de recovery avant 2s stables
+      this._thermalLowSince = null;
     } else if (this._thermalThrottled && avg < RECOVERY_THRESHOLD_MS) {
-      // Vérifier que la moyenne est basse depuis au moins 2 secondes
-      const recent = this._durationsHistory.slice(-60);
-      if (recent.length >= 30) {
-        const recentAvg = recent.reduce((s, x) => s + x, 0) / recent.length;
-        if (recentAvg < RECOVERY_THRESHOLD_MS) {
-          const prevHz = this.targetHz;
-          this._thermalThrottled = false;
-          this.setTargetHz(THERMAL_RECOVERY_HZ);
-          this._thermalLog.push({ t, action: 'restore', from: prevHz, to: THERMAL_RECOVERY_HZ, avgMs: Math.round(avg) });
-          if (this._thermalLog.length > 20) this._thermalLog.shift();
-        }
+      // P2-09 : restore en temps — la moyenne doit rester basse pendant 2000 ms.
+      // Remplace le comptage `recent.length >= 30` fragile (dépend du Hz effectif
+      // et de la taille de fenêtre) par une mesure temporelle `t - firstLowTs > 2000`.
+      if (this._thermalLowSince == null) this._thermalLowSince = t;
+      if (t - this._thermalLowSince > 2000) {
+        const prevHz = this.targetHz;
+        this._thermalThrottled = false;
+        this.setTargetHz(THERMAL_RECOVERY_HZ);
+        this._thermalLog.push({ t, action: 'restore', from: prevHz, to: THERMAL_RECOVERY_HZ, avgMs: Math.round(avg) });
+        if (this._thermalLog.length > 20) this._thermalLog.shift();
+        this._thermalLowSince = null;
       }
+    } else if (this._thermalThrottled) {
+      // Moyenne repassée au-dessus du seuil de recovery → on réarme le délai
+      this._thermalLowSince = null;
+    } else {
+      this._thermalLowSince = null;
     }
   }
 
@@ -141,6 +152,7 @@ export class PoseScheduler {
     this._durationsHistory = [];
     this._thermalThrottled = false;
     this._thermalLog = [];
+    this._thermalLowSince = null;
   }
 }
 

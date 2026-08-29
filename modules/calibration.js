@@ -163,6 +163,8 @@ export function isCalibrationValidForCamera(cal, cam) {
 export function needsRecalibration(cal, cam) {
   if (!cal) return true; // jamais calibré → calibration obligatoire
   if (!cam || !cam.facing) return false; // caméra inconnue → on ne bloque pas
+  // P1-05 : même quand videoWidth==0, un changement de périphérique physique doit invalider
+  if (cal.deviceId && cam.deviceId && cal.deviceId !== cam.deviceId) return true;
   if (cam.videoWidth > 0) {
     // getCameraState() expose `facing` ; cameraKey() attend `facingMode`.
     return !isCalibrationValidForCamera(cal, {

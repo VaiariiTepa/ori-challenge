@@ -165,12 +165,13 @@ async function onDelete(s) {
     await renderHistory();
     return;
   }
-    deleteSession(s.id);
+  // P0-1 : attend le miroir IDB (best-effort) avant de rafraîchir l'UI
+  await deleteSession(s.id);
   // Supprimer la vidéo associée si elle existe (même id)
   if (currentVideos.some((v) => v.id === String(s.id) || v.id === s.id)) {
     try { await deleteVideo(s.id); } catch { /* ignore */ }
   }
-  renderHistory();
+  await renderHistory();
 }
 
 function renderFilters() {
@@ -255,14 +256,15 @@ function initHistory() {
       confirmLabel: 'Supprimer'
     });
     if (!ok) return;
-    deleteSession(detailSession.id);
+    // P0-1 : attend le miroir IDB avant de quitter le détail
+    await deleteSession(detailSession.id);
     if (currentVideos.some((v) => v.id === String(detailSession.id) || v.id === detailSession.id)) {
       try { await deleteVideo(detailSession.id); } catch { /* ignore */ }
     }
     releaseDetailVideo();
     detailSession = null;
     router.back(); // retour à l'historique (pop de 'history-detail')
-    renderHistory();
+    await renderHistory();
   });
 
   // Nettoyage si on quitte le détail via back matériel / geste

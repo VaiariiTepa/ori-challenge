@@ -107,6 +107,8 @@ function openDB() {
       if (settled) { try { req.result?.close?.(); } catch { /* ignore */ } return; }
       settled = true;
       clearTimeout(timeout);
+      // P1-2 : autorise la montée de version depuis un autre onglet
+      try { req.result.onversionchange = () => req.result.close(); } catch { /* ignore */ }
       resolve(req.result);
     };
     req.onerror = () => fail(req.error);
@@ -165,6 +167,8 @@ function _writeLSHistory(list) {
 async function ensureMigration() {
   if (_migrationDone) return;
   _migrationDone = true;
+  // P1-4 : évite le poison si openDB échoue (reste true et bloque les retries)
+  let migrationOk = false;
   try {
     const db = await openDB();
     const count = await _dbCount(db, STORE_HISTORY);
@@ -188,7 +192,11 @@ async function ensureMigration() {
         await _rehydrateHistoryFromDB();
       }
     }
+    migrationOk = true;
   } catch { /* IDB indisponible : le localStorage seul continue d'assurer le service */ }
+  finally {
+    if (!migrationOk) _migrationDone = false;
+  }
 }
 
 function _dbCount(db, store) {
@@ -198,6 +206,8 @@ function _dbCount(db, store) {
     req.onsuccess = () => resolve(req.result || 0);
     req.onerror = () => reject(req.error);
     tx.onerror = () => reject(tx.error);
+    // P1-3 : évite une promesse pendante si la transaction est abortée
+    tx.onabort = () => reject(tx.error || new Error('_dbCount aborted'));
   });
 }
 
@@ -301,6 +311,8 @@ async function _rehydrateHistoryFromDB() {
         req.onsuccess = () => resolve(req.result || []);
         req.onerror = () => reject(req.error);
         tx.onerror = () => reject(tx.error);
+        // P1-3 : évite une promesse pendante si la transaction est abortée
+        tx.onabort = () => reject(tx.error || new Error('_rehydrate aborted'));
       });
       if (sessions.length > 0) {
         // Tente d'écrire en LS ; si quota toujours plein, on laisse IDB canonique
@@ -330,16 +342,21 @@ async function trimHistory(max = 200) {
     const store = tx.objectStore(STORE_HISTORY);
     const index = store.index('date');
     const allReq = index.getAllKeys();
-    await new Promise((resolve, reject) => {
-      allReq.onsuccess = async () => {
-        const keys = allReq.result || [];
-        if (keys.length > max) {
-          const toDelete = keys.slice(0, keys.length - max);
-          toDelete.forEach(k => store.delete(k));
-        }
-        resolve();
-      };
+    // P1-1 : attend d'abord les clés puis la fin de transaction (pas de resolve avant delete)
+    const keys = await new Promise((resolve, reject) => {
+      allReq.onsuccess = () => resolve(allReq.result || []);
       allReq.onerror = () => reject(allReq.error);
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('trimHistory aborted'));
+    });
+    if (keys.length > max) {
+      const toDelete = keys.slice(0, keys.length - max);
+      toDelete.forEach(k => store.delete(k));
+    }
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error || new Error('trimHistory aborted'));
     });
   } catch { /* ignore trim errors */ }
 }
@@ -584,7 +601,8 @@ async function exportStatsPayload() {
     format: 'ori-challenge-stats',
     version: 1,
     exportedAt: new Date().toISOString(),
-    history: await getHistory()
+    // P2 : getHistory est synchrone, pas d'await inutile
+    history: getHistory()
   };
 }
 

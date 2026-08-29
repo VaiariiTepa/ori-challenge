@@ -25,7 +25,7 @@
 // modification d'un module/CSS/HTML change ce hash → nouveau cache →
 // les caches obsolètes sont purgés à l'activation. Plus jamais de
 // bump manuel « v25 ».
-const CACHE = 'ori-challenge-v7f373bdd37';
+const CACHE = 'ori-challenge-v287ae2dbcc';
 const SHELL = [
   './',
   './index.html',
@@ -135,7 +135,8 @@ self.addEventListener('fetch', (e) => {
             || url.pathname.includes('/assets/');
           if (res && res.ok && isLocalAsset) {
             const clone = res.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
+            // P1-6 : garde le SW vivant jusqu'à la fin du put (modèle full ~9 Mo)
+            e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, clone)));
           }
           return res;
         })

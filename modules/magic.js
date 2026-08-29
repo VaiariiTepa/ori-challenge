@@ -265,14 +265,6 @@ class MagicSystem {
     return !!this._transform;
   }
 
-  attach(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.resize();
-    this._observeHost();
-    if (this.enabled && !this.raf) this.loop();
-  }
-
   /** P1-5 : recalcule la taille du canvas quand le conteneur change (rotation, barre d'adresse). */
   _observeHost() {
     const host = this.canvas?.parentElement;
@@ -320,14 +312,7 @@ class MagicSystem {
     this.funBoost = !!on;
   }
 
-  /** Vide toutes les particules et callouts, réinitialise l'état d'interpolation. */
-  clear() {
-    this.particles = [];
-    this.callouts = [];
-    this.resetSmooth();
-  }
-
-  /** Remet à zéro l'état de lissage des intensités (EMA) — utilisé au début de run. */
+  /** Remet à zéro l'état de lissage des intensités (EMA) — utilisé au début de run. — P0-03 : unique resetSmooth conservé (331) */
   resetSmooth() {
     this._intSmooth = {};
     // Reset des timestamps de debounce pour éviter les faux déclenchements
@@ -450,11 +435,6 @@ class MagicSystem {
     const alpha = 0.15 + 0.6 * conf;
     st.v += alpha * d;
     return st.v;
-  }
-
-  /** Remet à zéro l'état de lissage des intensités (début de run). */
-  resetSmooth() {
-    this._intSmooth = {};
   }
 
   /**
@@ -950,10 +930,10 @@ class MagicSystem {
       this.smooth('clap', 0);
     }
 
-    // Mémorise tous les joints suivis pour la frame suivante
+    // P0-04 : purge les joints invisibles pour éviter un _prev périmé (faux clap à la réapparition)
     for (const i of [0, 11, 12, 13, 14, 15, 16, 19, 20, 23, 24, 25, 26, 27, 28]) {
       const p = P(i);
-      if (p) this._prev[i] = p;
+      if (p) this._prev[i] = p; else delete this._prev[i];
     }
   }
 

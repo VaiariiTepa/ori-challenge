@@ -216,9 +216,16 @@ let calPhase = null;
 const calHandles = { vfc: null, raf: null }; // handles rVFC/RAF (session-core)
 let calStart = 0;
 let calSessionToken = 0; // P0.B : ignore callbacks d'une session précédente
-let calValidFrames = 0;  // P0.C : fenêtre de frames valides
+let calValidFrames = 0;  // P0.C : fenêtre de frames valides (legacy)
 let calReady = false;     // pose stable initiale obligatoire
+let calReadySince = null; // P1-03 : fenêtre valide 10 frames → ~400ms
 const CAL_REQUIRED_VALID = 10;
+const CAL_VALID_MS = 400;
+const STILL_MS = 600;
+const HANDS_UP_MS = 800;
+const LIGHT_SAMPLE_MS = 500;
+const FULLBODY_STABLE_MS = 300;
+const FULLBODY_MISS_MS = 125;
 let launching = false; // anti double-trigger du départ direct
 let runRunning = false;   // P1.D : la boucle run tourne
 let runFinishing = false;
@@ -226,12 +233,16 @@ let runFinishPromise = null;
 const rythmeCountdownTok = { value: 0 }; // P0 5.2 : annulation du countdown Rythmé (session-core)
 const watchdogRef = { id: null };  // P2-3 : watchdog de fin de run (session-core)
 let calCenter = null;     // P2-1 : centre du corps (check « still »)
-let calStillFrames = 0;   // P2-1 : frames consécutives stables
+let stillSince = null; // P1-03 : remplace calStillFrames 15 → 600ms
+let calStillFrames = 0;   // P2-1 : frames consécutives stables (legacy)
+let lastLightSample = -Infinity; // P1-03 : remplace rythLightSampleCounter 30 → 500ms
 // P1-10 : mêmes garanties que Challenge
-let rythLightSampleCounter = 0;
+let rythLightSampleCounter = 0; // legacy
 let rythLowLightSince = null;
-let rythFullBodyOkStreak = 0;
-let rythFullBodyMissStreak = 0;
+let rythFullBodyOkStreak = 0; // legacy
+let rythFullBodyMissStreak = 0; // legacy
+let rythFullBodyOkSince = null; // P1-03 : 7 frames → 300ms
+let rythFullBodyMissSince = null; // P1-03 : miss 3 → 125ms
 
 document.addEventListener('ori-visibility-resumed', (event) => {
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
@@ -271,7 +282,8 @@ document.addEventListener('ori-analysis-error', () => {
   }
 });
 
-let calHandsUpFrames = 0;
+let handSince = null; // P1-03 : remplace calHandsUpFrames 20 → 800ms
+let calHandsUpFrames = 0; // legacy
 
 function enterRythmeCalibration(replace = false) {
   // Réinitialisation complète (P0.B)
@@ -280,12 +292,18 @@ function enterRythmeCalibration(replace = false) {
   calStart = 0;
   calValidFrames = 0;
   calReady = false;
+  calReadySince = null;
   calCenter = null;
+  stillSince = null;
+  handSince = null;
   calStillFrames = 0;
   rythLightSampleCounter = 0;
+  lastLightSample = -Infinity;
   rythLowLightSince = null;
   rythFullBodyOkStreak = 0;
   rythFullBodyMissStreak = 0;
+  rythFullBodyOkSince = null;
+  rythFullBodyMissSince = null;
   calSessionToken++;
   const token = calSessionToken;
 
@@ -421,8 +439,11 @@ function tickCal(t) {
     if (calPhase !== 'learning') return;
     calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
+    stillSince = null;
     calStillFrames = 0;
     calCenter = null;
+    handSince = null;
     setCalStatus('Recule un peu pour voir tout ton corps.');
     return;
   }
@@ -431,15 +452,16 @@ function tickCal(t) {
     if (calPhase !== 'learning') return;
     calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
     return;
   }
   const { signalA, signalB, visMin, visAvg, inFrame, deg, bodyPx, fullBodyFramed } = sig;
 
   // P1-10 : mêmes préconditions que Challenge (lumière + taille + cadrage complet)
   const base = baseCalibrationChecks(sig) || { pose: visMin > 0.5, angle: deg <= 35, frame: inFrame, size: (sig.bodyPx || 0) >= CAL_MIN_BODY_PX };
-  rythLightSampleCounter--;
-  if (rythLightSampleCounter <= 0) {
-    rythLightSampleCounter = 30;
+  // P1-03 : échantillonnage lumière FPS-indépendant (30 frames → 500ms)
+  if (t - lastLightSample >= LIGHT_SAMPLE_MS) {
+    lastLightSample = t;
     const lightInfo = estimateLightLevel(currentVisibleView());
     if (lightInfo) {
       const lightOk = isLightOk(lightInfo);
@@ -450,9 +472,21 @@ function tickCal(t) {
   } else {
     base.light = rythLowLightSince === null;
   }
-  if (fullBodyFramed) { rythFullBodyOkStreak++; rythFullBodyMissStreak = 0; }
-  else { rythFullBodyMissStreak++; if (rythFullBodyMissStreak >= 3) rythFullBodyOkStreak = 0; }
-  const bodyFramedStable = rythFullBodyOkStreak >= 7;
+  // P1-03 : cadrage complet FPS-indépendant (7 frames → 300ms, miss 3 → 125ms)
+  if (fullBodyFramed) {
+    if (rythFullBodyOkSince === null) rythFullBodyOkSince = t;
+    rythFullBodyMissSince = null;
+    rythFullBodyOkStreak = 7;
+    rythFullBodyMissStreak = 0;
+  } else {
+    if (rythFullBodyMissSince === null) rythFullBodyMissSince = t;
+    if (t - rythFullBodyMissSince >= FULLBODY_MISS_MS) {
+      rythFullBodyOkSince = null;
+      rythFullBodyOkStreak = 0;
+    }
+    rythFullBodyMissStreak = 1;
+  }
+  const bodyFramedStable = rythFullBodyOkSince !== null && t - rythFullBodyOkSince >= FULLBODY_STABLE_MS;
 
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
     ? {
@@ -463,16 +497,26 @@ function tickCal(t) {
   if (sc) {
     if (calCenter) {
       const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
-      calStillFrames = jump < 0.04 ? calStillFrames + 1 : 0;
+      if (jump < 0.04) {
+        if (stillSince === null) stillSince = t;
+        calStillFrames = 15;
+      } else {
+        stillSince = null;
+        calStillFrames = 0;
+      }
+    } else if (stillSince === null) {
+      stillSince = t;
     }
     calCenter = sc;
+  } else {
+    stillSince = null;
   }
   const toggles = {
     pose: base.pose,
     angle: base.angle,
     frame: base.frame,
     light: base.light !== false,
-    still: calStillFrames >= 15,
+    still: stillSince !== null && t - stillSince >= STILL_MS,
     size: base.size
   };
   for (const [k, v] of Object.entries(toggles)) {
@@ -484,8 +528,12 @@ function tickCal(t) {
   if (!(toggles.pose && toggles.frame && toggles.angle)) {
     calValidFrames = 0;
     calReady = false;
+    calReadySince = null;
+    stillSince = null;
+    handSince = null;
     calStillFrames = 0;
     calCenter = null;
+    calHandsUpFrames = 0;
     setCalStatus(!toggles.pose ? 'Améliore la lumière et garde tout le corps visible.'
       : !toggles.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
         : 'Place-toi davantage face à la caméra.');
@@ -502,34 +550,37 @@ function tickCal(t) {
   if (!bodyFramedStable) {
     setCalStatus('Recule-toi un peu pour voir les pieds et la tête.');
   }
-  // Hands-Free Launch : lever les deux mains au-dessus de la tête pour lancer directement
+  // P1-03 Hands-Free Launch FPS-indépendant : remplace handsUpFrames 20 → 800ms
   const handsUp = lm[15] && lm[16] && lm[0] &&
     lm[15].y < lm[0].y && lm[16].y < lm[0].y &&
     (lm[15].visibility ?? 1) > 0.4 && (lm[16].visibility ?? 1) > 0.4;
   if (handsUp) {
-    calHandsUpFrames++;
-    if (calHandsUpFrames >= 20) { // ~0.8s de maintien
-      calHandsUpFrames = 0;
+    if (handSince === null) handSince = t;
+    if (t - handSince >= HANDS_UP_MS) {
+      handSince = null;
       setCalStatus('🙌 Mains levées ! Lancement immédiat…');
       stopCalLoop();
       startRythmeCountdown();
       return;
     }
   } else {
-    calHandsUpFrames = Math.max(0, calHandsUpFrames - 2);
+    handSince = null;
+    calHandsUpFrames = 0;
   }
 
   if (!calReady) {
-    if (calStillFrames < 15) {
+    if (stillSince === null || t - stillSince < STILL_MS) {
       setCalStatus('Reste immobile ou lève les 2 mains 🙌 pour lancer.');
+      calReadySince = null;
       calValidFrames = 0;
       return;
     }
     calReady = true;
+    calReadySince = t;
     setCalStatus('Fais 3 fa’arapu amples ou lève les 2 mains 🙌 pour lancer.');
   }
-  calValidFrames++;
-  if (calValidFrames < CAL_REQUIRED_VALID) return;
+  if (calReadySince === null) calReadySince = t;
+  if (t - calReadySince < CAL_VALID_MS) return;
 
   if (res.cached || calPhase !== 'learning') return;
   counter.push(t, signalA, signalB, visAvg, true);
@@ -570,12 +621,18 @@ function tickCal(t) {
         calStart = performance.now(); // P0-1 : même horloge que le tick
         calValidFrames = 0;
         calReady = false;
+        calReadySince = null;
+        stillSince = null;
+        handSince = null;
         calStillFrames = 0;
         calCenter = null;
         rythLightSampleCounter = 0;
+        lastLightSample = -Infinity;
         rythLowLightSince = null;
         rythFullBodyOkStreak = 0;
         rythFullBodyMissStreak = 0;
+        rythFullBodyOkSince = null;
+        rythFullBodyMissSince = null;
       }, 1500);
     }
   }
@@ -692,6 +749,8 @@ function tickRythme(t) {
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
     if (!sig) return;
+    // P1-06 : garde visibilité minimale en run
+    if (sig.visMin < 0.35) return;
     const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
     hit = out.hit;
     p2p = out.p2p;
