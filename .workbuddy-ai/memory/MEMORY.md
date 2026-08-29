@@ -70,13 +70,43 @@ MediaPipe → comptage → résultat + replay vidéo.
 - Dossiers ignorés : `.hermes/`, `temp/`, `output/`, `*.zip`, `node_modules/`.
   `.workbuddy-ai/` est **versionné** (voir l'avertissement en tête de fichier).
 
-## État au 2026-08-28
+## ⚠️ INTERDIT : `git stash` sur ce dépôt
 
-Audit caméra livré et commité. **Aucun correctif P0/P1 appliqué** — en attente
-de validation de Vaiarii. Correctifs prêts, détaillés dans
-`docs/AUDIT-CAMERA-POSE.md` §5 : P0-3 recalcul du fit (30 min) → P0-2 contraintes
-portrait + `resizeMode: 'none'` (1 h) → P0-1 `visibleSourceRect()` (2-3 h) →
-instrumentation (1 h) → P1-4 taille du corps + P1-5 exposition (2 h).
+**Ne jamais lancer `git stash` ici.** Vérifié le 2026-08-28 à 21:18 : la
+commande a déclenché un `gc` interne, et le shim FS de l'environnement a envoyé
+à la corbeille les packs, les objets loose et des refs **avant** que
+l'opération n'échoue. Résultat : HEAD invalide, plus aucun objet, tout
+l'historique inaccessible.
+
+Le dépôt a été récupéré intégralement depuis la corbeille Windows (voir le
+journal du 2026-08-28 et `temp/restore-git.py`). Mais ne prends pas ce risque :
+
+- Pour annuler des modifications de travail : `git diff > temp/mon-patch.diff`
+  puis `git checkout -- <fichiers>`, ou simplement ne rien faire et committer
+  séparément.
+- Pour changer de branche avec un arbre sale : committer d'abord (aucun remote,
+  rien n'est poussé, un commit de travail est sans conséquence).
+- Autres commandes à éviter sans sauvegarde préalable : `git gc`,
+  `git prune`, `git reflog expire`, `git reset --hard`.
+
+## État au 2026-08-28 (fin de session)
+
+Audit caméra livré. **P0-2 et P0-3 appliqués** (commit `488c074`) :
+
+- P0-3 — `resolveCameraFit()` renvoie `CONTAIN` si les dimensions sont
+  inconnues (avant : `COVER` sur un ratio supposé 9:16) ; `recomputeFit()` +
+  écouteurs `loadedmetadata` / `resize` / `orientationchange`, posés **au
+  niveau du module** (jamais dans `openCamera()`, sinon fuite de listeners).
+- P0-2 — `resizeMode: 'none'` et préférence portrait `720×1280` au lieu du
+  biais paysage `1280×720`. **Aucun `aspectRatio`** : décision antérieure
+  conservée, documentée dans `tests/test-camera-portrait.py`.
+- `sw.js` régénéré obligatoirement (`modules/video.js` entre dans l'empreinte
+  du cache). Cache `ori-challenge-vf28982c479`.
+
+**Reste à faire** : P0-1 `visibleSourceRect()` dans `transform.js` + propagation
+des tests de cadrage dans les 3 modes (la seule cause qui supprime réellement
+l'écart entre zone évaluée et zone vue), l'instrumentation, puis P1-4 / P1-5.
+Voir `docs/AUDIT-CAMERA-POSE.md` §5 et §7.
 
 Dette technique identifiée : `@mediapipe/tasks-vision` pinné en **0.10.14** alors
 que npm publie **1.0.1**. Migration = chantier séparé (re-vendoriser bundle ESM
