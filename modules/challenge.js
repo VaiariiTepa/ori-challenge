@@ -12,7 +12,7 @@ import {
   animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
-  video, overlay, closeCamera, cameraError, estimateLightLevel,
+  video, overlay, closeCamera, cameraError, estimateLightLevel, currentVisibleView,
   startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
@@ -57,7 +57,11 @@ const session = {
   lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement/fermeture)
 };
 
-const checks = { pose: false, angle: false, frame: false, light: false, still: false };
+const checks = { pose: false, angle: false, frame: false, light: false, still: false, size: false };
+// P1-4 : hauteur minimale du corps en pixels source. En dessous, après
+// redimensionnement vers l'entrée 224×224 du détecteur MediaPipe, la
+// `visibility` s'effondre et l'amplitude de calibration devient inexploitable.
+const MIN_BODY_PX = 260;
 const checkEls = {};
 let lastGuidanceMsg = null;
 let lastGuidanceAt = 0;
@@ -399,7 +403,9 @@ function tickCalibration(t) {
     return;
   }
 
-  const sig = buildSignal(lm, res.worldLandmarks);
+  // P0-1 : le cadrage se juge dans ce que l'utilisateur VOIT
+  // (currentVisibleView), pas dans la frame brute envoyée à MediaPipe.
+  const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
   if (!sig) {
     calValidFrames = 0;
     calReady = false;
@@ -420,7 +426,11 @@ function tickCalibration(t) {
   lightSampleCounter--;
   if (lightSampleCounter <= 0) {
     lightSampleCounter = 60; // ~500 ms à 120 fps théoriques
-    const lightInfo = estimateLightLevel();
+    // P0-1 : mesurer la lumière sur la zone visible uniquement. En mode
+    // cover, une partie du cadre mesuré est rognée et invisible : un mur
+    // sombre hors écran faisait échouer le test alors que le sujet était bien
+    // éclairé.
+    const lightInfo = estimateLightLevel(currentVisibleView());
     if (lightInfo) {
       // mean < 35/255 : sous-exposition sévère. clipped > 0.3 : contre-jour.
       checks.light = lightInfo.mean >= 35 && lightInfo.clipped < 0.35;
@@ -482,6 +492,17 @@ function tickCalibration(t) {
   // entièrement dans le cadre pour éviter de confondre "corps coupé" et "sombre").
   if (!checks.light) {
     setStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    scheduleOverlayDraw();
+    return;
+  }
+  // P1-4 : le sujet doit occuper assez de pixels. En dessous d'un certain
+  // seuil, après redimensionnement vers l'entrée 224×224 du détecteur, la
+  // `visibility` s'effondre et l'amplitude de calibration devient inexploitable.
+  // C'est le message inverse de celui d'avant : il fallait reculer pour entrer
+  // dans le cadre, il faut maintenant souvent se RAPPROCHER.
+  checks.size = sig.bodyPx >= MIN_BODY_PX;
+  if (!checks.size) {
+    setStatus('Rapproche-toi : ton corps est trop petit dans l’image pour une calibration fiable.');
     scheduleOverlayDraw();
     return;
   }
@@ -666,7 +687,7 @@ function tickRun(t) {
   let hit = false;
   let p2p = 0;
   if (lm) {
-    const sig = buildSignal(lm, res.worldLandmarks);
+    const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
     if (!sig) {
       drawOverlay();
       return;

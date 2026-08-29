@@ -825,3 +825,51 @@
   color: var(--text-muted);
 }
 
+/* --- Overlay de diagnostic caméra (?debug=camera) ---
+   Volontairement dense et monospacé : c'est un outil de mesure, pas de l'UI
+   produit. Affiché uniquement quand l'URL porte ?debug=camera. */
+#camera-debug {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  z-index: 99999;
+  max-width: 62vw;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  line-height: 1.45;
+  color: #e8e8ea;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+#camera-debug .dbg-title {
+  margin-bottom: 4px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #00f3ff;
+}
+
+#camera-debug .dbg-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#camera-debug .dbg-k {
+  color: rgba(232, 232, 234, 0.62);
+}
+
+#camera-debug .dbg-v {
+  color: #e8e8ea;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Valeur anormale : attire l'œil sans bloquer la lecture du reste. */
+#camera-debug .dbg-alert .dbg-v {
+  color: #ffb020;
+}

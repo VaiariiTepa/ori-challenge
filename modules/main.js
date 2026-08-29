@@ -19,6 +19,7 @@ import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
 import { streak, dayKeyTahiti, dancerPassport } from './stats.js';
 import { unlockAudio } from './audio.js';
+import { maybeEnableCameraDebug } from './camera-debug.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 
@@ -344,6 +345,10 @@ function init() {
     document.querySelector('#set-install')?.classList.remove('hidden');
     void e;
   });
+
+  // Diagnostic caméra : actif uniquement avec ?debug=camera dans l'URL.
+  // Aucun coût en fonctionnement normal (un simple test de paramètre).
+  maybeEnableCameraDebug();
 
   // Splash court + préchauffage du modèle en tâche de fond (P2.F) :
   // le splash ne bloque plus Home 2.4 s ; le modèle est chargé en idle

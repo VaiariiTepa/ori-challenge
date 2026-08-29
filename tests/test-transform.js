@@ -4,7 +4,7 @@
    Vérifie computeVideoTransform/mapLandmark sur les ratios
    imposés (16:9, 4:3, 9:16), box portrait/paysage, avec/sans miroir.
    ============================================================ */
-import { computeVideoTransform, mapLandmark, FIT } from '../modules/transform.js';
+import { computeVideoTransform, mapLandmark, visibleSourceRect, FIT } from '../modules/transform.js';
 
 let passed = 0, failed = 0;
 function assert(name, cond, detail = '') {
@@ -87,6 +87,33 @@ console.log('Test transformateur — ratios 16:9, 4:3, 9:16, box portrait/paysag
 function boxCenterX(t) { return (t.boxWidth || (t.offsetX * 2 + t.drawWidth)) / 2; }
 function boxCenterY(t) { return (t.boxHeight || (t.offsetY * 2 + t.drawHeight)) / 2; }
 function transform(props) { return computeVideoTransform(props); }
+
+/* visibleSourceRect : le rectangle de la source réellement montré à l'écran.
+   Repère de vérité pour les décisions de cadrage (P0-1, cause C1). */
+
+const cover720 = visibleSourceRect({ sourceWidth: 720, sourceHeight: 1280, boxWidth: 360, boxHeight: 800, fit: FIT.COVER });
+assert('cover 720x1280 dans 360x800 → 80 % de la largeur visible', Math.abs((cover720.x1 - cover720.x0) - 0.8) < 0.01, JSON.stringify(cover720));
+assert('cover 720x1280 → 20 % rogné en X', Math.abs(cover720.croppedX - 0.2) < 0.01);
+assert('cover 720x1280 → rien de rogné en Y', cover720.croppedY < 0.001);
+assert('cover 720x1280 → bande centrée', Math.abs(cover720.x0 - 0.1) < 0.01 && Math.abs(cover720.x1 - 0.9) < 0.01);
+
+const contain = visibleSourceRect({ sourceWidth: 1280, sourceHeight: 720, boxWidth: 360, boxHeight: 800, fit: FIT.CONTAIN });
+assert('contain → toute la source visible', contain.croppedX < 0.001 && contain.croppedY < 0.001, JSON.stringify(contain));
+assert('contain → rectangle plein', Math.abs(contain.x1 - 1) < 0.001 && Math.abs(contain.y1 - 1) < 0.001);
+
+const exact = visibleSourceRect({ sourceWidth: 720, sourceHeight: 1280, boxWidth: 360, boxHeight: 640, fit: FIT.COVER });
+assert('source et boîte au même ratio → aucun rognage', exact.croppedX < 0.001 && exact.croppedY < 0.001, JSON.stringify(exact));
+
+assert('géométrie inconnue → null', visibleSourceRect({ sourceWidth: 0, sourceHeight: 0, boxWidth: 360, boxHeight: 800, fit: FIT.COVER }) === null);
+assert('boîte vide → null', visibleSourceRect({ sourceWidth: 720, sourceHeight: 1280, boxWidth: 0, boxHeight: 0, fit: FIT.COVER }) === null);
+
+// Le rectangle doit rester dans [0,1] même quand la source déborde largement.
+const wide = visibleSourceRect({ sourceWidth: 1920, sourceHeight: 1080, boxWidth: 360, boxHeight: 800, fit: FIT.COVER });
+assert('débordement → rectangle borné à [0,1]', wide.x0 >= 0 && wide.x1 <= 1 && wide.y0 >= 0 && wide.y1 <= 1, JSON.stringify(wide));
+
+// Cohérence : le rectangle doit se déduire du même transform que le rendu.
+assert('le rect expose le transform de rendu', cover720.transform && cover720.transform.scale > 0);
+assert('cover → scale = max(box/source)', near(cover720.transform.scale, Math.max(360 / 720, 800 / 1280)));
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);

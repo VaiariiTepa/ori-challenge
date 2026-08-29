@@ -14,7 +14,7 @@ import {
   animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
-  video, overlay, closeCamera, cameraError,
+  video, overlay, closeCamera, cameraError, currentVisibleView,
   startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
@@ -415,7 +415,7 @@ function tickCal(t) {
     setCalStatus('Recule un peu pour voir tout ton corps.');
     return;
   }
-  const sig = buildSignal(lm, res.worldLandmarks);
+  const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
   if (!sig) {
     if (calPhase !== 'learning') return;
     calValidFrames = 0;
@@ -646,7 +646,7 @@ function tickRythme(t) {
   let hit = false;
   let p2p = 0;
   if (lm) {
-    const sig = buildSignal(lm, res.worldLandmarks);
+    const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
     if (!sig) return;
     const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
     hit = out.hit;

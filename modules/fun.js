@@ -17,7 +17,7 @@ import {
   animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
-  video, overlay, closeCamera, cameraError,
+  video, overlay, closeCamera, cameraError, currentVisibleView,
   startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
@@ -343,7 +343,7 @@ function tickCal(t) {
     setCalStatus('Recule un peu pour voir tout ton corps.');
     return;
   }
-  const sig = buildSignal(lm, res.worldLandmarks);
+  const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
   if (!sig) {
     if (calPhase !== 'learning') return;
     calValidFrames = 0;
@@ -609,7 +609,7 @@ function tickFun(t) {
     }
     // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
     const slm = smoothForDetection(lm, t);
-    const sig = buildSignal(slm, res.worldLandmarks);
+    const sig = buildSignal(slm, res.worldLandmarks, currentVisibleView());
     if (!sig) return;
     // torso approximatif pour normaliser les vélocités
     const torso = Math.hypot(
