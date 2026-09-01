@@ -1,15 +1,16 @@
 # OFFLINE-STATUS — ORI-CHALLENGE
 
-> Statut honnête de l'offline PWA — vérité du code après `a38c53b` (2026-08-29).
+> Statut honnête de l'offline PWA — vérité du code après `4fa838b` (2026-08-31).
 > Historique : 2026-08-06 versionnement local MediaPipe, 2026-08-15 polices vendored
-> (zéro requête réseau de contenu), 2026-08-29 cache `v7f373bdd37` (57 assets, 29,3 Mo).
+> (zéro requête réseau de contenu), 2026-08-29 cache `v7f373bdd37` (57 assets, 29,3 Mo),
+> 2026-08-29 cache `v287ae2dbcc` (e69b14e), 2026-08-31 cache `v5c95bb66ea` (`4fa838b`).
 > La règle : ne pas prétendre « offline complet » si une dépendance
 > vient encore du réseau sans cache.
 
-## ✅ Offline réel dès le premier lancement (après a38c53b — 2026-08-29)
+## ✅ Offline réel dès le premier lancement (après `4fa838b` — 2026-08-31)
 
 Toutes les dépendances fonctionnelles sont **précachées à l'installation du
-Service Worker** (`sw.js`, cache `ori-challenge-v7f373bdd37` au 2026-08-29 — commit `a38c53b`, 57 assets, généré par
+Service Worker** (`sw.js`, cache `ori-challenge-v5c95bb66ea` au 2026-08-31 — commit `4fa838b`, 57 assets, généré par
 `build.js`, cache-first) :
 
 - **Shell** : `/`, `index.html`, `manifest.json`, icônes PNG (180/192/512
@@ -31,7 +32,7 @@ Service Worker** (`sw.js`, cache `ori-challenge-v7f373bdd37` au 2026-08-29 — c
   > `vendor/mediapipe/0.10.14/` est conservé jusqu'à validation terrain, il
   > n'est ni référencé ni servi.
 
-- **Total au 2026-08-29 (`a38c53b`) : 57 assets** listés dans `sw.js` `SHELL` (`./` + `index.html` + `manifest.json` + `favicon.ico` + `styles/app.css` + 36 modules + 6 assets MediaPipe `lite` + 5 fonts + 5 icônes) — voir `sw.js:29-87`. Le modèle `full` n'en fait pas partie (à la demande).
+- **Total au 2026-08-31 (`4fa838b`) : 57 assets** listés dans `sw.js` `SHELL` (`./` + `index.html` + `manifest.json` + `favicon.ico` + `styles/app.css` + 36 modules + 6 assets MediaPipe `lite` + 5 fonts + 5 icônes) — voir `sw.js:29-87`. Le modèle `full` n'en fait pas partie (à la demande).
 
 ### ⚠️ Exception : le modèle « Précis » n'est PAS précaché
 
@@ -82,7 +83,7 @@ une garantie d'absence de télémétrie du fournisseur.
   les manques à la première navigation en ligne.
 - **Mise à jour** : version de cache **calculée automatiquement** par
   `build.js` (empreinte sha256 du contenu des sources → `ori-challenge-v<hash>`, plus aucun bump manuel « v25 ») + `skipWaiting` ; les caches
-  obsolètes sont purgés à l'activation. Au 2026-08-29 (`a38c53b`) : **`ori-challenge-v7f373bdd37`** (57 assets). `sw.js` est un artefact généré :
+  obsolètes sont purgés à l'activation. Au 2026-08-31 (`4fa838b`) : **`ori-challenge-v5c95bb66ea`** (57 assets). `sw.js` est un artefact généré :
   éditer `sw.template.js` puis lancer `npm run build` (CI : `build:check`).
 - **Blobs et réponses privées** : jamais cachés (pas de cache de données
   utilisateur) — c'est voulu.

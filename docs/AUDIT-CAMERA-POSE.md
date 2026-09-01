@@ -9,6 +9,8 @@
 > Mis à jour le 2026-08-29 (commit a38c53b : 14 défauts P0-P2 corrigés ; commit e69b14e du 2026-08-29 : 31→0 — voir §7 bis et §8).
 
 > **2026-08-29 e69b14e — 31→0 : toutes les 31 anomalies résiduelles sont FERMÉES en code.** 397 assertions vertes (18 suites), build `v287ae2dbcc` (57 assets, concat 3,38 Mo). **0 ouvert hors validation device** (`?debug=camera` iOS Safari + Android Chrome). Voir §8 FERMÉES ci-dessous.
+>
+> **2026-08-31 `4fa838b` — revue de logique appliquée** (voir `REVUE-LOGIQUE-2026-08-31.md`) : P1-1 fermé (`challenge.js` lumière via `isLightOk`), P1-2 instrumenté (`Counter.rejected` dans `metrics()` + `?debug=camera`), banc synthétique `tests/test-counter-synth.js` (18 assertions — P1-3 non confirmé, P2-4 quantifié). **415 assertions vertes (19 suites), build `v5c95bb66ea`.**
 
 ---
 
@@ -42,7 +44,7 @@ portrait.
 >
 > **Correctifs du 2026-08-29 (e69b14e — 31→0) :** frame-error deadlock débloqué (`pose-worker.js:51` `try/catch` + `onError` → `scheduler.endInference()`), `timedOutTokens` réordonné avant `token !== current`, antiflicker PoseState 2-miss (garde 400 ms), throttle thermique en temps (`_thermalLowSince` 2000 ms), `bodyPx` normalisé `spanY`, calibration `frames→temps` (still 600 ms, valid 400 ms, light 500 ms, fullBody 300/125 ms, handsUp 800 ms), Counter `last`/`t0`/`vis` corrigés, `needsRecalibration` deviceId, `visMin<0.35` en run, ghost peak cadence, masterGain 1, magic `_prev` purgé + `resetSmooth` unique, audio `cadenceToRate` NaN + earcon bypass, `arcadeRank &&` pour S, `trimHistory` `tx.oncomplete`, `versionchange close`, `migrationOk`, SW `waitUntil`, `openCamera` deviceId fallback + stale guards, `openPromise` flip, `rVFC` unifié, `tuneExposure` 800 ms, `visibility-pause` `stopStream` vie privée, history `await deleteSession`, stats/router/settings ajustés — détail §8 FERMÉES.
 >
-> **Non validé sur appareil réel** : les correctifs sont testés en automatisé (397 assertions, 18 suites, build `v287ae2dbcc`), pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour lever le doute en quelques secondes. **Audit complémentaire du 2026-08-29 : 31 anomalies (9 P0, 16 P1, 6 P2) — voir §8, statut FERMÉ. Zéro ouvert hors validation device.**
+> **Non validé sur appareil réel** : les correctifs sont testés en automatisé (415 assertions, 19 suites, build `v5c95bb66ea` — banc synthétique du comptage inclus), pas encore sur iOS Safari ni Android Chrome. Ouvrir `?debug=camera` pour lever le doute en quelques secondes. **Audit complémentaire du 2026-08-29 : 31 anomalies (9 P0, 16 P1, 6 P2) — voir §8, statut FERMÉ. Zéro ouvert hors validation device.**
 
 **La bonne nouvelle :** le cœur algorithmique (OneEuro, hystérésis, détrend
 passe-bande, résumé médian/MAD de la calibration, scheduler à cap Hz, worker
@@ -798,7 +800,7 @@ l'écran. Le badge 📏 du HUD s'allume quand le corps est assez grand.
 
 ## 8. AUDIT COMPLÉMENTAIRE 2026-08-29 — 31 anomalies FERMÉES (e69b14e — 31→0)
 
-> **Audit complet post-a38c53b du 2026-08-29 : 31 anomalies (9 P0, 16 P1, 6 P2), toutes FERMÉES par le commit e69b14e du 2026-08-29.** Le §7 bis et le présent §8 décrivent désormais un périmètre **soldé en code** (397 assertions, 18 suites, build `v287ae2dbcc`, 57 assets, concat 3,38 Mo). Reste **validation device** (`?debug=camera`, iOS Safari + Android Chrome) — seul ouvert hors code. Historique : l'audit du 2026-08-29 avait élargi le périmètre à l'ensemble des modules (pose, storage, audio, PWA, partage, ghost, UI) et révélé 31 résiduelles — désormais toutes traitées par e69b14e. Détail ci-dessous identique à l'audit d'origine, statut basculé à FERMÉ.
+> **Audit complet post-a38c53b du 2026-08-29 : 31 anomalies (9 P0, 16 P1, 6 P2), toutes FERMÉES par le commit e69b14e du 2026-08-29.** Le §7 bis et le présent §8 décrivent désormais un périmètre **soldé en code** (415 assertions, 19 suites, build `v5c95bb66ea`, 57 assets — revue de logique du 2026-08-31 `4fa838b` : P1-1 fermé, P1-2 instrumenté, banc synthétique Counter, aucune §8 réouverte). Reste **validation device** (`?debug=camera`, iOS Safari + Android Chrome) — seul ouvert hors code. Historique : l'audit du 2026-08-29 avait élargi le périmètre à l'ensemble des modules (pose, storage, audio, PWA, partage, ghost, UI) et révélé 31 résiduelles — désormais toutes traitées par e69b14e. Détail ci-dessous identique à l'audit d'origine, statut basculé à FERMÉ.
 
 ### 8.1 P0 — bloquants (9) — FERMÉS (e69b14e)
 
@@ -855,7 +857,7 @@ l'écran. Le badge 📏 du HUD s'allume quand le corps est assez grand.
 | **P1-25–28** | `pose-worker-client.js`/`pose-scheduler.js`/`modes.js`/`camera-debug.js` : `timedOutTokens` swap avant `token !== current`, `consecutiveTimeouts` reset `onError`+`onResult`, `thermal` `prevHz` + `2s restore`, `droppedFrames` exposé |
 | **P2-12–17** | `vendor/` conservé (C6), `vision_wasm_*` documenté, `styles`/`camera-controller.js` guide adaptatif, `AUDIT-CLOSURE.md` réconcilié — dette assumée/polisée |
 
-> **Lecture honnête (à jour e69b14e) :** C1–C5 (2026-08-28) + 14 défauts a38c53b (2026-08-29) + 31 anomalies e69b14e (2026-08-29) sont **tous en code** (397 assertions, build `v287ae2dbcc`). **Zéro ouvert hors validation device** (`?debug=camera` iOS Safari + Android Chrome). Le bandeau « 31 OUVERTES » est caduc — remplacé par le présent §8 FERMÉES.
+> **Lecture honnête (à jour `4fa838b` 2026-08-31) :** C1–C5 (2026-08-28) + 14 défauts a38c53b (2026-08-29) + 31 anomalies e69b14e (2026-08-29) sont **tous en code** ; la revue de logique du 2026-08-31 (`4fa838b`) ferme P1-1, instrumente P1-2 et ajoute le banc synthétique du comptage (**415 assertions, 19 suites, build `v5c95bb66ea`**). **Zéro ouvert hors validation device** (`?debug=camera` iOS Safari + Android Chrome). Le bandeau « 31 OUVERTES » est caduc — remplacé par le présent §8 FERMÉES.
 
 ---
 

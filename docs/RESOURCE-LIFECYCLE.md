@@ -1,7 +1,7 @@
 # RESOURCE-LIFECYCLE — ORI-CHALLENGE
 
-> Inventaire des ressources, de leur propriétaire et de leur chemin de cleanup,
-> vérifié dans le code réel (2026-08-29, `a38c53b` — 14 défauts P0-P2 corrigés, 31 anomalies ouvertes §8 `AUDIT-CAMERA-POSE.md` ; passe précédente 2026-08-15 calibration Worker).
+> **Inventaire des ressources, de leur propriétaire et de leur chemin de cleanup,
+> vérifié dans le code réel (2026-08-29, `a38c53b` — 14 défauts P0-P2 corrigés ; 31 anomalies §8 fermées par `e69b14e` ; revue de logique appliquée `4fa838b` le 2026-08-31 ; passe précédente 2026-08-15 calibration Worker).**
 
 ## Règle appliquée
 Toute ressource créée a un propriétaire et un cleanup : stream, track, RAF,
@@ -53,7 +53,7 @@ VFC, timeout, interval, AudioNode, MediaRecorder, Object URL, DB, listener.
 | **CSS mort supprimé** *(a38c53b P2-10)* | `styles/*` — `.cam-bg-blur` / `.light-warning-icon` | `styles/app.css` (19 l.) + `components.css` (5) + `feature2.css` (14) | Classes supprimées (P2.1 jamais branché + icône dupliquée) | ✓ |
 | **Guide caméra adaptatif** *(a38c53b P2-11)* | `index.template.html` / `camera-controller.js` | `index.html` + `camera-controller.js` | « Ajuste ta distance pour que tout ton corps remplisse le cadre, pieds et tête visibles. » (sans « 2–3 m ») | ✓ |
 
-> **a38c53b (2026-08-29)** : toutes les ressources ci-dessus vérifiées en code (388 assertions) mais **31 anomalies ouvertes** (§8 `AUDIT-CAMERA-POSE.md`) restent à couvrir (génération annulable, worker, storage, etc. ne ferment pas le périmètre).
+> **a38c53b (2026-08-29)** : toutes les ressources ci-dessus vérifiées en code (388 assertions). **e69b14e (2026-08-29)** : les 31 anomalies §8 sont FERMÉES. **`4fa838b` (2026-08-31)** : revue de logique appliquée (P1-1 fermé, P1-2 instrumenté, banc synthétique Counter, 415 assertions) — **plus aucune anomalie ouverte hors validation device** (`?debug=camera`).
 
 ## Fuites restantes (connues, documentées)
 1. **masterGain** : créé une fois, jamais fermé (contexte réutilisable — pas

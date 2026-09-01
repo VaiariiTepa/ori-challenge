@@ -1,12 +1,12 @@
 # PLAN DE REFONTE — Ori-Challenge
 
-> **Dernière mise à jour 2026-08-29 — commit a38c53b — 14 défauts corrigés + 31 anomalies ouvertes voir AUDIT-CAMERA-POSE.md §8**
+> **Dernière mise à jour 2026-08-31 — commit `4fa838b` — 31 anomalies fermées (e69b14e) + revue de logique appliquée (P1-1 fermé, P1-2 instrumenté, banc synthétique Counter — P1-3 non confirmé, P2-4 quantifié). Voir AUDIT-CAMERA-POSE.md §8 (FERMÉ), REVUE-LOGIQUE-2026-08-31.md et ROADMAP.md.**
 > Document de cadrage créé le 2026-08-05, réécrit le 2026-08-05 avec corrections et précisions intégrées.
 > Objectif : lister l'existant, structurer les idées, définir le parcours et les fonctionnalités AVANT tout développement.
 
-**Statut** : Phase de cadrage — en développement (PWA/worker/purge réalisés au 2026-08-29, 31 anomalies ouvertes — voir AUDIT-CAMERA-POSE.md §8 et ROADMAP)
+**Statut** : Phase de cadrage — en développement (PWA/worker/purge réalisés ; 31 anomalies fermées, revue de logique appliquée — voir AUDIT-CAMERA-POSE.md §8, REVUE-LOGIQUE-2026-08-31.md et ROADMAP)
 
-**Dernière mise à jour** : 2026-08-29 (commit a38c53b — 14 défauts P0–P2 corrigés, 388 assertions ; audit complémentaire 31 anomalies ouvertes)
+**Dernière mise à jour** : 2026-08-31 (commit `4fa838b` — 415 assertions, build `v5c95bb66ea`)
 
 ---
 

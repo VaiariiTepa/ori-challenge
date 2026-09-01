@@ -3,7 +3,7 @@
 > Plan de développement complet backend + frontend.
 > Ordre : features livrables de bout en bout, pas des couches séparées.
 
-> **Dernière mise à jour 2026-08-29 — commit a38c53b — 14 défauts corrigés (388 assertions) + 31 anomalies ouvertes voir AUDIT-CAMERA-POSE.md §8**
+> **Dernière mise à jour 2026-08-31 — commit `4fa838b` — 31 anomalies fermées (e69b14e) + revue de logique appliquée (P1-1 fermé, P1-2 instrumenté, banc synthétique Counter — P1-3 non confirmé, P2-4 quantifié) — 415 assertions, build `v5c95bb66ea`. Voir `AUDIT-CAMERA-POSE.md` §8 (FERMÉ) et `REVUE-LOGIQUE-2026-08-31.md`.**
 > **Phases réalisées** : PWA offline vendored 1.0.1 (precache ~29,3 Mo, fingerprint `v7f373bdd37`), Worker `PoseWorkerClient` timeout 250 ms + circuit breaker + fallback main-thread effectif, scheduler 24 Hz + throttle thermique, `cameraGeneration` annulable, `tuneExposure` après 1ʳᵉ frame (rVFC/`loadeddata`+1200 ms), purge stricte (`KEYS.funTotal`, `historyCleared`/`videosCleared`, réhydratation + quota signal), fuseau Tahiti (`Intl` `Pacific/Tahiti`), calibration homogène (`MIN_BODY_PX 260`, `baseCalibrationChecks`/`isLightOk`).
 > **Phases ouvertes** : correction des **31 anomalies** du 2026-08-29 (9 P0, 16 P1, 6 P2) — voir AUDIT-CAMERA-POSE.md §8 (frame-error deadlock, rVFC leak, IDB atomique, AudioContext suspendu iOS, SW stale vendor, ghost collision, ObjectURL race, permission loop, PoseState stale, etc.).
 
@@ -376,4 +376,4 @@ Maximiser l'engagement, la sensation de jeu (*game-feel*) et la rétention quoti
 
 ---
 
-*Mis à jour le 2026-08-29 — commit a38c53b — 14 défauts corrigés + 31 anomalies ouvertes (AUDIT-CAMERA-POSE.md §8) — Ori-Challenge • Paea, Tahiti*
+*Mis à jour le 2026-08-31 — commit `4fa838b` — 31 anomalies fermées (e69b14e), revue de logique appliquée (`REVUE-LOGIQUE-2026-08-31.md`) — Ori-Challenge • Paea, Tahiti*
