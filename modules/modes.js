@@ -84,9 +84,11 @@ export class OneEuro {
   }
 }
 
-/* ---------- Counter (hystérésis + calibration adaptative) ---------- */
-
-class Counter {
+/* ---------- Counter (hystérésis + calibration adaptative) ----------
+   Classe exportée en plus de l'instance : elle est pure (pas de DOM, pas de
+   caméra, pas de MediaPipe) et sert de banc de test sur signal synthétique
+   (tests/test-counter-synth.js). Ne pas la faire dépendre de l'environnement. */
+export class Counter {
   constructor() {
     this.calAmp = 0.05;
     this.speed = 'standard';
@@ -105,6 +107,11 @@ class Counter {
     this.marks = [];
     this.t0 = null;
     this.vis = []; // P2-01 : fenêtre temporelle 2000 ms (purgée sur t)
+    // P1-2 : comptage des rejets. Sans mesure, un écart de comptage (« il
+    // compte moins que la réalité ») reste une opinion : ces compteurs disent
+    // POURQUOI un passage a été ignoré (amplitude insuffisante vs intervalle
+    // réfractaire). Exposés via metrics() et l'overlay ?debug=camera.
+    this.rejected = { amplitude: 0, interval: 0 };
   }
   setCalibration(amp) {
     this.calAmp = Math.max(0.025, Math.min(0.16, amp));
@@ -154,6 +161,7 @@ class Counter {
       // P1-01 : ne pas créer de faux trou réfractaire quand p2p < minAmp
       if (p2p < minAmp) {
         // amplitude insuffisante → on ne touche pas à last, le prochain pic reste détectable
+        this.rejected.amplitude++;
       } else if (t - this.last >= profile.minInterval) {
         const iv = this.cycles.length ? t - this.last : null;
         const prev = this.cycles.slice(-3).map((c) => c.iv).filter(Boolean);
@@ -170,6 +178,9 @@ class Counter {
         this.marks.push(t);
         hit = true;
         this.last = t;
+      } else {
+        // P1-2 : p2p suffisant mais intervalle réfractaire — rejet mesuré.
+        this.rejected.interval++;
       }
       // si p2p >= minAmp mais intervalle trop court → on garde last intact (pas de trou)
     }
@@ -198,7 +209,8 @@ class Counter {
       avg: c.length / dur,
       reg,
       amp: this.calAmp,
-      conf: c.length ? c.reduce((s, x) => s + x.conf, 0) / c.length : 0
+      conf: c.length ? c.reduce((s, x) => s + x.conf, 0) / c.length : 0,
+      rejected: { amplitude: this.rejected.amplitude, interval: this.rejected.interval }
     };
   }
   get count() { return this.cycles.length; }

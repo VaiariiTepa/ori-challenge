@@ -23,7 +23,7 @@ import {
 } from './modes.js';
 import { magic } from './magic.js';
 import { shareCard, shareVideo, shareVsChallenge } from './share.js';
-import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles } from './calibration.js';
+import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles, isLightOk } from './calibration.js';
 import { showToast } from './toast.js';
 import { setVisibilityActive } from './visibility-pause.js';
 import { openModal, closeModal } from './modal.js';
@@ -454,12 +454,20 @@ function tickCalibration(t) {
     const lightInfo = estimateLightLevel(currentVisibleView());
     if (lightInfo) {
       // mean < 35/255 : sous-exposition sévère. clipped > 0.35 : contre-jour.
-      checks.light = lightInfo.mean >= 35 && lightInfo.clipped < 0.35;
+      checks.light = isLightOk(lightInfo);
       if (!checks.light) {
         if (lowLightSince === null) lowLightSince = t;
       } else {
         lowLightSince = null;
       }
+    } else {
+      // P1-1 : mesure indisponible → ne PAS bloquer la calibration dessus
+      // (aligné Fun `fun.js` et Rythmé `rythme.js` via isLightOk). Avant,
+      // checks.light conservait son initialisation à false : si
+      // estimateLightLevel() ne renvoyait jamais d'objet, la calibration
+      // Challenge restait bloquée à vie sur « Lumière insuffisante ».
+      checks.light = true;
+      lowLightSince = null;
     }
   }
   // P1-03 — Cadrage complet avec tolérance temporelle FPS-indépendante

@@ -17,7 +17,7 @@ import {
   video, getCameraState, currentVisibleView, estimateLightLevel
 } from './video.js';
 import { scheduler } from './pose-scheduler.js';
-import { backendState } from './modes.js';
+import { backendState, counter } from './modes.js';
 
 const REFRESH_MS = 400; // 2,5 Hz : lisible à l'œil, coût négligeable
 
@@ -79,6 +79,10 @@ export function debugSnapshot() {
     infer: `${thermal.avgInferenceMs} ms (p50/p95 ${scheduler.durationPercentiles().p50.toFixed(0)}/${scheduler.durationPercentiles().p95.toFixed(0)})`,
     hz: `${thermal.targetHz} Hz${thermal.throttled ? ' (bridé)' : ''}`,
     rejets: scheduler.rejectedSamples,
+    // P1-2 : rejets du compteur fa'arapu (Counter.push) — distingue « le
+    // passage était trop petit » (amplitude) de « venu trop tôt » (intervalle).
+    rejetsCompteur: counter.rejected || { amplitude: 0, interval: 0 },
+    compteur: counter.count,
     canZoom: Boolean(caps.zoom),
     canExposure: Boolean(caps.exposureCompensation || caps.exposureMode)
   };
@@ -102,6 +106,7 @@ function render() {
     ${row('backend', `${s.backend} · ${s.hz}`)}
     ${row('inférence', s.infer)}
     ${row('rejets', String(s.rejets))}
+    ${row('compteur', `${s.compteur} tours · rejets amp ${s.rejetsCompteur.amplitude} / intervalle ${s.rejetsCompteur.interval}`)}
     ${row('caps', `zoom:${s.canZoom ? 'o' : 'n'} exposition:${s.canExposure ? 'o' : 'n'}`)}
   `;
 }
