@@ -93,13 +93,17 @@ retenter. Pour annuler du travail : `git diff > temp/x.diff` puis
 - `tests/test-stoprec.js` échoue sur une erreur d'infra du shim FS
   (`instanceof is not callable`) au **chargement** du module, avant le code
   applicatif. Préexistant.
-- **Revue de logique 2026-08-31 — correctifs appliqués le jour même** :
+- **Revue de logique 2026-08-31 — correctifs appliqués le jour même**
+  (commits `4fa838b` code + `3547117` synchro documentaire) :
   P1-1 fermé (`challenge.js` → `isLightOk` + `checks.light = true` si mesure
   indisponible), P1-2 instrumenté (`Counter.rejected` dans `metrics()` et
   `?debug=camera`), trou de couverture comblé (`tests/test-counter-synth.js`,
   18 assertions — P1-3 non confirmé : 0 double comptage sur 12 configurations
   harmoniques ; P2-4 quantifié : 1er comptage ~460 ms à 3 Hz, −3 % sur 12 s).
-  Cache SW courant : `ori-challenge-v5c95bb66ea`.
+  Docs actives resynchronisées (AUDIT-CAMERA-POSE, ROADMAP, PLAN-REFONTE,
+  SECURITY-STATUS, RESOURCE-LIFECYCLE, OFFLINE-STATUS) + concat régénéré
+  (`temp/ORI-CHALLENGE-ALL-FILES.txt`, 3,44 Mo). Cache SW courant :
+  `ori-challenge-v5c95bb66ea`.
 - **`Counter` est exportée** (`export class Counter` dans `modes.js`) : classe
   pure, utilisée par le banc synthétique. Ne pas la rendre dépendante de l'app.
 
