@@ -1,6 +1,8 @@
 # OFFLINE-STATUS — ORI-CHALLENGE
 
 > Statut honnête de l'offline PWA — vérité du code courant.
+> Checklist MediaPipe exécutable et distinction validation technique/humaine :
+> voir [MEDIAPIPE-VALIDATION.md](./MEDIAPIPE-VALIDATION.md).
 > Historique : 2026-08-06 versionnement local MediaPipe, 2026-08-15 polices vendored
 > (zéro requête réseau de contenu), 2026-08-29 cache `v7f373bdd37` (57 assets, 29,3 Mo),
 > 2026-08-29 cache `v287ae2dbcc` (e69b14e), 2026-08-31 cache `v5c95bb66ea` (`4fa838b`).
