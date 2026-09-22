@@ -151,7 +151,12 @@ export class Counter {
     }
     const p2p = hi - lo;
     const profile = speedProfiles[this.speed] || speedProfiles.standard;
-    const adaptive = learning ? Math.max(0.006, p2p * 0.22) : Math.max(0.006, this.calAmp * profile.thresholdFactor);
+    // Cœur validé (REVUE-LOGIQUE-2026-08-31) : seuils ancrés sur la calibration
+    // filtrée et intervalle réfractaire fixe par profil. Ne pas les rendre
+    // adaptatifs sans validation sur des danseurs réels.
+    const adaptive = learning
+      ? Math.max(0.006, p2p * 0.22)
+      : Math.max(0.006, this.calAmp * profile.thresholdFactor);
     const minAmp = learning ? 0.025 : this.calAmp * profile.ampFactor;
 
     let hit = false;

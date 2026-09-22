@@ -76,13 +76,15 @@ function buildCameraConstraintProfiles(useFacing, deviceId = null) {
 
 function resolveCameraFit(width, height) {
   // P0-3 : dimensions inconnues → CONTAIN (jamais de rognage à l'aveugle).
-  // L'ancien repli renvoyait COVER à partir d'un ratio SUPPOSÉ 9:16, et ce
-  // choix restait appliqué toute la session s'il avait été calculé trop tôt.
+  // P4-0 (Phase 2 plan précision) : toujours CONTAIN, même en portrait.
+  // Le fa'arapu se compte aux hanches (centre du corps) — rogner la tête
+  // ou les pieds n'aide pas le comptage mais fait perdre des landmarks
+  // périphériques qui renforcent la détection du squelette. COVER zoomait
+  // artificiellement de 15-40 % sur les sources portrait (ratio < 0.82) et
+  // rognait le corps. CONTAIN montre le corps entier : l'utilisateur voit
+  // exactement ce que l'IA voit, et MediaPipe a tous les landmarks.
   if (!(width > 0) || !(height > 0)) return FIT.CONTAIN;
-  // Une source déjà portrait peut remplir le cadre. Une source paysage doit
-  // rester entièrement visible pour éviter le zoom artificiel observé sur
-  // certaines caméras frontales de PC et certains téléphones.
-  return width / height > 0.82 ? FIT.CONTAIN : FIT.COVER;
+  return FIT.CONTAIN;
 }
 
 function applyCameraFit() {

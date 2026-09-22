@@ -87,26 +87,41 @@ async function renderHistory() {
     // <button> violait axe-core.
     // P1 audit §13 : données stockées rendues via textContent (jamais innerHTML
     // — un localStorage altéré ne peut pas injecter de HTML).
-    item.innerHTML = `
-      <button class="history-main" aria-label="Ouvrir ${MODE_LABELS[s.mode] || s.mode}, score ${fmtScore(s)}, ${fmtDate(s.date)}">
-        <span class="history-thumb">
-          ${modeIcon(s.mode)}
-          ${s.recordBreak ? '<span class="history-record">🏆</span>' : ''}
-        </span>
-        <span class="history-body">
-          <span class="history-title"></span>
-          <span class="history-sub"></span>
-        </span>
-      </button>
-      <button class="history-delete" aria-label="Supprimer">🗑️</button>
-    `;
-    item.querySelector('.history-title').textContent =
-      `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}`;
-    item.querySelector('.history-sub').textContent =
-      `${fmtDate(s.date)} · ${Math.round((s.duration || 0) / 1000)}s`;
+    const main = document.createElement('button');
+    main.className = 'history-main';
+    main.setAttribute(
+      'aria-label',
+      `Ouvrir ${MODE_LABELS[s.mode] || s.mode}, score ${fmtScore(s)}, ${fmtDate(s.date)}`
+    );
+    const thumb = document.createElement('span');
+    thumb.className = 'history-thumb';
+    thumb.textContent = modeIcon(s.mode);
+    thumb.setAttribute('aria-hidden', 'true');
+    if (s.recordBreak) {
+      const record = document.createElement('span');
+      record.className = 'history-record';
+      record.textContent = '🏆';
+      thumb.appendChild(record);
+    }
+    const body = document.createElement('span');
+    body.className = 'history-body';
+    const title = document.createElement('span');
+    title.className = 'history-title';
+    title.textContent = `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}`;
+    const subtitle = document.createElement('span');
+    subtitle.className = 'history-sub';
+    subtitle.textContent = `${fmtDate(s.date)} · ${Math.round((s.duration || 0) / 1000)}s`;
+    body.append(title, subtitle);
+    main.append(thumb, body);
+
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'history-delete';
+    deleteButton.setAttribute('aria-label', 'Supprimer');
+    deleteButton.textContent = '🗑️';
+    item.append(main, deleteButton);
 
     // Tap → détail (bouton natif : Enter/Espace gérés par le navigateur)
-    item.querySelector('.history-main').addEventListener('click', () => {
+    main.addEventListener('click', () => {
       openDetail(s);
     });
 
@@ -146,7 +161,7 @@ async function renderHistory() {
     item.addEventListener('lostpointercapture', resetSwipe);
 
     // Bouton supprimer
-    item.querySelector('.history-delete').addEventListener('click', (e) => {
+    deleteButton.addEventListener('click', (e) => {
       e.stopPropagation();
       onDelete(s);
     });

@@ -8,17 +8,10 @@ servis depuis la même origine que l'app et précachés par `sw.js` (cache-first
 
 ## Version courante : **1.0.1** (migré le 2026-08-28)
 
-Ancienne version : 0.10.14 (août 2024). La migration a été faite après
-vérification que l'API de `PoseLandmarker` est **strictement identique** entre
-les deux : mêmes options (`numPoses`, `minPoseDetectionConfidence`,
-`minPosePresenceConfidence`, `minTrackingConfidence`, `outputSegmentationMasks`),
-mêmes valeurs par défaut, mêmes types de retour (`landmarks`, `worldLandmarks`,
-`segmentationMasks`). Voir `docs/AUDIT-CAMERA-POSE.md` §P2-6.
-
-> L'ancien dossier `0.10.14/` (~24,8 Mo) est conservé le temps de la
-> validation terrain. Il n'est plus référencé par le code ni par le service
-> worker : il peut être supprimé sans risque une fois la migration validée sur
-> appareil réel.
+L'ancienne version 0.10.14 (août 2024) a été retirée après vérification que
+l'API de `PoseLandmarker` était **strictement identique** entre les deux
+versions : mêmes options, valeurs par défaut et types de retour. Voir
+`docs/AUDIT-CAMERA-POSE.md` §P2-6 pour l'historique de cette migration.
 
 ## Contenu (`vendor/mediapipe/1.0.1/`)
 

@@ -1,17 +1,19 @@
 # OFFLINE-STATUS — ORI-CHALLENGE
 
-> Statut honnête de l'offline PWA — vérité du code après `4fa838b` (2026-08-31).
+> Statut honnête de l'offline PWA — vérité du code courant.
 > Historique : 2026-08-06 versionnement local MediaPipe, 2026-08-15 polices vendored
 > (zéro requête réseau de contenu), 2026-08-29 cache `v7f373bdd37` (57 assets, 29,3 Mo),
 > 2026-08-29 cache `v287ae2dbcc` (e69b14e), 2026-08-31 cache `v5c95bb66ea` (`4fa838b`).
+> Le hash de cache est généré par `build.js` et peut changer à chaque modification ;
+> ne pas recopier une valeur historique comme référence opérationnelle.
 > La règle : ne pas prétendre « offline complet » si une dépendance
 > vient encore du réseau sans cache.
 
-## ✅ Offline réel dès le premier lancement (après `4fa838b` — 2026-08-31)
+## ✅ Offline réel dès le premier lancement (état courant)
 
 Toutes les dépendances fonctionnelles sont **précachées à l'installation du
-Service Worker** (`sw.js`, cache `ori-challenge-v5c95bb66ea` au 2026-08-31 — commit `4fa838b`, 57 assets, généré par
-`build.js`, cache-first) :
+Service Worker** (`sw.js`, nom de cache généré automatiquement par `build.js`,
+57 assets, cache-first) :
 
 - **Shell** : `/`, `index.html`, `manifest.json`, icônes PNG (180/192/512
   + maskable + og-image).
@@ -26,11 +28,10 @@ Service Worker** (`sw.js`, cache `ori-challenge-v5c95bb66ea` au 2026-08-31 — c
   - `wasm/vision_wasm_nosimd_internal.{js,wasm}` ;
   - `pose_landmarker_lite.task` (modèle par défaut).
 
-  > **Migré le 2026-08-28** de 0.10.14 (24,8 Mo) vers 1.0.1 (29,3 Mo). L'API
-  > `PoseLandmarker` est strictement identique entre les deux versions ; le
-  > modèle `lite`, lui, n'a pas changé (sha256 identique). L'ancien dossier
-  > `vendor/mediapipe/0.10.14/` est conservé jusqu'à validation terrain, il
-  > n'est ni référencé ni servi.
+  > **Migré le 2026-08-28** depuis 0.10.14 vers 1.0.1. L'API `PoseLandmarker`
+  > est strictement identique entre les deux versions ; le modèle `lite`, lui,
+  > n'a pas changé (sha256 identique). Le runtime legacy a été retiré après
+  > validation des références.
 
 - **Total au 2026-08-31 (`4fa838b`) : 57 assets** listés dans `sw.js` `SHELL` (`./` + `index.html` + `manifest.json` + `favicon.ico` + `styles/app.css` + 36 modules + 6 assets MediaPipe `lite` + 5 fonts + 5 icônes) — voir `sw.js:29-87`. Le modèle `full` n'en fait pas partie (à la demande).
 
@@ -82,8 +83,9 @@ une garantie d'absence de télémétrie du fournisseur.
   l'installation du SW ; le runtime cache de rattrapage (fetch handler) couvre
   les manques à la première navigation en ligne.
 - **Mise à jour** : version de cache **calculée automatiquement** par
-  `build.js` (empreinte sha256 du contenu des sources → `ori-challenge-v<hash>`, plus aucun bump manuel « v25 ») + `skipWaiting` ; les caches
-  obsolètes sont purgés à l'activation. Au 2026-08-31 (`4fa838b`) : **`ori-challenge-v5c95bb66ea`** (57 assets). `sw.js` est un artefact généré :
+  `build.js` (empreinte sha256 du contenu des sources → `ori-challenge-v<hash>`,
+  plus aucun bump manuel) + `skipWaiting` ; les caches obsolètes sont purgés
+  à l'activation. `sw.js` est un artefact généré :
   éditer `sw.template.js` puis lancer `npm run build` (CI : `build:check`).
 - **Blobs et réponses privées** : jamais cachés (pas de cache de données
   utilisateur) — c'est voulu.

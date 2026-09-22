@@ -60,16 +60,44 @@ all_imported = set()
 for mod, imp in imports.items():
     all_imported |= imp
 
+# Exports publics utilisés par les tests ou le diagnostic ne sont pas des
+# exports morts : ils sont volontairement consommés hors du graphe applicatif.
+TEST_OR_DIAGNOSTIC_EXPORTS = {
+    'audio.js': {'MAX_AUDIO_DURATION_SECONDS', 'audioReady', 'validateAudioDuration', 'validateAudioFile'},
+    'calibration.js': {
+        'CAL_ANGLE_MAX_DEG', 'CAL_LIGHT_MAX_CLIPPED', 'CAL_LIGHT_MIN_MEAN',
+        'CAL_POSE_MIN_VIS', 'CAL_SCHEMA_VERSION', 'VALIDITY_MS', 'cameraKey',
+        'isCalibrationValidForCamera', 'normalizeCalibration', 'readCalibration', 'writeCalibration'
+    },
+    'camera-debug.js': {'debugSnapshot', 'disableCameraDebug', 'enableCameraDebug'},
+    'modes.js': {'Counter', 'MODELS', 'POSE_OPTIONS', 'currentModelUrl', 'stopDetection'},
+    'pose-scheduler.js': {
+        'DEFAULT_TARGET_HZ', 'MAX_HZ', 'MIN_HZ', 'PoseScheduler',
+        'RECOVERY_THRESHOLD_MS', 'THERMAL_LOW_HZ', 'THERMAL_RECOVERY_HZ',
+        'THROTTLE_THRESHOLD_MS'
+    },
+    'result-effects.js': {'triggerTiareCelebration'},
+    'stats.js': {'__setNow'},
+    'storage.js': {'_resetDBForTests', 'clearCameraPreferences', 'getStorageEstimate', 'openDB', 'remove', 'trimHistory'},
+    'video.js': {'buildCameraConstraintProfiles', 'resolveCameraFit', 'tuneExposure'}
+}
+
 # Exports jamais importés nulle part
 print('=== EXPORTS JAMAIS IMPORTÉS (morts) ===')
 any_dead = False
 for mod in MODS:
-    dead = sorted(n for n in exports[mod.name] if n not in all_imported)
+    intentional = TEST_OR_DIAGNOSTIC_EXPORTS.get(mod.name, set())
+    dead = sorted(n for n in exports[mod.name] if n not in all_imported and n not in intentional)
     if dead:
         any_dead = True
         print(f'{mod.name}: {dead}')
 if not any_dead:
     print('(aucun)')
+print('=== EXPORTS TEST/DIAGNOSTIC INTENTIONNELS ===')
+for mod in MODS:
+    intentional = sorted(exports[mod.name] & TEST_OR_DIAGNOSTIC_EXPORTS.get(mod.name, set()))
+    if intentional:
+        print(f'{mod.name}: {intentional}')
 
 # Vérif bonus : imports qui n'existent dans AUCUN module (import cassé)
 # Exonère les imports venant d'une URL externe (CDN) ou de fichiers hors de

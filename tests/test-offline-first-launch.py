@@ -40,9 +40,9 @@ def main():
         page.on('request', lambda request: requested.append(request.url) if ('wasm' in request.url or 'vision_wasm' in request.url) else None)
         fetch_state = page.evaluate("""async () => {
           const urls = [
-            '/ori-challenge/vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.js',
-            '/ori-challenge/vendor/mediapipe/0.10.14/wasm/vision_wasm_internal.wasm',
-            '/ori-challenge/vendor/mediapipe/0.10.14/wasm/vision_wasm_nosimd_internal.wasm'
+            '/ori-challenge/vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.js',
+            '/ori-challenge/vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.wasm',
+            '/ori-challenge/vendor/mediapipe/1.0.1/wasm/vision_wasm_nosimd_internal.wasm'
           ];
           const results = {};
           for (const url of urls) {
@@ -65,7 +65,8 @@ def main():
         print('  requêtes WASM modèle :', requested)
         errors = page.evaluate("window.__offlineTestErrors || []")
         browser.close()
-        ok = all(cached.values()) and model_ok is True and not errors
+        wasm_ok = all(isinstance(value, list) and value[0] == 200 for value in fetch_state.values())
+        ok = all(cached.values()) and wasm_ok and model_ok is True and not errors
         print('  erreurs JS hors ligne :', errors or 'aucune')
         print('\nRÉSULTAT :', 'OK' if ok else 'FAIL')
         return 0 if ok else 1

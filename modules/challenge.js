@@ -284,7 +284,6 @@ function enterCalibration(replace = false) {
   fullBodyMissStreak = 0;
   fullBodyOkSince = null;
   fullBodyMissSince = null;
-  lightSampleCounter = 0;
   lastLightSample = -Infinity;
   handSince = null;
   handsUpFrames = 0;
@@ -708,7 +707,18 @@ function startRun() {
   setPwaSessionActive(true);
   runFinishing = false;
   resetLiveCombo();
-  ghost.init('challenge', session.metricKey, session.duration);
+  // P1-7 : le fantôme suit la CLÉ du run en cours (tempo + durée + vitesse +
+  // métrique). session.metricKey n'a jamais été assignée : le fallback
+  // defaultMetricKey() faisait donc comparer le ghost au record de la config
+  // par défaut (sprint 15s standard) même sur Endurance / Cadence max /
+  // vitesse rapide-turbo. Même expression que renderConfig() et finishRun().
+  ghost.init('challenge', metricKeyOf({
+    mode: 'challenge',
+    tempo: session.tempo,
+    duration: session.duration,
+    speed: session.speed,
+    metric: tempos[session.tempo].metric
+  }), session.duration);
   setVisibilityActive(true);
   startRunLoop();
 }

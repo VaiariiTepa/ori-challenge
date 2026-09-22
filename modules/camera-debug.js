@@ -41,9 +41,16 @@ function pct(value) {
 }
 
 function row(label, value, alert = false) {
-  return `<div class="dbg-row${alert ? ' dbg-alert' : ''}">
-    <span class="dbg-k">${label}</span><span class="dbg-v">${value}</span>
-  </div>`;
+  const wrapper = document.createElement('div');
+  wrapper.className = `dbg-row${alert ? ' dbg-alert' : ''}`;
+  const key = document.createElement('span');
+  key.className = 'dbg-k';
+  key.textContent = label;
+  const content = document.createElement('span');
+  content.className = 'dbg-v';
+  content.textContent = String(value ?? '');
+  wrapper.append(key, content);
+  return wrapper;
 }
 
 /** Construit le contenu de l'overlay à partir de l'état courant. */
@@ -91,24 +98,29 @@ export function debugSnapshot() {
 function render() {
   if (!panel) return;
   const s = debugSnapshot();
-  panel.innerHTML = `
-    <div class="dbg-title">CAMÉRA · diagnostic</div>
-    ${row('source', `${s.source} (ratio ${s.sourceRatio})`)}
-    ${row('boîte écran', s.box)}
-    ${row('fit', s.fit)}
-    ${row('resizeMode', s.resizeMode, s.resizeMode === 'crop-and-scale')}
-    ${row('zoom', s.zoom)}
-    ${row('facing / ips', `${s.facing} · ${s.frameRate}`)}
-    ${row('zone visible', s.visible)}
-    ${row('rogné', `${pct(s.croppedX)} L · ${pct(s.croppedY)} H`, s.croppedX > 0.15 || s.croppedY > 0.15)}
-    ${row('entrée réseau', `~${s.netPx} px utiles`)}
-    ${row('lumière', s.light, s.lightLow)}
-    ${row('backend', `${s.backend} · ${s.hz}`)}
-    ${row('inférence', s.infer)}
-    ${row('rejets', String(s.rejets))}
-    ${row('compteur', `${s.compteur} tours · rejets amp ${s.rejetsCompteur.amplitude} / intervalle ${s.rejetsCompteur.interval}`)}
-    ${row('caps', `zoom:${s.canZoom ? 'o' : 'n'} exposition:${s.canExposure ? 'o' : 'n'}`)}
-  `;
+  panel.replaceChildren();
+  const title = document.createElement('div');
+  title.className = 'dbg-title';
+  title.textContent = 'CAMÉRA · diagnostic';
+  panel.append(title);
+  const rows = [
+    ['source', `${s.source} (ratio ${s.sourceRatio})`],
+    ['boîte écran', s.box],
+    ['fit', s.fit],
+    ['resizeMode', s.resizeMode, s.resizeMode === 'crop-and-scale'],
+    ['zoom', s.zoom],
+    ['facing / ips', `${s.facing} · ${s.frameRate}`],
+    ['zone visible', s.visible],
+    ['rogné', `${pct(s.croppedX)} L · ${pct(s.croppedY)} H`, s.croppedX > 0.15 || s.croppedY > 0.15],
+    ['entrée réseau', `~${s.netPx} px utiles`],
+    ['lumière', s.light, s.lightLow],
+    ['backend', `${s.backend} · ${s.hz}`],
+    ['inférence', s.infer],
+    ['rejets', String(s.rejets)],
+    ['compteur', `${s.compteur} tours · rejets amp ${s.rejetsCompteur.amplitude} / intervalle ${s.rejetsCompteur.interval}`],
+    ['caps', `zoom:${s.canZoom ? 'o' : 'n'} exposition:${s.canExposure ? 'o' : 'n'}`]
+  ];
+  for (const [label, value, alert] of rows) panel.append(row(label, value, alert));
 }
 
 /** Active l'overlay. Idempotent. */

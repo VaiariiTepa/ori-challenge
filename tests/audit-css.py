@@ -37,7 +37,7 @@ body = '\n'.join(Path(s).read_text(encoding='utf-8') for s in SOURCES)
 dynamic_prefixes = set(re.findall(r"([a-zA-Z_][\w-]*-)\s*['\"]?\s*\+", body))
 
 def used_in_sources(cls):
-    """Mot entier délimité (pas de préfixe/suffixe \w ou -) dans HTML/JS."""
+    r"""Mot entier délimité (pas de préfixe/suffixe \w ou -) dans HTML/JS."""
     if re.search(r'(?<![\w-])' + re.escape(cls) + r'(?![\w-])', body):
         return True
     return any(cls.startswith(prefix) for prefix in dynamic_prefixes)
