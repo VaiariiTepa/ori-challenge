@@ -280,6 +280,14 @@ function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
   if (c.state !== 'running') return false;
 
   stopPlayback();
+  if (masterGain) {
+    try {
+      masterGain.gain.cancelScheduledValues(c.currentTime);
+      masterGain.gain.setValueAtTime(1.0, c.currentTime);
+    } catch {
+      masterGain.gain.value = 1.0;
+    }
+  }
 
   let buffer;
   let baseBpm = TRACKS[trackId]?.bpm || 120;

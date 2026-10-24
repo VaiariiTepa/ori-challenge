@@ -513,7 +513,7 @@
 
 /* Cartes modes en verre (la base .mode-card vit dans components.css,
    on surcharge ici le fond/bordure pour la Home) */
-#screen-home .mode-card {
+.mode-card {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -986,7 +986,7 @@
 .vs-banner-title {
   font-size: 14px;
   font-weight: 800;
-  color: #FFF;
+  color: var(--text);
 }
 
 .vs-banner-sub {

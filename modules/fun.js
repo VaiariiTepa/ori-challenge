@@ -25,7 +25,7 @@ import { open as openCamera, flip as nextCamera, withBusy } from './camera-contr
 import { loadModel, detect, buildSignal, counter, OneEuro } from './modes.js';
 import { magic } from './magic.js';
 import { earcon } from './audio.js';
-import { shareCard, shareVideo } from './share.js';
+import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { showToast } from './toast.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles, baseCalibrationChecks, CAL_MIN_BODY_PX, isLightOk } from './calibration.js';
 import { detectMoveTypes, MOVE_TYPES } from './move-types.js';
@@ -507,7 +507,8 @@ function tickCal(t) {
         // médiane invalide → on recommence proprement
         calPhase = 'failed';
         setCalStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
-        setTimeout(() => { if (calSessionToken) enterFunCalibration(true); }, 1200);
+        const failTok = calSessionToken;
+        setTimeout(() => { if (failTok === calSessionToken) enterFunCalibration(true); }, 1200);
         return;
       }
       counter.setCalibration(summary.amplitude);
@@ -694,98 +695,99 @@ function tickFun(t) {
   const lm = res?.landmarks;
   setLastLandmarks(lm);
   setSharedLm(lm);
-  if (lm) {
+  if (lm && !res.cached) {
     const funRequired = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
     if (funRequired.some((i) => !lm[i] || !Number.isFinite(lm[i].x) || !Number.isFinite(lm[i].y))) {
       fun.prevLm = null;
       fun.prevT = null;
-      drawOverlay();
-      return;
-    }
-    // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
-    const slm = smoothForDetection(lm, t);
-    const sig = buildSignal(slm, res.worldLandmarks, currentVisibleView());
-    if (!sig) return;
-    // P1-06 : garde visibilité minimale en run (évite les faux positifs quand la pose est partielle)
-    if (sig.visMin < 0.35) return;
-    // torso approximatif pour normaliser les vélocités
-    const torso = Math.hypot(
-      (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,
-      (slm[11].y + slm[12].y) / 2 - (slm[23].y + slm[24].y) / 2
-    ) || 1e-3;
-    // Détection étendue (P1-2) : tête, bassin, bras, mains, genoux, jambes.
-    // Retourne aussi `speeds` (vélocité par joint) pour ancrer les effets.
-    const { types, speeds } = detectMoveTypes(slm, torso, t, fun);
+    } else {
+      // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
+      const slm = smoothForDetection(lm, t);
+      const sig = buildSignal(slm, res.worldLandmarks, currentVisibleView());
+      // P1-06 : garde visibilité minimale en run sans bloquer timer/paintRec
+      if (sig && sig.visMin >= 0.35) {
+        // torso approximatif pour normaliser les vélocités
+        const torso = Math.hypot(
+          (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,
+          (slm[11].y + slm[12].y) / 2 - (slm[23].y + slm[24].y) / 2
+        ) || 1e-3;
+        // Détection étendue (P1-2) : tête, bassin, bras, mains, genoux, jambes.
+        // Retourne aussi `speeds` (vélocité par joint) pour ancrer les effets.
+        const { types, speeds } = detectMoveTypes(slm, torso, t, fun);
 
-    // Déclencheurs gestuels magiques avancés (hanches, mains, clap, poussière bras+jambes)
-    magic.processLandmarks(lm);
+        // Déclencheurs gestuels magiques avancés (hanches, mains, clap, poussière bras+jambes)
+        magic.processLandmarks(lm);
 
-    // P1-1 : fenêtre glissante 500 ms des types encore actifs (activeTypes était mort)
-    const nowActive = Date.now();
-    for (const ty of types) fun.typeActiveUntil[ty] = nowActive + 500;
-    fun.activeTypes = new Set(Object.keys(fun.typeActiveUntil).filter((k) => fun.typeActiveUntil[k] >= nowActive));
+        // P1-1 : fenêtre glissante 500 ms des types encore actifs (activeTypes était mort)
+        const nowActive = Date.now();
+        for (const ty of types) fun.typeActiveUntil[ty] = nowActive + 500;
+        fun.activeTypes = new Set(Object.keys(fun.typeActiveUntil).filter((k) => fun.typeActiveUntil[k] >= nowActive));
 
-    // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
-    if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
+        // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
+        if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
 
-    // P1.C bis : gate d'événements par CRÉNEAU de temps de trajectoire (150 ms),
-    // indépendant de la grille de frames. L'ancien seuil `t - lastMovementT > 150`
-    // était quantifié par la frame : à 15 fps l'écart réel entre événements
-    // passait à ~200 ms (vs ~150 ms à 60 fps) → score dépendant du FPS (prouvé
-    // par tests/test-fun-fps-e2e.py : écart 15,2 % avant correction).
-    if (types.size > 0 && Math.floor(t / 150) > fun.lastMoveSlot) {
-      fun.lastMoveSlot = Math.floor(t / 150);
-      fun.lastMovementT = t;
-      // P1.C bis : les fenêtres de score (cadence 3 s, riff, défi) doivent être
-      // chronométrées sur le DÉBUT du créneau, pas sur le timestamp de frame :
-      // la frame tombe à 133 ms (15 fps) vs 33 ms (60 fps) dans le même créneau
-      // → cadMult/riff variaient avec le FPS. `now` = Date.now() recentré sur le
-      // début du créneau : mêmes horloges pour les 3 FPS, même époque Date.now.
-      const slotStart = fun.lastMoveSlot * 150;
-      const now = Date.now() - (t - slotStart);
-      const score = scoreEvent(types, now);
-      fun.points += score.points;
+        // P1.C bis : gate d'événements par CRÉNEAU de temps de trajectoire (150 ms),
+        // indépendant de la grille de frames. L'ancien seuil `t - lastMovementT > 150`
+        // était quantifié par la frame : à 15 fps l'écart réel entre événements
+        // passait à ~200 ms (vs ~150 ms à 60 fps) → score dépendant du FPS (prouvé
+        // par tests/test-fun-fps-e2e.py : écart 15,2 % avant correction).
+        if (types.size > 0 && Math.floor(t / 150) > fun.lastMoveSlot) {
+          fun.lastMoveSlot = Math.floor(t / 150);
+          fun.lastMovementT = t;
+          // P1.C bis : les fenêtres de score (cadence 3 s, riff, défi) doivent être
+          // chronométrées sur le DÉBUT du créneau, pas sur le timestamp de frame :
+          // la frame tombe à 133 ms (15 fps) vs 33 ms (60 fps) dans le même créneau
+          // → cadMult/riff variaient avec le FPS. `now` = Date.now() recentré sur le
+          // début du créneau : mêmes horloges pour les 3 FPS, même époque Date.now.
+          const slotStart = fun.lastMoveSlot * 150;
+          const now = Date.now() - (t - slotStart);
+          const score = scoreEvent(types, now);
+          fun.points += score.points;
 
-      // P0 §7 : progression du défi actif (condition mesurable)
-      advanceChallenge(types, now);
+          // P0 §7 : progression du défi actif (condition mesurable)
+          advanceChallenge(types, now);
 
-      // Mode Magique : spawn depuis le JOINT LE PLUS RAPIDE (P1-3).
-      // Effort = vitesse max du joint (u/s, 0.5..3 → 0..1) — cohérent avec la
-      // densité des signatures magiques : mouvement violent → plus d'emojis.
-      let anchorIdx = 23;
-      let best = 0;
-      for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
-      const anchor = lm[anchorIdx] || lm[23];
-      const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
-      // Lissage temporel ADAPTATIF (magic.smooth, même règle que les signatures
-      // magiques) : un geste irrégulier fait osciller `best` d'une frame à
-      // l'autre — l'effort lissé évite que la densité du spawn de score clignote.
-      const effort = magic.smooth('effort', effortRaw);
-      // countForIntensity : entrée 1..5 → 3..5 emojis (6..8 en Fun boosté) —
-      // un geste léger reste visible, un geste violent double presque.
-      magic.trigger(anchor, 1 + Math.round(effort * 4));
+          // Mode Magique : spawn depuis le JOINT LE PLUS RAPIDE (P1-3).
+          // Effort = vitesse max du joint (u/s, 0.5..3 → 0..1) — cohérent avec la
+          // densité des signatures magiques : mouvement violent → plus d'emojis.
+          let anchorIdx = 23;
+          let best = 0;
+          for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
+          const anchor = lm[anchorIdx] || lm[23];
+          const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
+          // Lissage temporel ADAPTATIF (magic.smooth, même règle que les signatures
+          // magiques) : un geste irrégulier fait osciller `best` d'une frame à
+          // l'autre — l'effort lissé évite que la densité du spawn de score clignote.
+          const effort = magic.smooth('effort', effortRaw);
+          // countForIntensity : entrée 1..5 → 3..5 emojis (6..8 en Fun boosté) —
+          // un geste léger reste visible, un geste violent double presque.
+          magic.trigger(anchor, 1 + Math.round(effort * 4));
 
-      // Dizaine Fun : +10 bonus (CDC §6.10) — célébration proportionnelle à
-      // l'effort de l'événement (explosion 50..100 % du count, ×2 en Fun).
-      const prevTens = Math.floor((fun.points - score.points) / 100);
-      const nowTens = Math.floor(fun.points / 100);
-      if (nowTens > prevTens) {
-        fun.points += 10;
-        magic.explosionAtNormalized(anchor, 12, effort);
-        triggerHaptic([20, 40, 20]);
-        earcon('dizaine');
-        showToast('🎉 +10 dizaine !', 2500);
+          // Dizaine Fun : +10 bonus (CDC §6.10) — célébration proportionnelle à
+          // l'effort de l'événement (explosion 50..100 % du count, ×2 en Fun).
+          const prevTens = Math.floor((fun.points - score.points) / 100);
+          const nowTens = Math.floor(fun.points / 100);
+          if (nowTens > prevTens) {
+            fun.points += 10;
+            magic.explosionAtNormalized(anchor, 12, effort);
+            triggerHaptic([20, 40, 20]);
+            earcon('dizaine');
+            showToast('🎉 +10 dizaine !', 2500);
+          }
+
+          // Défi surprise aléatoire (≥1 par session, CDC FN-04)
+          maybeSpawnChallenge(now);
+        }
+
+        // Accélération → traînée d'effets supplémentaires (P1-1 : désormais fonctionnel)
+        if (sig.deg !== undefined && sig.deg <= 35 && fun.activeTypes.size >= 2) {
+          magic.trigger(lm[23], 3);
+        }
       }
-
-      // Défi surprise aléatoire (≥1 par session, CDC FN-04)
-      maybeSpawnChallenge(now);
-    }
-
-    // Accélération → traînée d'effets supplémentaires (P1-1 : désormais fonctionnel)
-    if (sig.deg !== undefined && sig.deg <= 35 && fun.activeTypes.size >= 2) {
-      magic.trigger(lm[23], 3);
     }
   }
+
+  drawOverlay();
 
   // Squelette néon géré par paintRec() pendant le run
   // Affichage points Fun (compteur animé)
@@ -890,13 +892,14 @@ function finishFun({ interrupted = false } = {}) {
   fun.totalCumul = newCumul;
 
   const rec = getRecord('fun', metricKeyOf({ mode: 'fun', duration: fun.duration }));
-  const isRecord = total > rec;
+  const isRecord = total > 0 && total > rec;
   const result = {
     id: sessionId,
     mode: 'fun',
     score: total,
     metric: 'fun',
     count: total,
+    recordBreak: isRecord,
     duration: fun.duration,
     date: new Date().toISOString(),
     metricKey: metricKeyOf({ mode: 'fun', duration: fun.duration }),
@@ -1102,6 +1105,17 @@ function initFun() {
       if (res?.ok) updateSession(fun.result.id, { shared: true });
       else showToast('Partage annulé ou indisponible.');
     } catch { showToast('Impossible de préparer la carte de partage.'); }
+  }));
+  $('#share-vs')?.addEventListener('click', guarded(async () => {
+    if (!fun.result) return;
+    try {
+      const res = await shareVsChallenge(fun.result);
+      if (res.method === 'clipboard') {
+        showToast('Lien de défi copié ! Envoie-le à tes amis ⚔️');
+      } else if (res.ok) {
+        showToast('Défi partagé avec succès ! 🔥');
+      }
+    } catch { showToast('Impossible de générer le lien de défi.'); }
   }));
   $('#share-video')?.addEventListener('click', guarded(async () => {
     if (!fun.result) return;

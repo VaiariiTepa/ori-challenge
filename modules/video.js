@@ -185,16 +185,23 @@ function attachTrackLifecycle(track) {
   try { track.addEventListener('ended', activeTrackEndedHandler); } catch { /* piste ancienne */ }
 }
 
+function safeTrackSettings(track) {
+  try { return track?.getSettings?.() || {}; } catch { return {}; }
+}
+
 /** Déduit l'état réel de la piste, sans faire confiance au seul souhait initial. */
-function resolveFacing(track, requestedFacing) {
-  try {
-    const settings = track?.getSettings?.() || {};
-    if (settings.facingMode === 'user' || settings.facingMode === 'environment') {
-      return settings.facingMode;
-    }
-  } catch { /* certains navigateurs ne livrent pas les settings */ }
-  if (isFront(track?.label || '')) return 'user';
-  return requestedFacing || 'user';
+function resolveFacing(track, fallback = 'user') {
+  const settings = safeTrackSettings(track);
+  const mode = String(settings.facingMode || '').toLowerCase();
+  if (mode.includes('environment') || mode.includes('rear') || mode.includes('back')) {
+    return 'environment';
+  }
+  if (mode.includes('user') || mode.includes('front')) {
+    return 'user';
+  }
+  if (isBack(track?.label)) return 'environment';
+  if (isFront(track?.label)) return 'user';
+  return fallback;
 }
 
 /* ---------- Orientation portrait (fenêtre caméra, CP-06) ---------- */
@@ -505,6 +512,7 @@ async function nextCamera() {
   // Sans ce guard, deux flips rapides ouvraient deux streams simultanément.
   if (flipPromise) return flipPromise;
   flipPromise = (async () => {
+    const gen = cameraGeneration;
     if (cameras.length === 0) await listCameras();
     if (cameras.length > 1) {
       const targetFacing = facing === 'user' ? 'environment' : 'user';
@@ -535,7 +543,8 @@ async function nextCamera() {
       }
       try {
         if (previousStream) await new Promise((r) => setTimeout(r, 250));
-        await openCamera({ deviceId: cameras[cameraIndex].deviceId });
+        if (gen !== cameraGeneration) return null;
+        await openCamera({ deviceId: cameras[cameraIndex].deviceId, facing: targetFacing });
       } catch (error) {
         throw error;
       }
@@ -549,6 +558,7 @@ async function nextCamera() {
         stream = null;
       }
       if (previousStream) await new Promise((r) => setTimeout(r, 250));
+      if (gen !== cameraGeneration) return null;
       await openCamera({ facing: targetFacing });
     }
     return { mirror, facing, deviceId: currentDeviceId };
@@ -982,10 +992,7 @@ function stopRec() {
   }
 
   const recorder = recording.recorder;
-  // Garantir une sortie même si l'événement onstop ne vient jamais (timeout)
-  const safety = setTimeout(() => {
-    try { if (recorder.state !== 'inactive') recorder.stop(); } catch { /* ignore */ }
-  }, 1500);
+  let safety = null;
 
   stopPromise = new Promise((resolve) => {
     let settled = false;
@@ -994,7 +1001,7 @@ function stopRec() {
       settled = true;
       if (recording.recorder === recorder) recording.recorder = null;
       releaseCaptureStream();
-      clearTimeout(safety);
+      if (safety) clearTimeout(safety);
       recording.lastBlob = blob;
       // P4 : le blob fusionné porte déjà les données — les morceaux bruts ne
       // servent plus. Les libérer ici évite de garder ~Mo de chunks en RAM
@@ -1002,6 +1009,11 @@ function stopRec() {
       recording.chunks = [];
       resolve(blob);
     };
+
+    // Garantir une sortie même si l'événement onstop ne vient jamais (timeout)
+    safety = setTimeout(() => {
+      done(recording.chunks.length ? new Blob(recording.chunks, { type: recorder?.mimeType || 'video/webm' }) : null);
+    }, 1500);
     // N'écrase JAMAIS un onstop déjà détenu : ici c'est le premier/unique appel
     recorder.onstop = () => {
       // Certains navigateurs livrent le dernier dataavailable juste après
@@ -1019,7 +1031,7 @@ function stopRec() {
     } catch {
       recording.recorder = null;
       releaseCaptureStream();
-      clearTimeout(safety);
+      if (safety) clearTimeout(safety);
       resolve(recording.lastBlob || null);
     }
   });

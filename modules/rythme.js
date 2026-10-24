@@ -350,7 +350,7 @@ function attachVideo() {
 
 /** Affiche la caméra live sur le stage du run. */
 function attachVideoToStage() {
-  coreAttachVideoToStage(video, overlay);
+  coreAttachVideoToStage(video, overlay, { withOverlay: true });
 }
 
 /** Ancre les émojis magiques sur la même surface (transform) que la vidéo du run-stage. */
@@ -729,9 +729,10 @@ function getRythmeFps(t) {
   return fpsFrom(rythme.fpsWindow, t);
 }
 
-function liveCadence() {
+function liveCadence(t = performance.now()) {
   const cycles = counter.cycles;
   if (cycles.length < 2) return 0;
+  if (counter.last && t - counter.last > 2000) return 0;
   const last = cycles.slice(-3).map((c) => c.iv).filter(Boolean);
   if (!last.length) return 0;
   const avgIv = last.reduce((s, x) => s + x, 0) / last.length;
@@ -748,24 +749,23 @@ function tickRythme(t) {
   let p2p = 0;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
-    if (!sig) return;
-    // P1-06 : garde visibilité minimale en run
-    if (sig.visMin < 0.35) return;
-    const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
-    hit = out.hit;
-    p2p = out.p2p;
+    // P1-06 : garde visibilité minimale en run sans bloquer timer/audio/paintRec
+    if (sig && sig.visMin >= 0.35 && !res.cached) {
+      const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+      hit = out.hit;
+      p2p = out.p2p;
+    }
 
     // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
     if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
 
     // Déclencheurs gestuels magiques (hanches, mains, clap, poussière bras+jambes)
-    if (magic.enabled) {
+    if (magic.enabled && sig && sig.visMin >= 0.35) {
       magic.processLandmarks(lm);
     }
   }
 
-  // Squelette néon géré par paintRec() pendant le run
-
+  // Squelette néon et Ghost sur l'overlay live
   drawOverlay();
 
   // Score
@@ -788,10 +788,10 @@ function tickRythme(t) {
   timer.classList.toggle('danger', remain < 3000);
 
   // Mapping cadence → BPM live (le danseur est DJ) + fade de silence (§9 audit)
-  const cad = liveCadence();
+  const cad = liveCadence(t);
   if (cad > 0) {
-    markMovement(t);
     resumeAudioFromMovement();
+    markMovement(t);
     const rate = cadenceToRate(cad);
     setRate(rate, { smooth: 0.2 });
     rythme.lastRate = rate;
@@ -869,7 +869,7 @@ function finishRythme({ interrupted = false } = {}) {
   }
   $('#magic-live')?.classList.add('hidden');
 
-  const isRecord = m.count > rec;
+  const isRecord = m.count > 0 && m.count > rec;
 
   const result = {
     id: sessionId,
@@ -879,7 +879,9 @@ function finishRythme({ interrupted = false } = {}) {
     count: m.count,
     peak: m.peak,
     avg: m.avg,
+    cadence: m.avg,
     reg: m.reg,
+    recordBreak: isRecord,
     duration: rythme.duration,
     date: new Date().toISOString(),
     track: rythme.trackId,
@@ -1108,6 +1110,12 @@ function initRythme() {
     rythme.magic = !rythme.magic;
     magic.setEnabled(rythme.magic);
     $('#magic-live').setAttribute('aria-checked', String(rythme.magic));
+  }));
+  $('#result-retry')?.addEventListener('click', guarded(() => {
+    releaseRythmeReplay();
+    closeCamera();
+    stopPlayback();
+    enterRythmeCalibration(true);
   }));
   $('#result-home')?.addEventListener('click', guarded(() => {
     releaseRythmeReplay(); // critère 12 : zéro URL orpheline (show() direct ≠ onBack)

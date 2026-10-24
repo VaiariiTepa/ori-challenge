@@ -60,6 +60,7 @@ export function detectMoveTypes(lm, torso, t, state) {
     const a = state.prevLm[i];
     const b = lm[i];
     if (!a || !b) return 0;
+    if ((a.visibility ?? 1) < 0.35 || (b.visibility ?? 1) < 0.35) return 0;
     const dist = Math.hypot(b.x - a.x, b.y - a.y) / torso;
     return dist / dt; // vitesse /s, indépendante du nombre de frames/s
   };

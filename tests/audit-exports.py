@@ -78,7 +78,7 @@ TEST_OR_DIAGNOSTIC_EXPORTS = {
     },
     'result-effects.js': {'triggerTiareCelebration'},
     'stats.js': {'__setNow'},
-    'storage.js': {'_resetDBForTests', 'clearCameraPreferences', 'getStorageEstimate', 'openDB', 'remove', 'trimHistory'},
+    'storage.js': {'_resetDBForTests', 'clearCameraPreferences', 'openDB', 'remove', 'trimHistory'},
     'video.js': {'buildCameraConstraintProfiles', 'resolveCameraFit', 'tuneExposure'}
 }
 

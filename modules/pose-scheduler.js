@@ -143,6 +143,7 @@ export class PoseScheduler {
   }
 
   reset() {
+    this.setTargetHz(DEFAULT_TARGET_HZ);
     this._lastInferenceT = -Infinity;
     this.inferenceInFlight = false;
     this._last = [];

@@ -77,6 +77,11 @@
   50%      { transform: scale(1.05); }
 }
 
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.02); opacity: 0.92; }
+}
+
 /* --- Explosion d'émojis du modal Magique (Pack Selection Burst) --- */
 #pack-burst-container {
   position: fixed;

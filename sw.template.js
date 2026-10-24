@@ -80,7 +80,7 @@ self.addEventListener('fetch', (e) => {
           if (res && res.ok && isLocalAsset) {
             const clone = res.clone();
             // P1-6 : garde le SW vivant jusqu'à la fin du put (modèle full ~9 Mo)
-            e.waitUntil(caches.open(CACHE).then((c) => c.put(e.request, clone)));
+            e.waitUntil(caches.open(CACHE).then((c) => c.put(cacheRequest, clone)));
           }
           return res;
         })

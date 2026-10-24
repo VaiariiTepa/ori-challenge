@@ -14,6 +14,7 @@ import {
   getName, setName,
   getHistory,
   clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
+  getStorageEstimate,
   exportStatsPayload, importStatsPayload, purgeAllData
 } from './storage.js';
 import { updatePackTriggers } from './packs.js';

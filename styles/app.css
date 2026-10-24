@@ -69,9 +69,12 @@
   --radius-full: 9999px;
 
   /* --- Ombres --- */
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
   --shadow-glow: 0 0 30px rgba(225, 29, 72, 0.4);
+  --surface-raised: var(--bg-elevated);
+  --text-primary: var(--text);
 
   /* --- Durées (PLAN-REFONTE §9.6, DESIGN-SYSTEM §1.3) --- */
   --dur-fast: 150ms;
@@ -1713,7 +1716,7 @@ body::before {
 
 /* Cartes modes en verre (la base .mode-card vit dans components.css,
    on surcharge ici le fond/bordure pour la Home) */
-#screen-home .mode-card {
+.mode-card {
   background: var(--glass-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
@@ -2186,7 +2189,7 @@ body::before {
 .vs-banner-title {
   font-size: 14px;
   font-weight: 800;
-  color: #FFF;
+  color: var(--text);
 }
 
 .vs-banner-sub {
@@ -2343,6 +2346,11 @@ body::before {
 @keyframes timerPulse {
   0%, 100% { transform: scale(1); }
   50%      { transform: scale(1.05); }
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.02); opacity: 0.92; }
 }
 
 /* --- Explosion d'émojis du modal Magique (Pack Selection Burst) --- */

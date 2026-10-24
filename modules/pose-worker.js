@@ -59,7 +59,7 @@ self.onmessage = async (event) => {
       worldLandmarks: result?.worldLandmarks?.[0] || null
     });
   } catch (error) {
-    self.postMessage({ type: 'frame-error', message: error?.message || 'Erreur d’analyse vidéo' });
+    self.postMessage({ type: 'frame-error', token: data.token, message: error?.message || 'Erreur d’analyse vidéo' });
   } finally {
     try { bitmap?.close?.(); } catch { /* ImageBitmap déjà fermé */ }
   }

@@ -109,6 +109,7 @@ export function normalizeCalibration(raw) {
     quality: Number.isFinite(Number(raw.quality)) ? Number(raw.quality) : undefined,
     timestamp: raw.timestamp || Date.now(),
     cameraKey: cameraKeyVal,
+    deviceId: raw.deviceId || null,
     facingMode: raw.facingMode || null,
     videoWidth: raw.videoWidth || 0,
     videoHeight: raw.videoHeight || 0,
@@ -168,6 +169,7 @@ export function needsRecalibration(cal, cam) {
   if (cam.videoWidth > 0) {
     // getCameraState() expose `facing` ; cameraKey() attend `facingMode`.
     return !isCalibrationValidForCamera(cal, {
+      deviceId: cam?.deviceId || null,
       facingMode: cam.facing,
       videoWidth: cam.videoWidth,
       videoHeight: cam.videoHeight

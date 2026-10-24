@@ -745,28 +745,23 @@ function tickRun(t) {
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
+  setSharedLm(lm);
   let hit = false;
   let p2p = 0;
   if (lm) {
     const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
-    if (!sig) {
-      drawOverlay();
-      return;
+    // P1-06 : garde visibilité minimale en run sans interrompre le timer ni paintRec
+    if (sig && sig.visMin >= 0.35 && !res.cached) {
+      const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+      hit = out.hit;
+      p2p = out.p2p;
     }
-    // P1-06 : garde visibilité minimale en run — évite les faux positifs quand la pose est partielle
-    if (sig.visMin < 0.35) {
-      drawOverlay();
-      return;
-    }
-    const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
-    hit = out.hit;
-    p2p = out.p2p;
 
     // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
     if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
 
     // Déclencheurs gestuels magiques (hanches, mains, clap, poussière bras+jambes)
-    if (magic.enabled) {
+    if (magic.enabled && sig && sig.visMin >= 0.35) {
       magic.processLandmarks(lm);
     }
   }
@@ -861,6 +856,7 @@ function finishRun({ interrupted = false } = {}) {
     count: m.count,
     peak: m.peak,
     avg: m.avg,
+    cadence: m.avg,
     reg: m.reg,
     duration: session.duration,
     date: new Date().toISOString(),
@@ -879,7 +875,9 @@ function showResult() {
   const r = session.result;
   // §9.1 : comparaison DANS la clé du run (jamais 15 s vs 60 s, count vs peak).
   const rec = getRecord('challenge', r.metricKey);
-  const isRecord = r.score > rec;
+  const isRecord = r.score > 0 && r.score > rec;
+  r.cadence = r.avg;
+  r.recordBreak = isRecord;
 
   $('#result-score').textContent = '0';
   animateScore(r.metric === 'peak' ? r.score : r.score, r.metric === 'peak');
@@ -901,7 +899,11 @@ function showResult() {
     if (session.lastReplayUrl) URL.revokeObjectURL(session.lastReplayUrl);
     session.lastReplayUrl = URL.createObjectURL(r.blob);
     v.src = session.lastReplayUrl;
+    v.playbackRate = 1;
     v.loop = getSettings().loopVideo !== false;
+    document.querySelectorAll('#replay-speeds .speed-pill').forEach((p) => {
+      p.classList.toggle('is-active', (p.dataset.speed || '1') === '1');
+    });
     wrap.classList.remove('hidden');
     $('#result-replay-empty')?.classList.add('hidden');
   } else {
@@ -994,14 +996,14 @@ async function onFlipCamera() {
   // run. On redémarre proprement la calibration au lieu de scorer avec un
   // mouvement calibré sur une autre optique.
   if (router.current === 'run') {
+    runRunning = false;
+    setPwaSessionActive(false);
     setVisibilityActive(false);
     stopRunLoop();
     void stopRec().catch(() => {});
-    closeCamera();
     showToast('Caméra changée — recalibration nécessaire.');
     enterCalibration(true);
   } else if (router.current === 'calibration') {
-    closeCamera();
     enterCalibration(true);
   }
 }
@@ -1145,10 +1147,7 @@ function initChallenge() {
   });
 
   // Résultat
-  $('#result-retry')?.addEventListener('click', guarded(() => {
-    closeCamera();
-    enterCalibration(true); // remplace le résultat : la pile reste bornée
-  }));
+  $('#result-retry')?.addEventListener('click', guarded(onRetry));
   $('#result-home')?.addEventListener('click', guarded(onGoHome));
   $('#replay-play')?.addEventListener('click', guarded(onReplayToggle));
   // Vitesse du ralenti Replay (Matrix Slow-Mo)

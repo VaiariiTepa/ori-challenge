@@ -290,10 +290,6 @@ with sync_playwright() as p:
             page.locator('.history-item').first.click()
             page.wait_for_timeout(800)
         return active_screen(page) == target
-        if sel:
-            click_robust(page, sel)
-            page.wait_for_timeout(800)
-        return active_screen(page) == target
 
     # --- B1 : touch targets ≥ 44px effectifs (élément ∪ pseudo hitbox) ---
     print('  --- B1 : touch targets ≥ 44×44 px (zone effective) ---')
@@ -356,6 +352,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(600)
     overflow = []
     for screen_id, target in SCREENS:
+        reach(target)
         if active_screen(page) != target:
             continue
         ov = page.evaluate('''() => {
