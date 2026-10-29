@@ -1,11 +1,23 @@
 /* Worker MediaPipe : l'inférence vidéo ne bloque plus le thread de l'interface.
-   Version du runtime à garder alignée sur modules/modes.js : l'import statique
-   ne peut pas être interpolé, donc le chemin est en dur dans les deux fichiers. */
-import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/1.0.1/vision_bundle.mjs';
+   Version du runtime à garder alignée sur modules/modes.js : l'import ne peut
+   pas être interpolé, donc le chemin est en dur dans les deux fichiers.
+
+   SEC-01 : la garde réseau est installée AVANT le chargement de MediaPipe.
+   Le bundle est donc importé dynamiquement (à l'init), jamais statiquement :
+   un import statique serait évalué avant le corps de ce module. Le client de
+   journalisation MediaPipe (POST vers odml.pa.googleapis.com via `fetch`) est
+   ainsi neutralisé ; seule l'origine de l'application reste joignable (en
+   complément de la CSP HTTP propre au Worker posée par .htaccess). */
+import { installNetworkGuard } from './pose-worker-client.js';
+
+installNetworkGuard(self);
+
+const MEDIAPIPE_BUNDLE = '../vendor/mediapipe/1.0.1/vision_bundle.mjs';
 
 let landmarker = null;
 
 async function init({ wasmUrl, modelUrl }) {
+  const { FilesetResolver, PoseLandmarker } = await import(MEDIAPIPE_BUNDLE);
   const fileset = await FilesetResolver.forVisionTasks(wasmUrl);
   try {
     landmarker = await PoseLandmarker.createFromOptions(fileset, {

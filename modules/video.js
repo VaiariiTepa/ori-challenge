@@ -20,9 +20,28 @@ let facing = 'user'; // 'environment' | 'user' — frontale par défaut pour se 
 let mirror = false;
 let currentDeviceId = null;
 let activeTrack = null;
-let activeTrackEndedHandler = null;
+// Écouteurs de cycle de vie de la piste active (ended / mute / unmute).
+let activeTrackHandlers = null;
 let appRequestedFullscreen = false;
 let portraitRequestPromise = null;
+
+// CAM-19 : après un NotReadableError (capteur encore tenu par l'ancien flux ou
+// une autre application), laisser le matériel se libérer avant le profil
+// suivant. Une seule pause par ouverture : la latence totale reste bornée.
+const NOT_READABLE_RETRY_DELAY_MS = 250;
+// Délai laissé au matériel Android pour libérer l'encodeur entre l'arrêt de
+// l'ancienne piste et l'ouverture de la nouvelle (flip).
+const FLIP_RELEASE_DELAY_MS = 250;
+// CAM-08 : iOS « mute » la piste lors d'une interruption système (appel,
+// Siri, autre app caméra). Un mute bref arrive aussi pendant une
+// renégociation : on ne signale l'interruption qu'au-delà de ce délai.
+const CAMERA_MUTE_GRACE_MS = 1500;
+
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function dispatchCameraEvent(type, detail) {
+  try { document.dispatchEvent(new CustomEvent(type, { detail })); } catch { /* DOM facultatif */ }
+}
 
 const overlay = document.createElement('canvas');
 // P0-3 (docs/AUDIT-CAMERA-POSE.md, cause C3) : fit par défaut = CONTAIN.
@@ -110,6 +129,42 @@ function recomputeFit() {
   }
 }
 
+/* CAM-14 : boîte du conteneur vidéo mise en cache. currentVisibleView() est
+   appelée à chaque frame par les modes : un getBoundingClientRect() par frame
+   force un recalcul de mise en page. La mesure est donc gardée tant que le
+   conteneur ne change pas, et invalidée sur resize / orientationchange /
+   ResizeObserver (changement de taille du conteneur lui-même). */
+let hostBoxCache = null; // { host, width, height }
+let hostResizeObserver = null;
+
+function invalidateHostBox() {
+  hostBoxCache = null;
+}
+
+function observeHost(host) {
+  if (typeof ResizeObserver !== 'function') return;
+  try {
+    if (!hostResizeObserver) hostResizeObserver = new ResizeObserver(invalidateHostBox);
+    hostResizeObserver.disconnect();
+    hostResizeObserver.observe(host);
+  } catch { /* ResizeObserver indisponible : resize/orientation suffisent */ }
+}
+
+function hostBox(host) {
+  if (hostBoxCache && hostBoxCache.host === host) return hostBoxCache;
+  const box = host.getBoundingClientRect();
+  // Conteneur masqué (largeur nulle) : ne rien mettre en cache, remesurer ensuite.
+  if (!(box.width > 0) || !(box.height > 0)) return null;
+  hostBoxCache = { host, width: box.width, height: box.height };
+  observeHost(host);
+  return hostBoxCache;
+}
+
+function onViewportChange() {
+  invalidateHostBox();
+  recomputeFit();
+}
+
 if (typeof video.addEventListener === 'function') {
   video.addEventListener('loadedmetadata', recomputeFit);
   // L'élément <video> émet son propre événement « resize » quand
@@ -117,12 +172,18 @@ if (typeof video.addEventListener === 'function') {
   video.addEventListener('resize', recomputeFit);
 }
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-  window.addEventListener('resize', recomputeFit);
-  window.addEventListener('orientationchange', () => setTimeout(recomputeFit, 250));
+  window.addEventListener('resize', onViewportChange);
+  window.addEventListener('orientationchange', () => {
+    invalidateHostBox();
+    setTimeout(onViewportChange, 250);
+  });
 }
 try {
   const orientation = typeof screen !== 'undefined' ? screen.orientation : null;
-  orientation?.addEventListener?.('change', () => setTimeout(recomputeFit, 250));
+  orientation?.addEventListener?.('change', () => {
+    invalidateHostBox();
+    setTimeout(onViewportChange, 250);
+  });
 } catch { /* orientation non disponible (navigateur ancien) */ }
 
 /* ---------- Camera ---------- */
@@ -167,22 +228,52 @@ function stopStream(target) {
 }
 
 function detachTrackLifecycle(track = activeTrack) {
-  if (track && activeTrackEndedHandler) {
-    try { track.removeEventListener('ended', activeTrackEndedHandler); } catch { /* ignore */ }
+  if (track && activeTrackHandlers && track === activeTrack) {
+    for (const [type, handler] of Object.entries(activeTrackHandlers.listeners)) {
+      try { track.removeEventListener(type, handler); } catch { /* ignore */ }
+    }
   }
   if (track === activeTrack) {
+    if (activeTrackHandlers?.muteTimer) clearTimeout(activeTrackHandlers.muteTimer);
     activeTrack = null;
-    activeTrackEndedHandler = null;
+    activeTrackHandlers = null;
   }
 }
 
+/**
+ * Cycle de vie de la piste active.
+ * - ended : la piste est morte (caméra débranchée, révoquée) → interruption.
+ * - mute/unmute (CAM-08) : iOS coupe temporairement la source (appel,
+ *   Siri, autre application caméra) sans terminer la piste. Un mute qui
+ *   dure plus de CAMERA_MUTE_GRACE_MS est traité comme une interruption ;
+ *   l'unmute qui suit est une récupération (ori-camera-recovered).
+ */
 function attachTrackLifecycle(track) {
   detachTrackLifecycle();
   activeTrack = track;
-  activeTrackEndedHandler = () => {
-    document.dispatchEvent(new CustomEvent('ori-camera-interrupted', { detail: { reason: 'ended' } }));
+  const state = { muteTimer: null, muteInterrupted: false, listeners: {} };
+  state.listeners.ended = () => {
+    dispatchCameraEvent('ori-camera-interrupted', { reason: 'ended' });
   };
-  try { track.addEventListener('ended', activeTrackEndedHandler); } catch { /* piste ancienne */ }
+  state.listeners.mute = () => {
+    if (state.muteTimer) clearTimeout(state.muteTimer);
+    state.muteTimer = setTimeout(() => {
+      state.muteTimer = null;
+      if (activeTrack !== track || track.muted === false || track.readyState === 'ended') return;
+      state.muteInterrupted = true;
+      dispatchCameraEvent('ori-camera-interrupted', { reason: 'muted' });
+    }, CAMERA_MUTE_GRACE_MS);
+  };
+  state.listeners.unmute = () => {
+    if (state.muteTimer) { clearTimeout(state.muteTimer); state.muteTimer = null; }
+    if (!state.muteInterrupted || activeTrack !== track) return;
+    state.muteInterrupted = false;
+    dispatchCameraEvent('ori-camera-recovered', { reason: 'unmuted' });
+  };
+  activeTrackHandlers = state;
+  for (const [type, handler] of Object.entries(state.listeners)) {
+    try { track.addEventListener(type, handler); } catch { /* piste ancienne */ }
+  }
 }
 
 function safeTrackSettings(track) {
@@ -277,6 +368,7 @@ function unlockOrientation() {
 }
 
 let openPromise = null; // anti double-ouverture concurrente (P1.E)
+let openPromiseGeneration = -1; // génération caméra à laquelle appartient openPromise (CAM-01)
 let flipPromise = null;  // P0 5.3 : anti-flip concurrent (un seul flip à la fois)
 
 // P0-3 (cycle de vie) : génération de session caméra. Incrémentée à chaque
@@ -288,234 +380,288 @@ let flipPromise = null;  // P0 5.3 : anti-flip concurrent (un seul flip à la fo
 // confidentialité : le voyant reste allumé après avoir quitté).
 let cameraGeneration = 0;
 
+/** Résultat neutre d'une ouverture annulée (aucun état global muté). */
+function cancelledOpenResult() {
+  return { cancelled: true, mirror: false, fit: cameraFit, videoWidth: 0, videoHeight: 0 };
+}
+
+/**
+ * Ouvre la caméra.
+ *
+ * Contrat I2 (CAM-01) : un appel ne reçoit JAMAIS la promesse d'une ouverture
+ * périmée. Deux appels de la même génération partagent la même ouverture
+ * (anti double getUserMedia, P1.E) ; mais si l'ouverture en cours appartient
+ * à une génération fermée depuis (Back pendant la demande de permission puis
+ * nouvelle entrée en calibration), on attend qu'elle se termine (elle coupe
+ * son propre flux) puis on relance une ouverture neuve. Peut toujours
+ * résoudre `{ cancelled: true }` si la caméra est fermée pendant l'attente :
+ * les appelants testent `if (res?.cancelled) return;`.
+ */
 async function openCamera(opts = {}) {
-  // Empêcher deux ouvertures concurrentes (P1.E)
-  if (openPromise) return openPromise;
-  openPromise = (async () => {
-    const generation = cameraGeneration;
-    // Vrai si la caméra a été fermée pendant qu'on attendait. À vérifier
-    // après CHAQUE point d'attente, jamais seulement à la fin.
-    const stale = () => generation !== cameraGeneration;
-    // Résultat neutre d'une ouverture annulée. Aucun état global n'est muté ;
-    // les trois modes ignorent la valeur de retour, et flip() lit uniquement
-    // result?.facing → undefined, sans effet de bord.
-    // P2-4 : openCamera retourne {cancelled:true} quand stale() interrompt ; les
-    // appelants (challenge/fun/rythme) doivent garder `if (res?.cancelled) return`
-    // avant attachVideoToStage — hors périmètre Groupe B, doc ici et dans session-core.
-    const cancelledOpen = () => ({
-      cancelled: true, mirror: false, fit: cameraFit, videoWidth: 0, videoHeight: 0
-    });
-    // Le premier appel arrive normalement depuis un bouton utilisateur.
-    // Lancer la demande avant getUserMedia maximise les chances que Safari /
-    // Chrome conservent le geste pour requestFullscreen().
-    void requestPortraitMode();
-    const useFacing = opts.facing || facing;
-    const deviceId = opts.deviceId;
-    const previousStream = stream;
-    let newStream;
-    let lastError = null;
-    const profiles = buildCameraConstraintProfiles(useFacing, deviceId);
-    for (const constraints of profiles) {
-      try {
-        newStream = await navigator.mediaDevices.getUserMedia(constraints);
-        break;
-      } catch (error) {
-        lastError = error;
-        // ÉTAPE 2 : si OverconstrainedError, on retente immédiatement avec
-        // des contraintes minimales (facingMode + deviceId) avant d'échouer.
-        // P1-2 : le fallback perdait deviceId {exact} → on le conserve si fourni.
-        if (error?.name === 'OverconstrainedError') {
-          try {
-            newStream = await navigator.mediaDevices.getUserMedia({
-              audio: false,
-              video: {
-                facingMode: { ideal: useFacing },
-                deviceId: deviceId ? { exact: deviceId } : undefined,
-                resizeMode: 'none'
-              }
-            });
-            break;
-          } catch (fallbackError) {
-            lastError = fallbackError;
-          }
-        }
-        // Une caméra choisie explicitement ne doit jamais être remplacée par
-        // une autre. Les profils suivants gardent donc le même deviceId exact.
-        if (deviceId && error?.name !== 'OverconstrainedError' && error?.name !== 'TypeError') break;
-        if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') break;
-        // P2-1 : vérifier stale après chaque await dans boucle getUserMedia — if(stale()) break
-        if(stale()) break;
-      }
-    }
-    if (!newStream) throw lastError || new DOMException('Impossible d’ouvrir la caméra.', 'NotReadableError');
+  const generation = cameraGeneration;
+  if (openPromise) {
+    if (openPromiseGeneration === generation) return openPromise;
+    const stalePromise = openPromise;
+    try { await stalePromise; } catch { /* échec d'une ouverture périmée : sans objet ici */ }
+    if (generation !== cameraGeneration) return cancelledOpenResult();
+    return openCamera(opts);
+  }
+  const promise = openCameraNow(opts, generation).finally(() => {
+    // Ne libérer le verrou que s'il désigne toujours CETTE ouverture.
+    if (openPromise === promise) openPromise = null;
+  });
+  openPromise = promise;
+  openPromiseGeneration = generation;
+  return promise;
+}
 
-    // P0-3 : la caméra a pu être fermée pendant getUserMedia (permission
-    // lente, retour arrière). Le flux tout juste obtenu n'a plus de destinataire :
-    // on le coupe immédiatement et on ne touche à AUCUN état global.
-    if (stale()) {
-      stopStream(newStream);
-      return cancelledOpen();
-    }
-
-    const track = newStream?.getVideoTracks?.()[0];
-    if (!track) {
-      stopStream(newStream);
-      throw new DOMException('Aucune piste vidéo disponible.', 'NotReadableError');
-    }
-
-    const settings = (() => { try { return track.getSettings?.() || {}; } catch { return {}; } })();
-    sourceWidth = Number(settings.width) || video.videoWidth || 0;
-    sourceHeight = Number(settings.height) || video.videoHeight || 0;
-    cameraFit = resolveCameraFit(sourceWidth, sourceHeight);
-    const actualFacing = resolveFacing(track, useFacing);
-    let actualDeviceId = deviceId || null;
-    try { actualDeviceId = track.getSettings?.().deviceId || actualDeviceId; } catch { /* ignore */ }
-
-    // Le nouveau flux est prêt : seulement maintenant remplacer l'ancien.
-    // En cas d'échec de getUserMedia, l'utilisateur garde donc sa caméra active.
-    if (previousStream && previousStream !== newStream) stopStream(previousStream);
-    stream = newStream;
-    attachTrackLifecycle(track);
-    video.srcObject = stream;
-
-    mirror = opts.mirror !== undefined ? opts.mirror
-      : actualFacing === 'user';
-    facing = actualFacing;
-    currentDeviceId = actualDeviceId;
-    const knownIndex = cameras.findIndex((camera) => camera.deviceId && camera.deviceId === actualDeviceId);
-    if (knownIndex >= 0) cameraIndex = knownIndex;
-
-    // Reset zoom au champ le plus large (skill : caps.zoom.min)
+async function openCameraNow(opts, generation) {
+  // Vrai si la caméra a été fermée pendant qu'on attendait. À vérifier
+  // après CHAQUE point d'attente, jamais seulement à la fin.
+  const stale = () => generation !== cameraGeneration;
+  // Résultat neutre d'une ouverture annulée (contrat I2 ci-dessus).
+  const cancelledOpen = cancelledOpenResult;
+  // Le premier appel arrive normalement depuis un bouton utilisateur.
+  // Lancer la demande avant getUserMedia maximise les chances que Safari /
+  // Chrome conservent le geste pour requestFullscreen().
+  void requestPortraitMode();
+  const useFacing = opts.facing || facing;
+  const deviceId = opts.deviceId;
+  const previousStream = stream;
+  let newStream;
+  let lastError = null;
+  const profiles = buildCameraConstraintProfiles(useFacing, deviceId);
+  let hardwareReleaseWaited = false;
+  for (const [profileIndex, constraints] of profiles.entries()) {
     try {
-      const caps = track.getCapabilities && track.getCapabilities();
-      if (caps && caps.zoom && caps.zoom.min !== undefined) {
-        await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
-      }
-    } catch { /* zoom non supporté */ }
-    // P2-2 : stale manquant après zoom await track.applyConstraints
-    if (stale()) {
-      detachTrackLifecycle();
-      stopStream(newStream);
-      stream = null;
-      video.srcObject = null;
-      return cancelledOpen();
-    }
-
-    // Attendre les métadonnées / pouvoir lire (P1.E)
-    if (video.readyState < 1) {
-      await new Promise((resolve) => {
-        const onMeta = () => { video.removeEventListener('loadedmetadata', onMeta); resolve(); };
-        video.addEventListener('loadedmetadata', onMeta);
-        setTimeout(resolve, 1500); // timeout de sécurité (ne bloque jamais)
-      });
-    }
-    // P0-3 : ce await peut durer 1,5 s. Si la caméra a été fermée pendant ce
-    // temps, le flux qu'on vient d'attacher n'a plus de destinataire : le
-    // couper proprement plutôt que de laisser une piste active hors écran.
-    if (stale()) {
-      detachTrackLifecycle();
-      stopStream(newStream);
-      stream = null;
-      video.srcObject = null;
-      return cancelledOpen();
-    }
-    // Les settings disponibles avant loadedmetadata sont parfois vides. On
-    // relit donc la taille réelle juste avant d'appliquer le mode d'affichage.
-    try {
-      const liveSettings = track.getSettings?.() || {};
-      sourceWidth = Number(liveSettings.width) || video.videoWidth || sourceWidth;
-      sourceHeight = Number(liveSettings.height) || video.videoHeight || sourceHeight;
-    } catch { /* settings facultatifs */ }
-    cameraFit = resolveCameraFit(sourceWidth || video.videoWidth, sourceHeight || video.videoHeight);
-
-    // P1-4 : la mesure d'exposition PREND une frame décodée (drawImage →
-    // pixels). Sur de nombreux navigateurs, loadedmetadata ne garantit pas
-    // une frame exploitable : tout le probe retournait noir. On lance
-    // d'abord play(), puis on attend la première frame décodée (loadeddata /
-    // canplay / requestVideoFrameCallback) avec timeout annulable, AVANT de
-    // mesurer. Le tune n'est jamais bloquant et respecte stale().
-    try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
-
-    // Attendre la première frame décodée (pas seulement les métadonnées).
-    // readyState >= 2 (HAVE_CURRENT_DATA) → au moins une frame est là.
-    if (video.readyState < 2) {
-      await new Promise((resolve) => {
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          try { video.removeEventListener('loadeddata', onData); } catch {}
-          try { video.removeEventListener('canplay', onData); } catch {}
-          try { video.cancelVideoFrameCallback?.(rVfcId); } catch {}
-          clearTimeout(timer);
-          resolve();
-        };
-        const onData = () => finish();
-        video.addEventListener('loadeddata', onData, { once: true });
-        video.addEventListener('canplay', onData, { once: true });
-        let rVfcId = null;
+      newStream = await navigator.mediaDevices.getUserMedia(constraints);
+      break;
+    } catch (error) {
+      lastError = error;
+      // ÉTAPE 2 : si OverconstrainedError, on retente immédiatement avec
+      // des contraintes minimales (facingMode + deviceId) avant d'échouer.
+      // P1-2 : le fallback perdait deviceId {exact} → on le conserve si fourni.
+      if (error?.name === 'OverconstrainedError') {
         try {
-          if (typeof video.requestVideoFrameCallback === 'function') {
-            rVfcId = video.requestVideoFrameCallback(() => finish());
-          }
-        } catch { /* rVFC non disponible */ }
-        const timer = setTimeout(finish, 1200);
-        // Si on est en headless/fixture sans vraie frame, le timeout libère.
-      });
-    }
-    if (stale()) {
-      detachTrackLifecycle();
-      stopStream(newStream);
-      stream = null;
-      video.srcObject = null;
-      return cancelledOpen();
-    }
-
-    // P1-5 : ne corriger l'exposition que si la scène est vraiment sombre.
-    // Mesurée APRÈS play + première frame, sur la zone visible. Sans cette
-    // condition, on surexposerait les scènes déjà correctes.
-    try {
-      const probe = estimateLightLevel(currentVisibleView());
-      if (probe && probe.mean < 60) {
-        // P1-3 : tuneExposure peut hang (applyConstraints bloquant) → timeout 800 ms
-        await Promise.race([
-          tuneExposure(track, { target: probe.mean < 35 ? 1.2 : 0.7 }),
-          new Promise((r) => setTimeout(r, 800))
-        ]);
+          newStream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: { ideal: useFacing },
+              deviceId: deviceId ? { exact: deviceId } : undefined,
+              resizeMode: 'none'
+            }
+          });
+          break;
+        } catch (fallbackError) {
+          lastError = fallbackError;
+        }
       }
-    } catch { /* exposition non pilotable : sans conséquence */ }
-    if (stale()) {
-      // tuneExposure peut dépasser la fermeture → couper proprement.
-      detachTrackLifecycle();
-      stopStream(newStream);
-      stream = null;
-      video.srcObject = null;
-      return cancelledOpen();
+      // Une caméra choisie explicitement ne doit jamais être remplacée par
+      // une autre. Les profils suivants gardent donc le même deviceId exact.
+      if (deviceId && error?.name !== 'OverconstrainedError' && error?.name !== 'TypeError') break;
+      if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') break;
+      // P2-1 : vérifier stale après chaque await dans boucle getUserMedia — if(stale()) break
+      if (stale()) break;
+      // CAM-19 : capteur occupé → laisser le matériel se libérer avant le
+      // profil suivant (une seule pause par ouverture).
+      const hasNextProfile = profileIndex < profiles.length - 1;
+      if (lastError?.name === 'NotReadableError' && hasNextProfile && !hardwareReleaseWaited) {
+        hardwareReleaseWaited = true;
+        await delay(NOT_READABLE_RETRY_DELAY_MS);
+        if (stale()) break;
+      }
     }
+  }
+  if (!newStream) {
+    // Caméra fermée pendant les tentatives : ouverture annulée, pas une erreur.
+    if (stale()) return cancelledOpen();
+    throw lastError || new DOMException('Impossible d’ouvrir la caméra.', 'NotReadableError');
+  }
 
-    lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
-    applyMirror(); // effet miroir caméra frontale
-    applyCameraFit();
-    renderCameraIndicator();
+  // P0-3 : la caméra a pu être fermée pendant getUserMedia (permission
+  // lente, retour arrière). Le flux tout juste obtenu n'a plus de destinataire :
+  // on le coupe immédiatement et on ne touche à AUCUN état global.
+  if (stale()) {
+    stopStream(newStream);
+    return cancelledOpen();
+  }
 
-    return { mirror, fit: cameraFit, videoWidth: video.videoWidth || sourceWidth, videoHeight: video.videoHeight || sourceHeight };
-  })().finally(() => { openPromise = null; });
+  const track = newStream?.getVideoTracks?.()[0];
+  if (!track) {
+    stopStream(newStream);
+    throw new DOMException('Aucune piste vidéo disponible.', 'NotReadableError');
+  }
 
-  return openPromise;
+  const settings = (() => { try { return track.getSettings?.() || {}; } catch { return {}; } })();
+  sourceWidth = Number(settings.width) || video.videoWidth || 0;
+  sourceHeight = Number(settings.height) || video.videoHeight || 0;
+  cameraFit = resolveCameraFit(sourceWidth, sourceHeight);
+  const actualFacing = resolveFacing(track, useFacing);
+  let actualDeviceId = deviceId || null;
+  try { actualDeviceId = track.getSettings?.().deviceId || actualDeviceId; } catch { /* ignore */ }
+
+  // Le nouveau flux est prêt : seulement maintenant remplacer l'ancien.
+  // En cas d'échec de getUserMedia, l'utilisateur garde donc sa caméra active.
+  if (previousStream && previousStream !== newStream) stopStream(previousStream);
+  stream = newStream;
+  attachTrackLifecycle(track);
+  video.srcObject = stream;
+
+  mirror = opts.mirror !== undefined ? opts.mirror
+    : actualFacing === 'user';
+  facing = actualFacing;
+  currentDeviceId = actualDeviceId;
+  const knownIndex = cameras.findIndex((camera) => camera.deviceId && camera.deviceId === actualDeviceId);
+  if (knownIndex >= 0) cameraIndex = knownIndex;
+
+  // Reset zoom au champ le plus large (skill : caps.zoom.min)
+  try {
+    const caps = track.getCapabilities && track.getCapabilities();
+    if (caps && caps.zoom && caps.zoom.min !== undefined) {
+      await track.applyConstraints({ advanced: [{ zoom: caps.zoom.min }] });
+    }
+  } catch { /* zoom non supporté */ }
+  // P2-2 : stale manquant après zoom await track.applyConstraints
+  if (stale()) {
+    detachTrackLifecycle();
+    stopStream(newStream);
+    stream = null;
+    video.srcObject = null;
+    return cancelledOpen();
+  }
+
+  // Attendre les métadonnées / pouvoir lire (P1.E)
+  if (video.readyState < 1) {
+    await new Promise((resolve) => {
+      const onMeta = () => { video.removeEventListener('loadedmetadata', onMeta); resolve(); };
+      video.addEventListener('loadedmetadata', onMeta);
+      setTimeout(resolve, 1500); // timeout de sécurité (ne bloque jamais)
+    });
+  }
+  // P0-3 : ce await peut durer 1,5 s. Si la caméra a été fermée pendant ce
+  // temps, le flux qu'on vient d'attacher n'a plus de destinataire : le
+  // couper proprement plutôt que de laisser une piste active hors écran.
+  if (stale()) {
+    detachTrackLifecycle();
+    stopStream(newStream);
+    stream = null;
+    video.srcObject = null;
+    return cancelledOpen();
+  }
+  // Les settings disponibles avant loadedmetadata sont parfois vides. On
+  // relit donc la taille réelle juste avant d'appliquer le mode d'affichage.
+  try {
+    const liveSettings = track.getSettings?.() || {};
+    sourceWidth = Number(liveSettings.width) || video.videoWidth || sourceWidth;
+    sourceHeight = Number(liveSettings.height) || video.videoHeight || sourceHeight;
+  } catch { /* settings facultatifs */ }
+  cameraFit = resolveCameraFit(sourceWidth || video.videoWidth, sourceHeight || video.videoHeight);
+
+  // P1-4 : la mesure d'exposition PREND une frame décodée (drawImage →
+  // pixels). Sur de nombreux navigateurs, loadedmetadata ne garantit pas
+  // une frame exploitable : tout le probe retournait noir. On lance
+  // d'abord play(), puis on attend la première frame décodée (loadeddata /
+  // canplay / requestVideoFrameCallback) avec timeout annulable, AVANT de
+  // mesurer. Le tune n'est jamais bloquant et respecte stale().
+  try { const p = video.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ignore */ }
+
+  // Attendre la première frame décodée (pas seulement les métadonnées).
+  // readyState >= 2 (HAVE_CURRENT_DATA) → au moins une frame est là.
+  if (video.readyState < 2) {
+    await new Promise((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        try { video.removeEventListener('loadeddata', onData); } catch {}
+        try { video.removeEventListener('canplay', onData); } catch {}
+        try { video.cancelVideoFrameCallback?.(rVfcId); } catch {}
+        clearTimeout(timer);
+        resolve();
+      };
+      const onData = () => finish();
+      video.addEventListener('loadeddata', onData, { once: true });
+      video.addEventListener('canplay', onData, { once: true });
+      let rVfcId = null;
+      try {
+        if (typeof video.requestVideoFrameCallback === 'function') {
+          rVfcId = video.requestVideoFrameCallback(() => finish());
+        }
+      } catch { /* rVFC non disponible */ }
+      const timer = setTimeout(finish, 1200);
+      // Si on est en headless/fixture sans vraie frame, le timeout libère.
+    });
+  }
+  if (stale()) {
+    detachTrackLifecycle();
+    stopStream(newStream);
+    stream = null;
+    video.srcObject = null;
+    return cancelledOpen();
+  }
+
+  // P1-5 : ne corriger l'exposition que si la scène est vraiment sombre.
+  // Mesurée APRÈS play + première frame, sur la zone visible. Sans cette
+  // condition, on surexposerait les scènes déjà correctes.
+  try {
+    const probe = estimateLightLevel(currentVisibleView());
+    if (probe && probe.mean < 60) {
+      // P1-3 : tuneExposure peut hang (applyConstraints bloquant) → timeout 800 ms
+      await Promise.race([
+        tuneExposure(track, { target: probe.mean < 35 ? 1.2 : 0.7 }),
+        new Promise((r) => setTimeout(r, 800))
+      ]);
+    }
+  } catch { /* exposition non pilotable : sans conséquence */ }
+  if (stale()) {
+    // tuneExposure peut dépasser la fermeture → couper proprement.
+    detachTrackLifecycle();
+    stopStream(newStream);
+    stream = null;
+    video.srcObject = null;
+    return cancelledOpen();
+  }
+
+  lockPortrait(); // fenêtre caméra en portrait uniquement (CP-06)
+  applyMirror(); // effet miroir caméra frontale
+  applyCameraFit();
+  renderCameraIndicator();
+
+  return { mirror, fit: cameraFit, videoWidth: video.videoWidth || sourceWidth, videoHeight: video.videoHeight || sourceHeight };
+}
+
+/**
+ * CAM-07 : un flip raté a déjà coupé l'ancienne piste (deux flux simultanés
+ * sont refusés par de nombreux mobiles). On rouvre donc l'ancienne caméra ;
+ * si c'est impossible, on signale une interruption (dialogue « Caméra
+ * interrompue » : réessayer / abandonner) au lieu de laisser la session
+ * sans image. Lancé sans attente par nextCamera() pour que l'erreur du
+ * flip soit affichée tout de suite ; un flip ou une ouverture suivante
+ * attend naturellement cette ouverture (verrou openPromise).
+ */
+function restoreAfterFailedFlip(previous, generation) {
+  const hints = { facing: previous.facing };
+  if (previous.deviceId) hints.deviceId = previous.deviceId;
+  return openCamera(hints).catch(() => {
+    if (generation !== cameraGeneration) return; // caméra fermée entre-temps : rien à signaler
+    dispatchCameraEvent('ori-camera-interrupted', { reason: 'flip-failed' });
+  });
 }
 
 async function nextCamera() {
   // P1-1 : attendre la fin d'une ouverture en cours avant de stopper son flux.
   // Sans ce guard, un flip lancé pendant openCamera stoppait le nouveau stream (race).
-  if(openPromise) try{ await openPromise }catch{}
+  if (openPromise) try { await openPromise; } catch { /* ouverture précédente ratée */ }
   // P0 5.3 : un flip en cours → attendre sa résolution avant de relancer.
   // Sans ce guard, deux flips rapides ouvraient deux streams simultanément.
   if (flipPromise) return flipPromise;
   flipPromise = (async () => {
     const gen = cameraGeneration;
     if (cameras.length === 0) await listCameras();
+    const targetFacing = facing === 'user' ? 'environment' : 'user';
+    const previous = { facing, deviceId: currentDeviceId, cameraIndex };
+    let target;
     if (cameras.length > 1) {
-      const targetFacing = facing === 'user' ? 'environment' : 'user';
       const currentIndex = currentDeviceId
         ? cameras.findIndex((camera) => camera.deviceId === currentDeviceId)
         : -1;
@@ -529,38 +675,32 @@ async function nextCamera() {
         cameraIndex = (currentIndex >= 0 ? currentIndex : cameraIndex) + 1;
         cameraIndex %= cameras.length;
       }
-      // P0.2 : arrêter l'ancien flux AVANT d'ouvrir le nouveau. Sur mobile,
-      // deux streams simultanés provoquent NotReadableError sur de nombreux
-      // appareils (Android Chrome). On gèle la dernière frame, on détache et
-      // on arrête l'ancienne piste, puis on ouvre la cible.
-      // ÉTAPE 1 : délai de 250ms après track.stop() pour laisser le hardware
-      // Android libérer l'encodeur avant de relancer getUserMedia().
-      const previousStream = stream;
-      if (previousStream) {
-        detachTrackLifecycle();
-        stopStream(previousStream);
-        stream = null;
-      }
-      try {
-        if (previousStream) await new Promise((r) => setTimeout(r, 250));
-        if (gen !== cameraGeneration) return null;
-        await openCamera({ deviceId: cameras[cameraIndex].deviceId, facing: targetFacing });
-      } catch (error) {
-        throw error;
-      }
+      target = { deviceId: cameras[cameraIndex].deviceId, facing: targetFacing };
     } else {
       // Une seule caméra : bascule facingMode sans modifier l'état avant succès.
-      const targetFacing = facing === 'user' ? 'environment' : 'user';
-      const previousStream = stream;
-      if (previousStream) {
-        detachTrackLifecycle();
-        stopStream(previousStream);
-        stream = null;
-      }
-      if (previousStream) await new Promise((r) => setTimeout(r, 250));
-      if (gen !== cameraGeneration) return null;
-      await openCamera({ facing: targetFacing });
+      target = { facing: targetFacing };
     }
+    // P0.2 : arrêter l'ancien flux AVANT d'ouvrir le nouveau. Sur mobile,
+    // deux streams simultanés provoquent NotReadableError sur de nombreux
+    // appareils (Android Chrome). On détache et on arrête l'ancienne piste,
+    // puis on laisse le matériel libérer l'encodeur avant getUserMedia().
+    const previousStream = stream;
+    if (previousStream) {
+      detachTrackLifecycle();
+      stopStream(previousStream);
+      stream = null;
+      await delay(FLIP_RELEASE_DELAY_MS);
+    }
+    if (gen !== cameraGeneration) return null;
+    let result;
+    try {
+      result = await openCamera(target);
+    } catch (error) {
+      cameraIndex = previous.cameraIndex;
+      if (previousStream && gen === cameraGeneration) void restoreAfterFailedFlip(previous, gen);
+      throw error;
+    }
+    if (result?.cancelled) return null;
     return { mirror, facing, deviceId: currentDeviceId };
   })().finally(() => { flipPromise = null; });
   return flipPromise;
@@ -634,6 +774,9 @@ function cameraError(e) {
 const recording = {
   on: true,
   recorder: null,
+  // CAM-17 : jeton d'enregistrement, incrémenté à chaque startRec(). Un
+  // stopRec() tardif ne touche qu'à l'enregistrement qu'il a arrêté.
+  session: 0,
   chunks: [],
   lastBlob: null,
   lastUrl: null,
@@ -661,6 +804,11 @@ function pickMime() {
 }
 
 function startRec(audioStream) {
+  // CAM-17 / MOD-18 : dès l'entrée, plus aucun blob de la session précédente
+  // ne doit pouvoir être partagé — même si l'enregistrement est désactivé ou
+  // impossible (MediaRecorder absent) pour cette nouvelle session.
+  recording.lastBlob = null;
+  recording.session++;
   recording.on = getSettings().recordReplay !== false;
   // Pas de garde sur video.videoWidth : sous charge, les métadonnées peuvent
   // ne pas être prêtes au moment du start alors que la caméra est ouverte —
@@ -688,8 +836,10 @@ function startRec(audioStream) {
     }
     recording.canvas.width = 540;
     recording.canvas.height = 960; // 9:16 portrait
-    recording.chunks = [];
-    recording.lastBlob = null; // pas de vidéo périmée à partager si l'enregistrement échoue
+    // Tableau propre à CET enregistrement : un dataavailable tardif de
+    // l'enregistreur précédent ne peut pas polluer la session suivante.
+    const chunks = [];
+    recording.chunks = chunks;
     recording.audioTrackCount = 0;
     recording.audioIncluded = false;
     const s = recording.canvas.captureStream(30);
@@ -708,7 +858,7 @@ function startRec(audioStream) {
       mimeType: pickMime(),
       videoBitsPerSecond: 3_500_000
     });
-    recording.recorder.ondataavailable = (e) => e.data.size && recording.chunks.push(e.data);
+    recording.recorder.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
     recording.recorder.onstop = () => {};
     recording.recorder.start(250);
     return { started: true, audioTracks: recording.audioTrackCount, audioIncluded: recording.audioIncluded };
@@ -723,11 +873,15 @@ function startRec(audioStream) {
 
 /* paintRec : appelé à chaque frame du run — dessine vidéo + squelette + score + timer.
    La vidéo, le squelette et les ancres partagent le MÊME transform de surface
-   (cover 540×960, source = dimensions vidéo réelle).
+   (surface 540×960, fit = cameraFit — toujours CONTAIN depuis P4-0 : le corps
+   entier reste visible, bandes noires éventuelles ; source = dimensions
+   vidéo réelles).
    P0-6 : `label` est paramétrable (le libellé « FA'ARAPU » était en dur pour
    TOUS les modes → replay Fun/Rythmé mal étiquetés).
-   ÉTAPE 3 : si facingMode === 'user', on applique le miroir sur le canvas
-   d'enregistrement pour que le replay reflète l'UX live (miroir CSS scaleX(-1))
+   CAM-17 : le miroir du replay suit la MÊME variable `mirror` que l'aperçu
+   live (applyMirror), et non `facing === 'user'` : une caméra frontale
+   ouverte avec { mirror: false } n'est pas inversée à l'écran, son replay
+   ne doit pas l'être non plus.
    */
 let lastLandmarks = null;
 function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU" }) {
@@ -741,15 +895,15 @@ function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU"
   ctx.fillStyle = '#0A0A0A';
   ctx.fillRect(0, 0, W, H);
 
-  // ÉTAPE 3 : miroir sur le canvas d'enregistrement si caméra frontale
-  const isFrontal = facing === 'user';
-  if (isFrontal) {
+  // Miroir du replay = miroir de l'aperçu live (CAM-17).
+  const mirrored = mirror;
+  if (mirrored) {
     ctx.save();
     ctx.scale(-1, 1);
     ctx.translate(-W, 0);
   }
 
-  // Transform unique pour la surface d'enregistrement (cover = remplit sans barres)
+  // Transform unique pour la surface d'enregistrement (même fit que l'aperçu)
   const tf = computeVideoTransform({
     sourceWidth: video.videoWidth,
     sourceHeight: video.videoHeight,
@@ -768,7 +922,7 @@ function paintRec({ landmarks, count, startAt, duration, fps, label = "FA'ARAPU"
     drawSkeleton(ctx, landmarks, tf, { isCalibrating: false });
   }
 
-  if (isFrontal) {
+  if (mirrored) {
     ctx.restore();
   }
 
@@ -909,6 +1063,9 @@ function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
   ctx.restore();
 }
 
+// Décalage vertical du badge d'écart au-dessus de la tête du fantôme (px CSS).
+const GHOST_BADGE_OFFSET_Y = 18;
+
 /**
  * Dessine la silhouette fantôme holographique néon (Mode Ghost de record)
  */
@@ -990,7 +1147,16 @@ function drawGhostSkeleton(ctx, lm, tfOrBox, opts = {}) {
     ctx.fillStyle = badgeColor;
     ctx.shadowColor = badgeColor;
     ctx.shadowBlur = 6;
-    ctx.fillText(badgeText, nose.x, nose.y - 18);
+    // CAM-16 : le canvas d'overlay est retourné par CSS (scaleX(-1)) en
+    // caméra frontale. On contre-retourne le contexte autour du point
+    // d'ancrage pour que le texte reste lisible ; la position ne change pas.
+    // `mirroredDisplay` permet à l'appelant de préciser l'état réel du canvas.
+    const displayMirrored = opts.mirroredDisplay ?? mirror;
+    ctx.save();
+    ctx.translate(nose.x, nose.y - GHOST_BADGE_OFFSET_Y);
+    if (displayMirrored) ctx.scale(-1, 1);
+    ctx.fillText(badgeText, 0, 0);
+    ctx.restore();
   }
 
   ctx.restore();
@@ -998,38 +1164,57 @@ function drawGhostSkeleton(ctx, lm, tfOrBox, opts = {}) {
 
 
 let stopPromise = null; // P0.5.1 : stopRec idempotent — tous les appels partagent la même promesse
+let stopPromiseSession = -1; // CAM-17 : enregistrement auquel appartient stopPromise
 
 function stopRec() {
-  if (stopPromise) return stopPromise; // appels simultanés → même promesse
+  // Appels simultanés pour le même enregistrement → même promesse. Un arrêt
+  // encore en vol d'un enregistrement PRÉCÉDENT n'est jamais renvoyé.
+  if (stopPromise && stopPromiseSession === recording.session) return stopPromise;
+  const session = recording.session;
+  const track = (promise) => {
+    stopPromise = promise;
+    stopPromiseSession = session;
+    promise.finally(() => { if (stopPromise === promise) stopPromise = null; });
+    return promise;
+  };
   if (!recording.recorder || recording.recorder.state === 'inactive') {
     releaseCaptureStream();
-    stopPromise = Promise.resolve(recording.lastBlob || null);
-    stopPromise.finally(() => { stopPromise = null; });
-    return stopPromise;
+    return track(Promise.resolve(recording.lastBlob || null));
   }
 
+  // CAM-17 : tout ce que done() touche est capturé MAINTENANT. Si une
+  // nouvelle session démarre (startRec) avant l'arrivée de onstop, l'arrêt
+  // tardif ne doit ni vider ses morceaux, ni couper son flux de capture, ni
+  // écraser son lastBlob.
   const recorder = recording.recorder;
+  const chunks = recording.chunks;
+  const captureStream = recording.captureStream;
+  const isCurrent = () => recording.session === session;
+  const buildBlob = () => new Blob(chunks, { type: recorder?.mimeType || 'video/webm' });
   let safety = null;
 
-  stopPromise = new Promise((resolve) => {
+  return track(new Promise((resolve) => {
     let settled = false;
     const done = (blob) => {
       if (settled) return;
       settled = true;
       if (recording.recorder === recorder) recording.recorder = null;
-      releaseCaptureStream();
+      stopStream(captureStream);
+      if (recording.captureStream === captureStream) recording.captureStream = null;
       if (safety) clearTimeout(safety);
-      recording.lastBlob = blob;
-      // P4 : le blob fusionné porte déjà les données — les morceaux bruts ne
-      // servent plus. Les libérer ici évite de garder ~Mo de chunks en RAM
-      // entre deux sessions (ils n'étaient vidés qu'au startRec suivant).
-      recording.chunks = [];
+      if (isCurrent()) {
+        recording.lastBlob = blob;
+        // P4 : le blob fusionné porte déjà les données — les morceaux bruts ne
+        // servent plus. Les libérer ici évite de garder ~Mo de chunks en RAM
+        // entre deux sessions (ils n'étaient vidés qu'au startRec suivant).
+        recording.chunks = [];
+      }
       resolve(blob);
     };
 
     // Garantir une sortie même si l'événement onstop ne vient jamais (timeout)
     safety = setTimeout(() => {
-      done(recording.chunks.length ? new Blob(recording.chunks, { type: recorder?.mimeType || 'video/webm' }) : null);
+      done(chunks.length ? buildBlob() : null);
     }, 1500);
     // N'écrase JAMAIS un onstop déjà détenu : ici c'est le premier/unique appel
     recorder.onstop = () => {
@@ -1037,23 +1222,18 @@ function stopRec() {
       // onstop, surtout avec captureStream(). Laisser la file d'événements se
       // vider évite de fabriquer un blob vide ou tronqué.
       setTimeout(() => {
-        const b = new Blob(recording.chunks, { type: recorder.mimeType || 'video/webm' });
+        const b = buildBlob();
         done(b.size > 0 ? b : null);
       }, 50);
     };
-    recorder.onerror = () => done(recording.lastBlob || null);
+    recorder.onerror = () => done(isCurrent() ? recording.lastBlob || null : null);
     try {
       if (typeof recorder.requestData === 'function') recorder.requestData();
       recorder.stop();
     } catch {
-      recording.recorder = null;
-      releaseCaptureStream();
-      if (safety) clearTimeout(safety);
-      resolve(recording.lastBlob || null);
+      done(isCurrent() ? recording.lastBlob || null : null);
     }
-  });
-  stopPromise.finally(() => { stopPromise = null; });
-  return stopPromise;
+  }));
 }
 
 /** Libère la référence transitoire du dernier blob enregistré et les morceaux
@@ -1146,8 +1326,8 @@ async function tuneExposure(track, { target = 0.7 } = {}) {
 function currentVisibleView() {
   const host = video.parentElement;
   if (!host || typeof host.getBoundingClientRect !== 'function') return null;
-  const box = host.getBoundingClientRect();
-  if (!(box.width > 0) || !(box.height > 0)) return null;
+  const box = hostBox(host); // CAM-14 : mesure en cache, pas de reflow par frame
+  if (!box) return null;
   const sourceWidthNow = video.videoWidth || sourceWidth;
   const sourceHeightNow = video.videoHeight || sourceHeight;
   if (!(sourceWidthNow > 0) || !(sourceHeightNow > 0)) return null;

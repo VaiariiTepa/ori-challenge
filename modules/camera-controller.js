@@ -212,15 +212,26 @@ function formatError(error) {
   return `${info.title} — ${info.text}`;
 }
 
-async function resumeCameraAfterInterruption() {
-  if (!video.srcObject) return false;
-  const track = video.srcObject.getVideoTracks?.()[0];
-  if (track?.readyState === 'ended') {
+/**
+ * Relance la caméra après une interruption.
+ * - piste terminée → réouverture sur la même caméra ;
+ * - `reopenIfMissing` (bouton « Réessayer » du dialogue caméra) : s'il n'y a
+ *   plus de flux du tout (flip raté puis restauration impossible, CAM-07),
+ *   on rouvre la dernière caméra connue au lieu d'échouer d'office.
+ * I2 : une ouverture annulée ({ cancelled: true }, caméra fermée entre-temps)
+ * n'est pas une réussite.
+ */
+async function resumeCameraAfterInterruption({ reopenIfMissing = false } = {}) {
+  const reopen = async () => {
+    const cam = getCameraState();
     try {
-      await openCamera({ deviceId: getCameraState().deviceId || undefined, facing: getCameraState().facing });
-      return true;
+      const result = await openCamera({ deviceId: cam.deviceId || undefined, facing: cam.facing });
+      return !result?.cancelled && Boolean(video.srcObject);
     } catch { return false; }
-  }
+  };
+  if (!video.srcObject) return reopenIfMissing ? reopen() : false;
+  const track = video.srcObject.getVideoTracks?.()[0];
+  if (track?.readyState === 'ended') return reopen();
   try {
     const play = video.play();
     if (play?.catch) await play.catch(() => {});

@@ -32,9 +32,8 @@ export function attachVideo(videoEl, overlayEl) {
 /**
  * Affiche la caméra live sur le stage du run (prévisualisation pendant la
  * session). Le Challenge y monte aussi l'overlay (drawOverlay), pas Fun/Rythmé.
- * P2-4 : si openCamera a retourné {cancelled:true} (stale), l'appelant doit garder
- * `if (res?.cancelled) return` avant cet attach — hors périmètre Groupe B (challenge/fun/rythme
- * non modifiés), return `cancelled:true` déjà géré côté video.js openCamera.
+ * Contrat I2 : si openCamera a résolu {cancelled:true} (caméra fermée pendant
+ * l'ouverture), l'appelant teste `if (res?.cancelled) return` AVANT cet attach.
  */
 export function attachVideoToStage(videoEl, overlayEl, { withOverlay = false } = {}) {
   const stage = document.querySelector('#run-stage');
@@ -88,14 +87,41 @@ export function setupMagicLive(enabled) {
 /* ---------- Boucle de calibration (rVFC/RAF) ---------- */
 
 /**
+ * CAM-04 / MOD-10 : une seule boucle rVFC/RAF par objet `handles`.
+ * Relancer une boucle déjà active (reprise après pause, recalibration) en
+ * créait une seconde qui tournait en parallèle — ticks doublés, détection
+ * et comptage deux fois par frame. Chaque démarrage annule la frame
+ * programmée et prend un nouvel identifiant de boucle (`handles.loopId`) :
+ * une étape de l'ancienne boucle déjà en cours d'exécution ne se
+ * reprogramme plus. Ne touche jamais au watchdog (startWatchdog/stopRunLoop).
+ */
+function cancelScheduledFrame(handles) {
+  if (handles.vfc != null && typeof video.cancelVideoFrameCallback === 'function') {
+    try { video.cancelVideoFrameCallback(handles.vfc); } catch { /* handle périmé */ }
+  }
+  if (handles.raf != null) cancelAnimationFrame(handles.raf);
+  handles.vfc = handles.raf = null;
+}
+
+/** Annule la boucle courante et réserve un nouvel identifiant de boucle. */
+function claimLoop(handles) {
+  cancelScheduledFrame(handles);
+  handles.loopId = (handles.loopId || 0) + 1;
+  return handles.loopId;
+}
+
+/**
  * Lance la boucle de calibration. tick(t) est appelé à chaque frame tant que
  * isActive() renvoie true (phase 'learning'/'done') — handles = { vfc, raf }.
  */
 export function startCalLoop(tick, isActive, handles) {
+  const loopId = claimLoop(handles); // CAM-04 : jamais deux boucles en parallèle
   // P2-3 : détection rVFC fragile `in HTMLVideoElement.prototype` → unification `typeof video.requestVideoFrameCallback==='function'`
   const use = typeof video.requestVideoFrameCallback==='function';
   const step = (t) => {
+    if (handles.loopId !== loopId) return; // boucle remplacée ou arrêtée
     tick(t);
+    if (handles.loopId !== loopId) return; // relancée/arrêtée pendant le tick
     if (isActive()) {
       if (use) handles.vfc = video.requestVideoFrameCallback(step);
       else handles.raf = requestAnimationFrame(step);
@@ -107,18 +133,26 @@ export function startCalLoop(tick, isActive, handles) {
 
 /** Coupe la boucle de calibration (rVFC + RAF). */
 export function stopCalLoop(handles) {
-  if (handles.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(handles.vfc);
-  if (handles.raf) cancelAnimationFrame(handles.raf);
-  handles.vfc = handles.raf = null;
+  claimLoop(handles);
 }
 
 /* ---------- Countdown (P0 5.2 : annulable) ---------- */
+
+const COUNTDOWN_STEP_MS = 800;
+const COUNTDOWN_GO_MS = 500;
+// I3 : pendant une pause de visibilité, le compte à rebours ne progresse pas ;
+// il vérifie à cette fréquence si la session a repris.
+const COUNTDOWN_PAUSE_POLL_MS = 200;
 
 /**
  * Compte à rebours 3/2/1/GO. Annulable : un Back/retour (ou une recalibration)
  * pendant 3/2/1/GO ne lance JAMAIS le run — chaque tick vérifie tokenRef + mode
  * + écran courant. tokenRef = { value } : incrémenté par l'appelant pour invalider.
  * onGo() est appelé après GO si le countdown est toujours vivant.
+ *
+ * I3 / AUD-03 : tant que isVisibilityPaused() est vrai (application en
+ * arrière-plan, paysage), le compte à rebours est gelé : ni chiffre suivant,
+ * ni earcon, ni onGo. Il reprend là où il en était au retour.
  */
 export function startCountdown({ mode, onGo, tokenRef }) {
   const nums = ['3', '2', '1'];
@@ -130,8 +164,14 @@ export function startCountdown({ mode, onGo, tokenRef }) {
     token === tokenRef.value &&
     state.get().selectedMode === mode &&
     router.current === 'countdown';
+  const go = () => {
+    if (!alive()) return;
+    if (isVisibilityPaused()) { setTimeout(go, COUNTDOWN_PAUSE_POLL_MS); return; }
+    onGo();
+  };
   const tick = () => {
     if (!alive()) return;
+    if (isVisibilityPaused()) { setTimeout(tick, COUNTDOWN_PAUSE_POLL_MS); return; }
     if (i < nums.length) {
       el.textContent = nums[i];
       el.classList.remove('count-pop');
@@ -139,12 +179,12 @@ export function startCountdown({ mode, onGo, tokenRef }) {
       el.classList.add('count-pop');
       earcon(i === 2 ? 'toere-high' : 'toere');
       i++;
-      setTimeout(tick, 800);
+      setTimeout(tick, COUNTDOWN_STEP_MS);
     } else {
       el.textContent = 'GO!';
       el.classList.add('count-go');
       earcon('pahu');
-      setTimeout(() => { if (alive()) onGo(); }, 500);
+      setTimeout(go, COUNTDOWN_GO_MS);
     }
   };
   tick();
@@ -158,12 +198,14 @@ export function startCountdown({ mode, onGo, tokenRef }) {
  * handles = { vfc, raf } (objet d'état du mode).
  */
 export function startRunLoop({ tick, isRunning, handles }) {
+  const loopId = claimLoop(handles); // CAM-04 : jamais deux boucles en parallèle (watchdog intact)
   // P2-3 : idem — unification rVFC
   const use = typeof video.requestVideoFrameCallback==='function';
   const step = (t) => {
+    if (handles.loopId !== loopId) return; // boucle remplacée ou arrêtée
     if (!isRunning() || isVisibilityPaused()) return; // fin coupée ou pause arrière-plan
     tick(t);
-    if (!isRunning()) return;           // fin lancée pendant le tick → stop NET
+    if (!isRunning() || handles.loopId !== loopId) return; // fin lancée / boucle relancée pendant le tick → stop NET
     if (use) handles.vfc = video.requestVideoFrameCallback(step);
     else handles.raf = requestAnimationFrame(step);
   };
@@ -173,10 +215,8 @@ export function startRunLoop({ tick, isRunning, handles }) {
 
 /** Coupe la boucle de run (rVFC + RAF) et le watchdog éventuel. */
 export function stopRunLoop(handles, watchdogRef = null) {
-  if (handles.vfc && video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(handles.vfc);
-  if (handles.raf) cancelAnimationFrame(handles.raf);
+  claimLoop(handles);
   if (watchdogRef?.id) { clearInterval(watchdogRef.id); watchdogRef.id = null; }
-  handles.vfc = handles.raf = null;
 }
 
 /**

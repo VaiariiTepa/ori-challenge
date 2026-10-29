@@ -6,10 +6,54 @@
    La caméra a un identifiant : flip/facing différent → la
    calibration est marquée revalider (invalidations documentées).
    ============================================================ */
-import { getCalibration, saveCalibration } from './storage.js';
+import { getCalibration, saveCalibration, getSettings } from './storage.js';
 
 export const CAL_SCHEMA_VERSION = 2;
 export const VALIDITY_MS = null; // null = pas d'expiration temporelle (fixe)
+
+/* ---------- CAM-12 : version du modèle de pose ----------
+   L'amplitude calibrée dépend du modèle qui produit les landmarks (lite et
+   full n'ont ni le même bruit ni la même stabilité). Une calibration porte
+   donc la version du modèle RÉELLEMENT chargé, publiée par modes.js via
+   setActiveModelVersion() (calibration.js ne dépend pas de modes.js, qui
+   embarque MediaPipe). Une calibration sans modelVersion date d'avant ce
+   champ : elle a été faite avec le seul modèle d'alors, lite. */
+export const DEFAULT_MODEL_VERSION = 'pose_landmarker_lite';
+
+/** 'lite' | 'full' → identifiant de version stocké dans la calibration. */
+export function modelVersionForId(id) {
+  return id === 'full' ? 'pose_landmarker_full' : DEFAULT_MODEL_VERSION;
+}
+
+let activeModelVersionValue = null;
+
+/** Publié par modes.js au chargement du modèle (null au déchargement). */
+export function setActiveModelVersion(version) {
+  activeModelVersionValue = typeof version === 'string' && version ? version : null;
+}
+
+/** Modèle chargé ; à défaut, celui que le prochain chargement utilisera (réglage). */
+export function activeModelVersion() {
+  if (activeModelVersionValue) return activeModelVersionValue;
+  try { return modelVersionForId(getSettings().poseModel); } catch { return DEFAULT_MODEL_VERSION; }
+}
+
+/* CAM-18 : constantes du résumé robuste (médiane / MAD). */
+const MAD_TOLERANCE_FACTOR = 3.5;
+const MEDIAN_TOLERANCE_RATIO = 0.18;
+// Plancher de la MAD relatif à la médiane : avec 3 cycles dont 2 égaux, la
+// MAD vaut 0 et la tolérance tombait à 18 % — le 3e cycle, pourtant cohérent,
+// était rejeté et la calibration échouait. Le plancher (10 % de la médiane →
+// tolérance ≥ 35 %) reste sous la dispersion maximale admise (45 %), qui
+// continue de refuser les séries réellement incohérentes.
+const MAD_FLOOR_RATIO = 0.1;
+
+/** Médiane vraie : moyenne des deux valeurs centrales quand le nombre est pair. */
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
 
 /**
  * Résume 3 à 5 mouvements de calibration sans laisser un mouvement parasite
@@ -21,8 +65,9 @@ export function summarizeCalibrationCycles(cycles, {
   minAmplitude = 0.025,
   maxRelativeSpread = 0.45
 } = {}) {
+  // CAM-18 : cycles null / non objets / amplitude non finie ignorés.
   const candidates = (Array.isArray(cycles) ? cycles : [])
-    .filter((cycle) => cycle?.valid !== false)
+    .filter((cycle) => cycle && typeof cycle === 'object' && cycle.valid !== false)
     .map((cycle) => ({ ...cycle, amp: Number(cycle.amp) }))
     .filter((cycle) => Number.isFinite(cycle.amp) && cycle.amp >= minAmplitude);
   if (candidates.length < minAccepted) {
@@ -30,29 +75,31 @@ export function summarizeCalibrationCycles(cycles, {
   }
 
   const sorted = [...candidates].sort((a, b) => a.amp - b.amp);
-  const median = sorted[Math.floor(sorted.length / 2)].amp;
-  const deviations = sorted.map((cycle) => Math.abs(cycle.amp - median)).sort((a, b) => a - b);
-  const mad = deviations[Math.floor(deviations.length / 2)] || 0.000001;
-  const tolerance = Math.max(median * 0.18, mad * 3.5);
-  const accepted = sorted.filter((cycle) => Math.abs(cycle.amp - median) <= tolerance);
+  const center = median(sorted.map((cycle) => cycle.amp));
+  const mad = Math.max(
+    median(sorted.map((cycle) => Math.abs(cycle.amp - center))),
+    center * MAD_FLOOR_RATIO
+  );
+  const tolerance = Math.max(center * MEDIAN_TOLERANCE_RATIO, mad * MAD_TOLERANCE_FACTOR);
+  const accepted = sorted.filter((cycle) => Math.abs(cycle.amp - center) <= tolerance);
   const rejected = sorted.length - accepted.length;
   if (accepted.length < minAccepted) {
-    return { ok: false, reason: 'outliers', amplitude: median, quality: 0, rejected, accepted };
+    return { ok: false, reason: 'outliers', amplitude: center, quality: 0, rejected, accepted };
   }
 
   const values = accepted.map((cycle) => cycle.amp);
   const min = Math.min(...values);
   const max = Math.max(...values);
-  const relativeSpread = (max - min) / Math.max(median, minAmplitude);
+  const relativeSpread = (max - min) / Math.max(center, minAmplitude);
   if (relativeSpread > maxRelativeSpread) {
-    return { ok: false, reason: 'dispersion', amplitude: median, quality: 0, rejected, accepted, relativeSpread };
+    return { ok: false, reason: 'dispersion', amplitude: center, quality: 0, rejected, accepted, relativeSpread };
   }
 
   const confidence = accepted.reduce((sum, cycle) => sum + Math.max(0, Math.min(1, Number(cycle.conf) || 0)), 0) / accepted.length;
   const consistency = Math.max(0, 1 - relativeSpread / maxRelativeSpread);
   return {
     ok: true,
-    amplitude: accepted.map((cycle) => cycle.amp).sort((a, b) => a - b)[Math.floor(accepted.length / 2)],
+    amplitude: median(values),
     quality: Math.max(0, Math.min(1, confidence * 0.65 + consistency * 0.35)),
     rejected,
     accepted,
@@ -160,9 +207,13 @@ export function isCalibrationValidForCamera(cal, cam) {
  * Quand la caméra n'a jamais été ouverte dans cette session (videoWidth 0),
  * on compare au minimum le facingMode connu (pas de fausse revalidation à
  * froid), et une calibration sans facingMode (ancienne) est admise.
+ * CAM-12 : une calibration faite avec un autre modèle de pose (lite ↔ full)
+ * doit être refaite. `modelVersion` absent = calibration antérieure au champ,
+ * donc faite en lite : elle reste valide tant que le modèle actif est lite.
  */
-export function needsRecalibration(cal, cam) {
+export function needsRecalibration(cal, cam, modelVersion = activeModelVersion()) {
   if (!cal) return true; // jamais calibré → calibration obligatoire
+  if ((cal.modelVersion || DEFAULT_MODEL_VERSION) !== (modelVersion || DEFAULT_MODEL_VERSION)) return true;
   if (!cam || !cam.facing) return false; // caméra inconnue → on ne bloque pas
   // P1-05 : même quand videoWidth==0, un changement de périphérique physique doit invalider
   if (cal.deviceId && cam.deviceId && cal.deviceId !== cam.deviceId) return true;
@@ -191,7 +242,8 @@ export function calibrationFromCounter(counter, cam, summary = null) {
     deviceId: cam.deviceId || null,
     videoWidth: cam.videoWidth,
     videoHeight: cam.videoHeight,
-    modelVersion: 'pose_landmarker_lite'
+    // CAM-12 : modèle réellement chargé (publié par modes.js), plus de valeur en dur.
+    modelVersion: activeModelVersion()
   };
 }
 

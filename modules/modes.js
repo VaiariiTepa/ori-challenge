@@ -21,8 +21,9 @@ import { video } from './video.js';
 import { getSettings } from './storage.js';
 import { scheduler } from './pose-scheduler.js';
 import { PoseState } from './pose-state.js';
-import { PoseWorkerClient } from './pose-worker-client.js';
+import { PoseWorkerClient, installNetworkGuard } from './pose-worker-client.js';
 import { setEngineStatus } from './camera-controller.js';
+import { setActiveModelVersion, modelVersionForId } from './calibration.js';
 
 // Base absolue dérivée d'import.meta.url : insensible au chemin de déploiement
 // (résolue contre modules/modes.js, pas contre la page — un chemin relatif
@@ -88,6 +89,7 @@ export class OneEuro {
    Classe exportée en plus de l'instance : elle est pure (pas de DOM, pas de
    caméra, pas de MediaPipe) et sert de banc de test sur signal synthétique
    (tests/test-counter-synth.js). Ne pas la faire dépendre de l'environnement. */
+const NEVER_HIT_T = -1e9; // sentinelle « aucun passage compté » pour Counter.last
 export class Counter {
   constructor() {
     this.calAmp = 0.05;
@@ -102,7 +104,7 @@ export class Counter {
     this.lp = null;
     this.lpT = null;
     this.armed = false;
-    this.last = -1e9;
+    this.last = NEVER_HIT_T;
     this.cycles = [];
     this.marks = [];
     this.t0 = null;
@@ -115,6 +117,28 @@ export class Counter {
   }
   setCalibration(amp) {
     this.calAmp = Math.max(0.025, Math.min(0.16, amp));
+  }
+  /**
+   * I1 / MOD-09 : décale toutes les références temporelles internes de
+   * `deltaMs` (durée d'une pause de visibilité). Après la reprise, les
+   * horodatages rVFC ont sauté de `deltaMs` : sans ce décalage, la pause
+   * comptait dans la durée (cadence moyenne faussée), vidait d'un coup les
+   * fenêtres glissantes et faussait l'intervalle du premier cycle repris.
+   * Décalés, l'historique et les filtres voient une session continue.
+   */
+  shiftClock(deltaMs) {
+    const delta = Number(deltaMs);
+    if (!Number.isFinite(delta) || delta === 0) return;
+    if (this.t0 !== null) this.t0 += delta;
+    if (this.lpT !== null) this.lpT += delta;
+    if (this.last > NEVER_HIT_T) this.last += delta;
+    for (const filter of [this.a, this.b]) {
+      if (filter && filter.t !== null) filter.t += delta;
+    }
+    for (const list of [this.mean, this.buf, this.vis, this.cycles]) {
+      for (const sample of list) sample.t += delta;
+    }
+    this.marks = this.marks.map((t) => t + delta);
   }
   push(t, sa, sb, vis, learning = false) {
     // P1-02 : t0 ancré sur la même horloge que t (performance.now via rVFC), jamais Date.now
@@ -230,6 +254,15 @@ let modelReady = false;
 let lastLandmarks = null;
 let lastWLandmarks = null; // worldLandmarks de la dernière pose (rendu/angle)
 let workerClient = null;
+// CAM-10 : client Worker en cours de démarrage (avant `ready`). stopDetection()
+// doit pouvoir l'arrêter : sinon il deviendrait workerClient APRÈS la
+// fermeture de la caméra (Worker orphelin) ou la promesse resterait pendante.
+let pendingClient = null;
+// Génération de chargement : incrémentée par stopDetection(). Un chargement
+// commencé avant est périmé : il libère ce qu'il a créé et se résout à null.
+let loadGeneration = 0;
+// CAM-12 : identifiant ('lite' | 'full') du modèle réellement chargé.
+let loadedModelId = null;
 const poseState = new PoseState({ maxAgeMs: 400 });
 let poseBackend = 'none';
 let loadPromise = null; // P2.F : une seule promesse de chargement (anti-concurrent)
@@ -240,7 +273,10 @@ let workerErrorsInSession = 0; // compteur d'erreurs worker (circuit breaker)
 // (le temps que le worker chauffe) : seuls des timeouts répétés sans le
 // moindre résultat signifient que le worker est réellement muet.
 let consecutiveTimeouts = 0;
-const WORKER_TIMEOUT_BEFORE_FALLBACK = 8; // ≈ 2 s à 4 Hz effectif
+// CAM-09 : chaque timeout est suivi d'une attente d'expiration de même durée
+// (le client n'empile pas de frames) — 8 timeouts consécutifs ≈ 4 s au
+// minimum (timeout plancher 250 ms), davantage si le timeout s'est adapté.
+const WORKER_TIMEOUT_BEFORE_FALLBACK = 8;
 // P0-2 : après un échec worker, ne plus retenter le worker dans la même
 // session ; et ne tenter le repli principal qu'une seule fois.
 let preferMainThread = false;
@@ -250,12 +286,14 @@ let mainFallbackTried = false;
 // on tolère 1 miss, on invalide seulement après 2 échecs consécutifs.
 let consecutiveEmptyResults = 0;
 
+const clockNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+
 /**
  * Détection via worker : envoi throttlé + lecture de l'état découplé.
  * @returns {{landmarks: any, worldLandmarks: any, cached: boolean}|null}
  */
 function detectWithWorker(timestamp) {
-  const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
+  const now = timestamp ?? clockNow();
   // §6.1 : le cap Hz s'applique AUSSI au chemin worker. Sans lui,
   // createImageBitmap + postMessage partent à CHAQUE frame vidéo (~30 Hz+),
   // saturant le main thread (décodage bitmap) et le worker. canInfer limite à
@@ -274,6 +312,8 @@ function detectWithWorker(timestamp) {
       result.then((sent) => {
         if (!sent) scheduler.endInference(now);
       }).catch(() => scheduler.endInference(now));
+    } else {
+      scheduler.endInference(now);
     }
   }
   const peeked = poseState.peek(now);
@@ -289,35 +329,66 @@ function detectWithWorker(timestamp) {
   return peeked ? { ...peeked.result, cached: peeked.cached } : null;
 }
 
+/** Oublie la pose courante et libère le verrou d'inférence (pose périmée). */
+function resetPoseTracking() {
+  lastLandmarks = null;
+  lastWLandmarks = null;
+  consecutiveEmptyResults = 0;
+  poseState.clear();
+  scheduler.reset();
+}
+
 function stopDetection() {
+  // Tout chargement en vol devient périmé (il libérera ce qu'il crée).
+  loadGeneration++;
+  // CAM-10 : un Worker en cours de démarrage est arrêté ; son start() rejette.
+  try { pendingClient?.stop(); } catch { /* déjà arrêté */ }
+  pendingClient = null;
   workerClient?.stop();
   workerClient = null;
+  // CAM-02 : libérer le graphe WASM/WebGL du landmarker principal au lieu de
+  // l'abandonner au ramasse-miettes (qui ne libère pas la mémoire WASM).
+  try { landmarker?.close?.(); } catch { /* fermeture best effort */ }
   landmarker = null;
+  modelReady = false;
+  loadedModelId = null;
+  setActiveModelVersion(null);
   // Reset du gate de chargement : sans ça, loadModel() retourne la promesse
   // résolue périmée, la 2e session démarre avec workerClient/landmarker=null
   // et detect() ne renvoie que null (« Analyse inactive »).
   loadPromise = null;
-  lastLandmarks = null;
-  lastWLandmarks = null;
-  poseState.clear();
-  scheduler.reset();
+  resetPoseTracking();
   poseBackend = 'none';
   backendState = 'starting';
   workerErrorsInSession = 0;
   // P0-1/P0-2 : la caméra est fermée, la prochaine session repart d'une page
   // blanche — le worker peut être retenté même s'il avait échoué avant.
   consecutiveTimeouts = 0;
-  consecutiveEmptyResults = 0;
   preferMainThread = false;
   mainFallbackTried = false;
 }
 
-/** Modèle effectivement utilisé, d'après le réglage « Qualité d'analyse ». */
-export function currentModelUrl() {
+/**
+ * CAM-12 : identifiant du modèle de pose ('lite' | 'full'). C'est celui
+ * réellement chargé s'il y en a un ; sinon celui que le prochain chargement
+ * utilisera (réglage « Qualité d'analyse »).
+ */
+export function currentModelId() {
+  if (loadedModelId) return loadedModelId;
   try {
     const wanted = getSettings().poseModel;
-    return MODELS[wanted] || MODELS.lite;
-  } catch { return MODELS.lite; }
+    return MODELS[wanted] ? wanted : 'lite';
+  } catch { return 'lite'; }
+}
+
+/** Modèle effectivement utilisé, d'après le réglage « Qualité d'analyse ». */
+export function currentModelUrl() {
+  return MODELS[currentModelId()] || MODELS.lite;
+}
+
+function markModelLoaded(modelId) {
+  loadedModelId = modelId;
+  setActiveModelVersion(modelVersionForId(modelId));
 }
 
 /**
@@ -335,7 +406,7 @@ async function fallbackToMainThread(client, cause) {
   // P0-01/P0-02 : déverrouiller le scheduler AVANT tout fallback. Sans cet
   // endInference, un frame-error synchrone laisse inferenceInFlight=true et
   // bloque toute future inférence (deadlock). Idempotent si déjà libéré.
-  try { scheduler.endInference(performance && performance.now ? performance.now() : Date.now()); } catch { /* scheduler absent en test */ }
+  try { scheduler.endInference(clockNow()); } catch { /* scheduler absent en test */ }
   // Une seule tentative par session : sans ce garde, chaque erreur relancerait
   // un chargement concurrent.
   if (mainFallbackTried) return;
@@ -361,6 +432,14 @@ async function fallbackToMainThread(client, cause) {
   }
 }
 
+/**
+ * Charge le moteur de pose (Worker, sinon thread principal).
+ *
+ * CAM-10 : ne reste jamais pendante. Un chargement rendu périmé par
+ * stopDetection() (caméra fermée, changement de modèle) arrête ce qu'il a
+ * créé et se RÉSOUT à null — pas de rejet : les modes traiteraient un rejet
+ * comme une panne et fermeraient la caméra de la session suivante.
+ */
 function loadModel(onProgress) {
   // P2.F : mémorise la promesse → jamais deux chargements concurrents.
   if (landmarker || workerClient) return Promise.resolve(landmarker || workerClient);
@@ -370,22 +449,27 @@ function loadModel(onProgress) {
   // P2-6 : le modèle est choisi au chargement. Un changement de réglage doit
   // donc être suivi d'un stopDetection() pour forcer le rechargement — sinon
   // l'ancien modèle resterait en mémoire jusqu'à la fermeture de la caméra.
-  const modelUrl = currentModelUrl();
-  loadPromise = (async () => {
+  const modelId = currentModelId();
+  const modelUrl = MODELS[modelId] || MODELS.lite;
+  const generation = loadGeneration;
+  const superseded = () => generation !== loadGeneration;
+  const promise = (async () => {
     try {
       // Essayer d'abord le worker vidéo. `preferMainThread` est levé après un
       // échec worker : on ne retente pas le worker dans la même session.
       if (!preferMainThread &&
           !(typeof window !== 'undefined' && window.__oriDev && window.__oriDisablePoseWorker)) {
+        let client = null;
         try {
-          let client;
           client = new PoseWorkerClient({
             wasmUrl: VENDOR_BASE + 'wasm/',
             modelUrl: modelUrl,
             onResult: (data) => {
+              // CAM-05 : résultat d'un client remplacé (repli, nouvelle session) → ignoré.
+              if (workerClient !== client) return;
               // §6.1 : métriques worker — le round-trip (envoi → résultat) est
               // enregistré comme coût d'inférence (p50/p95), une seule à la fois.
-              const arrival = performance && performance.now ? performance.now() : Date.now();
+              const arrival = clockNow();
               scheduler.endInference(arrival);
               // P0-1 : le worker a répondu → ce n'était qu'un décrochage.
               consecutiveTimeouts = 0;
@@ -416,10 +500,16 @@ function loadModel(onProgress) {
               // P0-01/P0-02 : frame-error synchrone → le scheduler n'a pas été
               // libéré par onResult/onTimeout. On déverrouille immédiatement
               // avant tout circuit-breaker, sinon deadlock (inferenceInFlight=true).
-              try { scheduler.endInference(performance && performance.now ? performance.now() : Date.now()); } catch { /* scheduler absent en test */ }
+              try { scheduler.endInference(clockNow()); } catch { /* scheduler absent en test */ }
               // Optionnel : tracer le token transmis par PoseWorkerClient
               if (token != null) {
                 try { error.token = token; } catch { /* non critique */ }
+              }
+              // CAM-06 : Worker perdu (crash après ready) → plus aucune
+              // réponse ne viendra : repli immédiat sur le thread principal.
+              if (error?.fatal) {
+                void fallbackToMainThread(client, error);
+                return;
               }
               // P0.4 : circuit breaker — après 2 erreurs worker dans la
               // session, bascule vers le landmarker main-thread. La bascule
@@ -427,11 +517,11 @@ function loadModel(onProgress) {
               workerErrorsInSession++;
               if (workerErrorsInSession >= 2) void fallbackToMainThread(client, error);
             },
-            // P0-1 : le worker n'a pas répondu dans les 250 ms. Libérer le
+            // P0-1 : le worker n'a pas répondu dans le délai. Libérer le
             // verrou d'inférence, sinon plus aucune frame n'est analysée.
             onTimeout: () => {
               if (workerClient !== client) return;
-              scheduler.endInference(performance && performance.now ? performance.now() : Date.now());
+              scheduler.endInference(clockNow());
               // Un timeout isolé arrive sur mobile (le temps que le worker
               // chauffe) : on ne compte que les timeouts CONSÉCUTIFS. Un
               // résultat qui arrive remet le compteur à zéro.
@@ -441,43 +531,60 @@ function loadModel(onProgress) {
               }
             }
           });
+          pendingClient = client;
           await client.start();
+          if (pendingClient === client) pendingClient = null;
+          if (superseded()) {
+            client.stop();
+            return null;
+          }
           workerClient = client;
           poseBackend = 'worker';
           backendState = 'worker';
           modelReady = true;
+          markModelLoaded(modelId);
           setEngineStatus('ready');
           return client;
-        } catch { /* fallback main thread pour navigateur ancien ou Worker bloqué */ }
+        } catch {
+          if (pendingClient === client) pendingClient = null;
+          // Démarrage interrompu par stopDetection() : pas de repli à lancer.
+          if (superseded()) return null;
+          /* fallback main thread pour navigateur ancien ou Worker bloqué */
+        }
       }
+      // SEC-01 : même garde réseau que dans le Worker, posée avant que
+      // MediaPipe ne s'exécute sur le thread principal. Sans effet sur le
+      // reste de l'application : elle ne refuse que les requêtes hors origine,
+      // déjà interdites à la page par la CSP meta `connect-src 'self'`.
+      installNetworkGuard(globalThis);
       // Fallback : landmarker principal
       const fileset = await FilesetResolver.forVisionTasks(VENDOR_BASE + 'wasm/');
+      if (superseded()) return null;
+      const options = (delegate) => ({
+        baseOptions: {
+          modelAssetPath: modelUrl,
+          delegate
+        },
+        runningMode: 'VIDEO',
+        numPoses: 1,
+        minPoseDetectionConfidence: POSE_OPTIONS.minPoseDetectionConfidence,
+        minPosePresenceConfidence: POSE_OPTIONS.minPosePresenceConfidence,
+        minTrackingConfidence: POSE_OPTIONS.minTrackingConfidence
+      });
+      let created;
       try {
-        landmarker = await PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath: modelUrl,
-            delegate: 'GPU'
-          },
-          runningMode: 'VIDEO',
-          numPoses: 1,
-          minPoseDetectionConfidence: POSE_OPTIONS.minPoseDetectionConfidence,
-          minPosePresenceConfidence: POSE_OPTIONS.minPosePresenceConfidence,
-          minTrackingConfidence: POSE_OPTIONS.minTrackingConfidence
-        });
+        created = await PoseLandmarker.createFromOptions(fileset, options('GPU'));
       } catch {
-        landmarker = await PoseLandmarker.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath: modelUrl,
-            delegate: 'CPU'
-          },
-          runningMode: 'VIDEO',
-          numPoses: 1,
-          minPoseDetectionConfidence: POSE_OPTIONS.minPoseDetectionConfidence,
-          minPosePresenceConfidence: POSE_OPTIONS.minPosePresenceConfidence,
-          minTrackingConfidence: POSE_OPTIONS.minTrackingConfidence
-        });
+        if (superseded()) return null;
+        created = await PoseLandmarker.createFromOptions(fileset, options('CPU'));
       }
+      if (superseded()) {
+        try { created?.close?.(); } catch { /* fermeture best effort */ }
+        return null;
+      }
+      landmarker = created;
     } catch (cause) {
+      if (superseded()) return null;
       landmarker = null;
       modelReady = false;
       backendState = 'failed';
@@ -491,12 +598,14 @@ function loadModel(onProgress) {
     modelReady = true;
     poseBackend = 'main';
     backendState = 'main';
+    markModelLoaded(modelId);
     setEngineStatus('ready');
     return landmarker;
   })();
+  loadPromise = promise;
   // En cas d'échec, on permet une retentative au prochain appel
-  loadPromise.catch(() => { loadPromise = null; });
-  return loadPromise;
+  promise.catch(() => { if (loadPromise === promise) loadPromise = null; });
+  return promise;
 }
 
 function detect(timestamp) {
@@ -514,12 +623,12 @@ function detect(timestamp) {
   }
   if (workerClient) return detectWithWorker(timestamp);
   // §6.1 : une seule inférence active, cap ~24 Hz. Si non autorisé → dernière pose.
-  const now = timestamp ?? (performance && performance.now ? performance.now() : Date.now());
+  const now = timestamp ?? clockNow();
   if (!scheduler.canInfer(now)) {
     if (scheduler.inferenceInFlight) return null; // inférence en cours → pas de résultat ce tick
     return lastLandmarks ? { landmarks: lastLandmarks, worldLandmarks: lastWLandmarks, cached: true } : null;
   }
-  const inferStart = performance ? performance.now() : Date.now();
+  const inferStart = clockNow();
   let res;
   try {
     res = landmarker.detectForVideo(video, now);
@@ -530,8 +639,8 @@ function detect(timestamp) {
     }
     return null;
   } finally {
-    scheduler.endInference(performance ? performance.now() : Date.now());
-    scheduler.recordDuration(now, (performance ? performance.now() : Date.now()) - inferStart);
+    scheduler.endInference(clockNow());
+    scheduler.recordDuration(now, clockNow() - inferStart);
   }
   lastLandmarks = res?.landmarks?.[0] || null;
   lastWLandmarks = res?.worldLandmarks?.[0] || null;
@@ -543,12 +652,11 @@ function detect(timestamp) {
 }
 
 document.addEventListener('ori-camera-closed', stopDetection);
-document.addEventListener('ori-pose-reset', () => {
-  lastLandmarks = null;
-  lastWLandmarks = null;
-  poseState.clear();
-  scheduler.reset();
-});
+// CAM-08 / CAM-19 : après une interruption caméra (mute iOS, piste
+// relancée), la dernière pose date d'avant la coupure et une inférence a pu
+// rester « en vol » : on repart d'un état propre. Remplace l'écoute morte
+// `ori-pose-reset`, qu'aucun module n'émettait.
+document.addEventListener('ori-camera-recovered', resetPoseTracking);
 // P2-6 : le réglage « Qualité d'analyse » change de modèle. Il faut décharger
 // le landmarker courant, sinon l'ancien modèle resterait en mémoire jusqu'à
 // la fermeture de la caméra et le réglage semblerait sans effet.
@@ -572,6 +680,9 @@ document.addEventListener('ori-pose-model-changed', () => stopDetection());
  * l'entrée 224×224 du détecteur, un corps trop petit fait s'effondrer
  * `visibility` et rend l'amplitude de calibration inexploitable.
  */
+// CAM-15 : visibilité minimale d'un repère de cadrage (nez, chevilles).
+const FRAMING_MIN_VISIBILITY = 0.5;
+
 function buildSignal(lm, wlm, view = null) {
   const required = [11, 12, 23, 24, 25, 26];
   if (!Array.isArray(lm) || required.some((i) => {
@@ -608,8 +719,15 @@ function buildSignal(lm, wlm, view = null) {
   // Cadrage complet « pieds à la tête », proportionnel à la zone visible :
   // nez dans les 18 % du haut de la zone vue, une cheville dans les 25 % du
   // bas. Tolérance temporelle appliquée par l'appelant.
-  const nose = lm[0];
-  const la = lm[27], ra = lm[28];
+  // CAM-15 : MediaPipe extrapole toujours les 33 points, même hors champ :
+  // une cheville coupée par le bas de l'écran revient avec des coordonnées
+  // plausibles mais une visibilité faible. Nez et chevilles ne comptent donc
+  // pour le cadrage et la taille que s'ils sont finis ET assez visibles.
+  const usable = (p) => Boolean(p && Number.isFinite(p.x) && Number.isFinite(p.y) &&
+    (p.visibility ?? 1) >= FRAMING_MIN_VISIBILITY);
+  const nose = usable(lm[0]) ? lm[0] : null;
+  const la = usable(lm[27]) ? lm[27] : null;
+  const ra = usable(lm[28]) ? lm[28] : null;
   const noseTop = b.y0 + 0.18 * spanY;
   const ankleBottom = b.y1 - 0.25 * spanY;
   // Le point doit être DANS la zone visible (b.y0 ≤ y ≤ b.y1) et pas seulement
@@ -629,8 +747,13 @@ function buildSignal(lm, wlm, view = null) {
   // bodyFrac est en coordonnées source 0..1 ; on le rapporte à la hauteur visible spanY pour éviter
   // de sous-estimer la taille quand object-fit:cover rogne 20-40% de la source
   // visibleSourceRect.spanY = boxHeight / drawHeight = y1 - y0 de la view
-  const bodyTop = Math.min(nose?.y ?? 1, sl.y, sr.y);
-  const bodyBottom = Math.max(la?.y ?? 0, ra?.y ?? 0);
+  // CAM-15 : sans nez fiable, le haut du corps est borné par les épaules ;
+  // sans cheville fiable, le bas l'est par les genoux (toujours requis et
+  // finis) — estimation volontairement prudente : elle sous-estime la taille
+  // au lieu de la gonfler avec des points extrapolés hors champ.
+  const bodyTop = Math.min(nose ? nose.y : Infinity, sl.y, sr.y);
+  const ankleYs = [la, ra].filter(Boolean).map((p) => p.y);
+  const bodyBottom = ankleYs.length ? Math.max(...ankleYs) : Math.max(kl.y, kr.y);
   const bodyFrac = Math.max(0, Math.min(1, bodyBottom - bodyTop));
   const sourceHeightPx = video.videoHeight || 0;
   const spanYNorm = spanY > 1e-6 ? spanY : 1; // équivalent à visibleSourceRect.spanY

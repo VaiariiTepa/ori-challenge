@@ -24,8 +24,6 @@ export class PoseScheduler {
     this.inferenceInFlight = false;
     this._last = [];
     this.rejectedSamples = 0;
-    this.lastPose = null;
-    this.lastPoseT = 0;
     this._durationsHistory = []; // ÉTAPE 4 : historique pour régulateur thermique
     this._thermalThrottled = false; // état courant du throttle
     this._thermalLog = []; // log des changements de cap (diagnostic)
@@ -54,12 +52,14 @@ export class PoseScheduler {
     return true;
   }
 
-  endInference(now, { pose = null } = {}) {
+  /**
+   * Libère le verrou d'inférence. CAM-19 : l'ancien second paramètre
+   * { pose } alimentait lastPose/lastPoseT, que personne ne lisait (la
+   * dernière pose vit dans PoseState) : supprimés. Un argument supplémentaire
+   * reste toléré et ignoré.
+   */
+  endInference() {
     this.inferenceInFlight = false;
-    if (pose !== null) {
-      this.lastPoseT = now;
-      this.lastPose = pose;
-    }
   }
 
   recordDuration(t, durMs) {
@@ -148,8 +148,6 @@ export class PoseScheduler {
     this.inferenceInFlight = false;
     this._last = [];
     this.rejectedSamples = 0;
-    this.lastPose = null;
-    this.lastPoseT = 0;
     this._durationsHistory = [];
     this._thermalThrottled = false;
     this._thermalLog = [];

@@ -1,7 +1,19 @@
 /* Pause sûre d'une session quand l'application passe en arrière-plan
-   OU quand l'appareil passe en paysage pendant un run actif. */
+   OU quand l'appareil passe en paysage pendant un run actif.
 
-import { video, openCamera, pauseRec, resumeRec, estimateLightLevel } from './video.js';
+   Lot C (audit 2026-10-29) :
+   - CAM-03 : reprise protégée contre la ré-entrance (double tap sur
+     « Reprendre » = deux openCamera concurrents) ; le bouton est désactivé
+     pendant la reprise ; un abandon pendant la reprise est respecté. Le
+     bouton « Abandonner » transmet une raison explicite (et non le
+     MouseEvent du clic).
+   - CAM-08 : ce module possède le dialogue #camera-failure. Une interruption
+     par « mute » (iOS) ne l'ouvre qu'en session active et hors pause de
+     visibilité ; il est refermé quand la session devient inactive, quand
+     l'application passe en arrière-plan (la reprise rouvre la caméra) et à
+     la récupération (`ori-camera-recovered`, émis par video.js à l'unmute). */
+
+import { video, openCamera, pauseRec, resumeRec } from './video.js';
 import { pauseAudio, resumeAudio } from './audio.js';
 import { resumeCameraAfterInterruption } from './camera-controller.js';
 import { openModal, closeModal } from './modal.js';
@@ -9,6 +21,7 @@ import { openModal, closeModal } from './modal.js';
 let active = false;
 let paused = false;
 let hiddenAt = 0;
+let resuming = false; // CAM-03 : reprise en cours (anti ré-entrance)
 // P0-A : mémorise le flux avant coupure stricte (vie privée — voyant éteint)
 let wasStreamBeforePause = null;
 
@@ -24,9 +37,15 @@ function setOverlay(visible) {
   else closeModal(overlay);
 }
 
+function isCameraFailureVisible() {
+  const overlay = $('#camera-failure');
+  return Boolean(overlay && !overlay.classList.contains('hidden'));
+}
+
 function setCameraFailure(visible) {
   const overlay = $('#camera-failure');
   if (!overlay) return;
+  if (!visible && !isCameraFailureVisible()) return; // déjà fermé : ne pas toucher au focus
   overlay.classList.toggle('hidden', !visible);
   overlay.setAttribute('aria-hidden', String(!visible));
   if (visible) openModal(overlay, { initialFocus: '#camera-retry', onEscape: () => abandonCamera('escape') });
@@ -48,6 +67,15 @@ function stopStream(target) {
   try { target?.getTracks?.().forEach((track) => { try { track.stop(); } catch {} }); } catch { /* ignore */ }
 }
 
+function setResumeBusy(busy) {
+  resuming = busy;
+  const button = $('#visibility-resume');
+  if (!button) return;
+  button.disabled = busy;
+  if (busy) button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
+}
+
 function pauseForVisibility() {
   if (!active || paused) return;
   paused = true;
@@ -62,13 +90,29 @@ function pauseForVisibility() {
   try { video.pause(); } catch { /* ignore */ }
   pauseRec();
   pauseAudio();
+  // CAM-08 : la reprise rouvre la caméra elle-même ; un dialogue « caméra
+  // interrompue » resté ouvert se superposerait à celui de la pause.
+  setCameraFailure(false);
 }
 
 async function resumeFromVisibility() {
-  if (!active || !paused) return;
-  const delta = Math.max(0, Date.now() - hiddenAt);
+  // CAM-03 : un second appel pendant la reprise (double tap) est ignoré.
+  if (!active || !paused || resuming) return;
+  setResumeBusy(true);
+  try {
+    await resumeCamera();
+  } finally {
+    setResumeBusy(false);
+  }
+}
+
+async function resumeCamera() {
+  // Vrai tant que la session attend toujours cette reprise (pas d'abandon
+  // ni de désactivation pendant les attentes ci-dessous).
+  const stillPaused = () => active && paused;
   // Si le flux a été coupé pour vie privée (wasStreamBeforePause mémorisé), le recréer via openCamera
   if (!video.srcObject && wasStreamBeforePause) {
+    let result = null;
     try {
       let hints = {};
       try {
@@ -77,8 +121,10 @@ async function resumeFromVisibility() {
         if (settings.deviceId) hints.deviceId = settings.deviceId;
         if (settings.facingMode === 'user' || settings.facingMode === 'environment') hints.facing = settings.facingMode;
       } catch { /* hints facultatifs */ }
-      await openCamera(hints);
+      result = await openCamera(hints);
     } catch { /* échec reprise caméra */ }
+    if (!stillPaused()) return;     // abandonnée pendant l'ouverture
+    if (result?.cancelled) return;  // I2 : caméra fermée ailleurs (session quittée)
     if (!video.srcObject) {
       abandonFromVisibility('resume-failed');
       return;
@@ -86,6 +132,7 @@ async function resumeFromVisibility() {
   } else {
     setTrackEnabled(true);
     const cameraOk = await resumeCameraAfterInterruption();
+    if (!stillPaused()) return;
     if (!cameraOk) {
       abandonFromVisibility('resume-failed');
       return;
@@ -97,7 +144,11 @@ async function resumeFromVisibility() {
       abandonFromVisibility('resume-failed');
       return;
     }
+    if (!stillPaused()) return;
   }
+  // Durée de pause mesurée à la reprise effective : le temps passé à rouvrir
+  // la caméra fait partie de la pause (le watchdog et la boucle étaient gelés).
+  const delta = Math.max(0, Date.now() - hiddenAt);
   paused = false;
   hiddenAt = 0;
   wasStreamBeforePause = null;
@@ -113,7 +164,9 @@ function abandonFromVisibility(reason = 'user') {
   hiddenAt = 0;
   wasStreamBeforePause = null;
   setOverlay(false);
-  document.dispatchEvent(new CustomEvent('ori-visibility-abort', { detail: { reason } }));
+  // CAM-03 : la raison est toujours une chaîne (jamais un objet événement).
+  const why = typeof reason === 'string' && reason ? reason : 'user';
+  document.dispatchEvent(new CustomEvent('ori-visibility-abort', { detail: { reason: why } }));
 }
 
 function setVisibilityActive(value) {
@@ -123,6 +176,8 @@ function setVisibilityActive(value) {
     hiddenAt = 0;
     wasStreamBeforePause = null;
     setOverlay(false);
+    // CAM-08 : plus de session → plus de dialogue « caméra interrompue ».
+    setCameraFailure(false);
   }
 }
 
@@ -140,22 +195,43 @@ if (typeof document !== 'undefined') {
     if (document.visibilityState === 'hidden') pauseForVisibility();
     else if (document.visibilityState === 'visible' && active && paused) setOverlay(true);
   });
-  $('#visibility-resume')?.addEventListener('click', resumeFromVisibility);
-  $('#visibility-abandon')?.addEventListener('click', abandonFromVisibility);
-  document.addEventListener('ori-camera-interrupted', () => setCameraFailure(true));
+  $('#visibility-resume')?.addEventListener('click', () => { void resumeFromVisibility(); });
+  $('#visibility-abandon')?.addEventListener('click', () => abandonFromVisibility('user'));
+  document.addEventListener('ori-camera-interrupted', (event) => {
+    // Pendant la pause de visibilité, c'est nous qui avons coupé le flux et
+    // la reprise le rouvrira : rien à signaler.
+    if (paused) return;
+    // CAM-08 : un mute (interruption iOS) hors session n'appelle aucune action.
+    if (event?.detail?.reason === 'muted' && !active) return;
+    setCameraFailure(true);
+  });
+  // CAM-08 : récupération (unmute iOS, ou « Réessayer » réussi) → le dialogue
+  // n'a plus d'objet ; relancer la lecture si le navigateur l'a suspendue.
+  document.addEventListener('ori-camera-recovered', () => {
+    setCameraFailure(false);
+    try {
+      if (video.srcObject && video.paused) {
+        const play = video.play();
+        if (play?.catch) play.catch(() => {});
+      }
+    } catch { /* lecture reprise par la boucle suivante */ }
+  });
   $('#camera-abandon')?.addEventListener('click', () => abandonCamera('abandon'));
   $('#camera-retry')?.addEventListener('click', async () => {
     const button = $('#camera-retry');
+    if (button?.disabled) return;
     if (button) button.disabled = true;
-    const ok = await resumeCameraAfterInterruption();
+    // CAM-07 : après un flip raté, il n'y a plus de flux du tout → rouvrir.
+    const ok = await resumeCameraAfterInterruption({ reopenIfMissing: true });
     if (button) button.disabled = false;
+    if (!isCameraFailureVisible()) return; // déjà résolu entre-temps (unmute, session quittée)
     if (!ok) {
       setCameraFailure(false);
       document.dispatchEvent(new CustomEvent('ori-visibility-abort', { detail: { reason: 'camera-retry-failed' } }));
       return;
     }
     setCameraFailure(false);
-    document.dispatchEvent(new CustomEvent('ori-camera-recovered'));
+    document.dispatchEvent(new CustomEvent('ori-camera-recovered', { detail: { reason: 'retry' } }));
   });
   // P1.3 — Pause paysage : si l'appareil passe en pendant un run actif,
   // on met en pause l'inférence et on propose la reprise en portrait.
