@@ -17,15 +17,22 @@
    - Polices vendored dans assets/fonts/ (Archivo + JetBrains Mono,
      2026-08-15) : précachées comme le reste du shell → zéro requête
      réseau pour l'affichage (vie privée + offline strict).
-   Install tolérante : un asset manquant (quota, 404) ne bloque pas le SW.
-   Mise à jour avec force update (PW-07).
+   Install : les assets CRITIQUES (shell, point d'entrée JS, CSS, manifest,
+   bundle MediaPipe, WASM SIMD + glue, modèle lite) sont obligatoires — si
+   l'un échoue, l'install échoue et l'ancien SW reste en place (SEC-04) ;
+   les autres restent tolérants (le runtime cache couvre les manques).
+   Précache en `cache: 'reload'` : jamais servi depuis le cache HTTP (SEC-02).
+   Mise à jour pilotée par l'utilisateur (SEC-07) : plus de skipWaiting()
+   automatique ; le nouveau SW attend le message SKIP_WAITING envoyé par
+   modules/pwa.js (bannière « Mettre à jour », différée hors session).
+   Première installation : aucun SW actif → activation immédiate naturelle.
    ============================================================ */
 
 // Nom de cache = empreinte du contenu des sources (build.js). Toute
 // modification d'un module/CSS/HTML change ce hash → nouveau cache →
 // les caches obsolètes sont purgés à l'activation. Plus jamais de
 // bump manuel « v25 ».
-const CACHE = 'ori-challenge-vc57c1bc821';
+const CACHE = 'ori-challenge-v20963ff2e3';
 const SHELL = [
   './',
   './index.html',
@@ -33,6 +40,7 @@ const SHELL = [
   './favicon.ico',
   './styles/app.css',
   './modules/audio.js',
+  './modules/cal-constants.js',
   './modules/calibration.js',
   './modules/camera-controller.js',
   './modules/camera-debug.js',
@@ -58,6 +66,7 @@ const SHELL = [
   './modules/router.js',
   './modules/rythme.js',
   './modules/session-core.js',
+  './modules/session-logic.js',
   './modules/settings.js',
   './modules/share.js',
   './modules/state.js',
@@ -86,25 +95,55 @@ const SHELL = [
   './assets/icons/og-image.png',
 ];
 
+// Préfixe commun des caches de l'app : seuls ceux-ci sont purgés à
+// l'activation (SEC-03) — jamais les caches d'une autre app de l'origine.
+const CACHE_PREFIX = 'ori-challenge-';
+
+// Assets sans lesquels l'app ne démarre pas hors-ligne (SEC-04). Les chemins
+// MediaPipe sont reconnus quelle que soit la version (vendor/mediapipe/<v>/).
+const CRITICAL_ASSETS = [
+  /^\.\/$/,
+  /^\.\/index\.html$/,
+  /^\.\/modules\/main\.js$/,
+  /^\.\/styles\/app\.css$/,
+  /^\.\/manifest\.json$/,
+  /^\.\/vendor\/mediapipe\/[^/]+\/vision_bundle\.mjs$/,
+  /^\.\/vendor\/mediapipe\/[^/]+\/wasm\/vision_wasm_internal\.(js|wasm)$/,
+  /^\.\/vendor\/mediapipe\/[^/]+\/pose_landmarker_lite\.task$/
+];
+const isCritical = (asset) => CRITICAL_ASSETS.some((re) => re.test(asset));
+
 self.addEventListener('install', (e) => {
-  // Précache tolérant : chaque asset est tenté indépendamment — un échec isolé
-  // (quota, 404) ne bloque pas l'installation ; le runtime cache (voir fetch)
-  // couvre les manques à la 1re navigation en ligne.
+  // Pas de skipWaiting() ici (SEC-07) : un SW de mise à jour attend que
+  // l'utilisateur la demande (message SKIP_WAITING).
   e.waitUntil(
-    caches.open(CACHE)
-      .then((c) => Promise.allSettled(SHELL.map((a) => c.add(a))))
-      .then((results) => {
-        const failed = results.filter((r) => r.status === 'rejected').length;
-        if (failed) console.warn(`[sw] ${failed}/${SHELL.length} assets non précachés`);
-      })
-      .then(() => self.skipWaiting())
+    caches.open(CACHE).then((c) => {
+      // cache: 'reload' → contourne le cache HTTP du navigateur (SEC-02).
+      const precache = (asset) => c.add(new Request(asset, { cache: 'reload' }));
+      const critical = Promise.all(SHELL.filter(isCritical).map(precache));
+      // Optionnels : un échec isolé (quota, 404) ne bloque pas l'install ; le
+      // runtime cache (voir fetch) couvre les manques à la 1re navigation.
+      const optional = Promise.allSettled(SHELL.filter((a) => !isCritical(a)).map(precache))
+        .then((results) => {
+          const failed = results.filter((r) => r.status === 'rejected').length;
+          if (failed) console.warn(`[sw] ${failed}/${SHELL.length} assets optionnels non précachés`);
+        });
+      return Promise.all([critical, optional]);
+    }).catch((err) => {
+      // Asset critique manquant : on jette le cache incomplet et on fait
+      // échouer l'install → l'ancien SW et son cache restent en service.
+      console.warn('[sw] précache critique en échec, installation annulée:', err?.message || err);
+      return caches.delete(CACHE).then(() => { throw err; });
+    })
   );
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys
+        .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE)
+        .map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -121,8 +160,12 @@ self.addEventListener('fetch', (e) => {
     ? new Request(e.request.url.replace('/wasm//', '/wasm/'), e.request)
     : e.request;
 
+  // Navigation : les liens partagés portent des paramètres (?vs=…, ?mode=…,
+  // ?debug=camera) → on ignore la query pour retrouver le shell précaché (SEC-06).
+  const matchOptions = e.request.mode === 'navigate' ? { ignoreSearch: true } : undefined;
+
   e.respondWith(
-    caches.match(cacheRequest).then((cached) => {
+    caches.match(cacheRequest, matchOptions).then((cached) => {
       if (cached) return cached;
       return fetch(e.request)
         .then((res) => {
@@ -149,7 +192,8 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-// Mise à jour : force le nouveau SW à prendre la main
+// Mise à jour demandée par l'utilisateur (modules/pwa.js) : le SW en attente
+// prend la main ; la page se recharge sur `controllerchange`.
 self.addEventListener('message', (e) => {
   if (e.data === 'SKIP_WAITING') self.skipWaiting();
 });

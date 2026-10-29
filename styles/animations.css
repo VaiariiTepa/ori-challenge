@@ -183,15 +183,15 @@
 }
 
 /* Halos lumineux d'ambiance sur l'overlay */
-#pack-overlay.glow-etoiles { background: radial-gradient(circle at 50% 100%, rgba(251, 191, 36, 0.35), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-feu { background: radial-gradient(circle at 50% 100%, rgba(239, 68, 68, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-ocean { background: radial-gradient(circle at 50% 100%, rgba(14, 165, 233, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-fleur { background: radial-gradient(circle at 50% 100%, rgba(244, 114, 182, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-arc { background: radial-gradient(circle at 50% 100%, rgba(168, 85, 247, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-fun { background: radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-halloween { background: radial-gradient(circle at 50% 100%, rgba(139, 92, 246, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-noel { background: radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-premium { background: radial-gradient(circle at 50% 100%, rgba(234, 179, 8, 0.45), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-etoiles { background: radial-gradient(circle at 50% 100%, rgba(251, 191, 36, 0.35), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-feu { background: radial-gradient(circle at 50% 100%, rgba(239, 68, 68, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-ocean { background: radial-gradient(circle at 50% 100%, rgba(14, 165, 233, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-fleur { background: radial-gradient(circle at 50% 100%, rgba(244, 114, 182, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-arc { background: radial-gradient(circle at 50% 100%, rgba(168, 85, 247, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-fun { background: radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-halloween { background: radial-gradient(circle at 50% 100%, rgba(139, 92, 246, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-noel { background: radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-premium { background: radial-gradient(circle at 50% 100%, rgba(234, 179, 8, 0.45), rgba(7, 20, 28, 0.75) 75%); }
 
 /* --- Morphing Transition Écrans (Shape Morphing Full-Page) --- */
 .screen-morph-enter {

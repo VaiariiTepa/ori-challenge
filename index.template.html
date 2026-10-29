@@ -3,9 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <!-- user-scalable=no supprimé : axe (meta-viewport, critical) + WCAG 1.4.4
-       exigent le zoom 200 %. Le layout reste "viewport-fit=cover" (iPhone). -->
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#0A0A0A">
+       exigent le zoom 200 %. Le layout reste "viewport-fit=cover" (iPhone).
+       interactive-widget=resizes-visual : le clavier virtuel ne réduit que le
+       viewport visuel (pas la zone de mise en page) → pas de faux passage en
+       « paysage » ni de saut de layout à la saisie du nom (Chrome Android). -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-visual">
+  <!-- Couleur de fond par défaut Moana & Nacre (identique à manifest.json) -->
+  <meta name="theme-color" content="#07141C">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -50,14 +54,24 @@
       font-src 'self' data: → woff2 locaux (assets/fonts/), data: (emojis SVG)
       img-src 'self' data: blob:   → canvas/partage (pas d'img externe)
       media-src 'self' blob:        → replays vidéo via ObjectURL (blob:)
-      connect-src 'self'            → fetch WASM + .task MediaPipe (local)
-      worker-src 'self'             → service worker sw.js
+      connect-src 'self'            → fetch WASM + .task MediaPipe (local) ;
+                                      bloque toute requête du document vers
+                                      une autre origine
+      worker-src 'self'             → service worker sw.js + Worker de pose
+                                      modules/pose-worker.js
       manifest-src 'self'           → manifest.json
       object-src 'none' base-uri 'self' form-action 'self' → durcissement
     Aucun CDN runtime : MediaPipe est vendored (vendor/mediapipe/1.0.1/)
     et les polices aussi (assets/fonts/, 2026-08-15 — zéro requête externe).
-    MediaPipe est embarqué localement ; sa documentation indique toutefois que
-    l'API peut transmettre des métriques techniques d'utilisation/performance.
+
+    PORTÉE DE CETTE META : elle ne s'applique qu'au document principal (et au
+    chemin MediaPipe exécuté sur le thread principal). Elle n'est PAS héritée
+    par les Workers chargés depuis une URL (modules/pose-worker.js) ni par le
+    service worker : le Worker de pose reçoit sa propre CSP par en-tête HTTP
+    (.htaccess, <Files "pose-worker.js">) et neutralise en plus, avant
+    d'importer MediaPipe, toute requête réseau vers une autre origine (garde
+    sur fetch / XMLHttpRequest). La meta ne peut pas non plus porter
+    frame-ancestors (en-tête HTTP uniquement).
   -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 
@@ -95,8 +109,8 @@
         <svg viewBox="0 0 120 120" width="120" height="120">
           <defs>
             <linearGradient id="wave-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#E11D48"/>
-              <stop offset="100%" stop-color="#FB7185"/>
+              <stop offset="0%" stop-color="#D14322"/>
+              <stop offset="100%" stop-color="#FF7253"/>
             </linearGradient>
           </defs>
           <path class="logo-path" d="M10 60 C 30 30, 50 30, 70 60 S 110 90, 110 60"
@@ -134,7 +148,7 @@
       <!-- Passeport du Danseur (Couronne & Progression XP) -->
       <div class="home-passport-card" id="home-passport">
         <div class="passport-avatar-wrap">
-          <span class="passport-crown" id="passport-crown">🌿</span>
+          <span class="passport-crown" id="passport-crown">🥉</span>
           <span class="passport-rank-badge" id="passport-rank">Tāura (Initié)</span>
         </div>
         <div class="passport-info">
@@ -143,7 +157,7 @@
             <span class="passport-xp" id="passport-xp">0 XP</span>
           </div>
           <div class="passport-bar-track">
-            <div class="passport-bar-fill" id="passport-bar-fill" style="width: 15%"></div>
+            <div class="passport-bar-fill" id="passport-bar-fill" style="width: 0%"></div>
           </div>
         </div>
       </div>
@@ -165,7 +179,7 @@
           <span class="home-start-title">Danser maintenant <span aria-hidden="true">→</span></span>
           <span class="home-start-note">15 secondes pour commencer, à ton rythme.</span>
         </button>
-        <button class="daily-challenge" data-action="daily" aria-label="Défi du jour">
+        <button class="daily-challenge" data-action="daily">
           <div class="daily-header-row">
             <span class="daily-label">🌺 Défi du jour</span>
             <span class="daily-badge" id="daily-badge">Sprint</span>
@@ -175,7 +189,9 @@
         </button>
 
         <!-- Mode "Pour toi" (recommandation dynamique) -->
-        <button class="mode-card for-you hidden" id="for-you" aria-label="Mode recommandé"></button>
+        <!-- Contenu de repli remplacé par main.js (renderRecommended) : le nom
+             accessible vient du texte visible, sans aria-label qui le masque. -->
+        <button class="mode-card for-you hidden" id="for-you"><span class="for-you-body"><span class="for-you-label">Pour toi</span></span></button>
       </div>
 
       <!-- Titre de section -->
@@ -209,25 +225,25 @@
     <header class="config-header">
       <button class="btn-icon" id="config-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title" id="config-mode-title">Défi Fa'arapu</span>
+        <h2 class="config-title" id="config-mode-title">Défi Fa'arapu</h2>
         <span class="config-record" id="config-record">—</span>
       </div>
     </header>
 
     <div class="config-scroll">
       <div class="config-section">
-        <label class="config-label">Type de tempo</label>
-        <div class="pill-group" id="config-tempo"></div>
+        <p class="config-label" id="config-tempo-label">Type de tempo</p>
+        <div class="pill-group" id="config-tempo" role="group" aria-labelledby="config-tempo-label"></div>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Durée</label>
-        <div class="pill-group" id="config-duration"></div>
+        <p class="config-label" id="config-duration-label">Durée</p>
+        <div class="pill-group" id="config-duration" role="group" aria-labelledby="config-duration-label"></div>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Vitesse</label>
-        <div class="pill-group" id="config-speed"></div>
+        <p class="config-label" id="config-speed-label">Vitesse</p>
+        <div class="pill-group" id="config-speed" role="group" aria-labelledby="config-speed-label"></div>
       </div>
 
       <div class="config-row">
@@ -249,28 +265,28 @@
     <header class="config-header">
       <button class="btn-icon" id="rythme-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title" id="rythme-mode-title">Rythmé</span>
+        <h2 class="config-title" id="rythme-mode-title">Rythmé</h2>
         <span class="config-record" id="rythme-record">—</span>
       </div>
     </header>
 
     <div class="config-scroll">
       <div class="config-section">
-        <label class="config-label">Piste</label>
-        <div class="pill-group" id="rythme-track"></div>
+        <p class="config-label" id="rythme-track-label">Piste</p>
+        <div class="pill-group" id="rythme-track" role="group" aria-labelledby="rythme-track-label"></div>
         <input type="file" id="rythme-file" accept="audio/mpeg,audio/wav,audio/ogg,audio/mp4,audio/webm,audio/aac,audio/flac,.m4a,.mp3,.wav,.ogg" style="display:none" aria-label="Importer une musique">
         <p class="config-hint" id="rythme-file-msg">3 pistes par défaut ou importe ta propre musique.</p>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Passage</label>
-        <div class="config-loop" id="rythme-loop"></div>
+        <p class="config-label" id="rythme-loop-label">Passage</p>
+        <div class="config-loop" id="rythme-loop" role="group" aria-labelledby="rythme-loop-label"></div>
         <p class="config-hint" id="rythme-loop-info">Lecture de la piste en entier.</p>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Durée</label>
-        <div class="pill-group" id="rythme-duration"></div>
+        <p class="config-label" id="rythme-duration-label">Durée</p>
+        <div class="pill-group" id="rythme-duration" role="group" aria-labelledby="rythme-duration-label"></div>
       </div>
 
       <div class="config-row">
@@ -292,15 +308,15 @@
     <header class="config-header">
       <button class="btn-icon" id="fun-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title" id="fun-mode-title">Fun</span>
+        <h2 class="config-title" id="fun-mode-title">Fun</h2>
         <span class="config-record" id="fun-record">—</span>
       </div>
     </header>
 
     <div class="config-scroll">
       <div class="config-section">
-        <label class="config-label">Durée</label>
-        <div class="pill-group" id="fun-duration"></div>
+        <p class="config-label" id="fun-duration-label">Durée</p>
+        <div class="pill-group" id="fun-duration" role="group" aria-labelledby="fun-duration-label"></div>
       </div>
 
       <div class="config-note">
@@ -342,6 +358,7 @@
           <ol id="cal-guide-list"></ol>
         </div>
         <p class="cal-status" id="cal-status" role="status" aria-live="polite" aria-atomic="true">Préparation…</p>
+        <p id="light-warning" class="cal-light-warning hidden" role="status" aria-live="polite">Lumière faible — rapproche-toi d'une source de lumière.</p>
         <div class="cal-actions">
           <button class="btn-secondary" id="cal-skip" disabled aria-disabled="true">Utiliser la calibration existante</button>
           <button class="btn-secondary hidden" id="cal-retry">Réessayer</button>
@@ -360,13 +377,13 @@
       <div class="run-stage" id="run-stage">
         <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
         <div class="run-combo-banner hidden" id="run-combo-banner" role="status" aria-live="polite">
-          <span class="run-combo-badge" id="run-combo-badge">🔥 EN FEU !</span>
+          <span class="run-combo-badge" id="run-combo-badge">🌊 ONDE FLUIDE</span>
         </div>
-        <div class="run-bpm hidden" id="run-bpm" aria-label="BPM actuel"></div>
+        <div class="run-bpm hidden" id="run-bpm"></div>
         <div class="run-wave hidden" id="run-wave" aria-hidden="true">
           <canvas id="run-wave-canvas"></canvas>
         </div>
-        <div class="run-score-panel" aria-label="Score en direct">
+        <div class="run-score-panel" role="group" aria-label="Score en direct">
           <div class="run-score" id="run-score">0</div>
           <div class="run-label" id="run-label">FA'ARAPU</div>
         </div>
@@ -395,12 +412,7 @@
           <span class="result-wave-title">🌊 L'Onde de ta Danse</span>
           <span class="result-wave-meta" id="result-wave-meta">Fluidité &amp; Rythme</span>
         </div>
-        <canvas id="result-wave-canvas" class="result-wave-canvas" width="480" height="90" aria-label="Courbe de l'onde de danse"></canvas>
-      </div>
-
-      <div class="result-rank-wrap hidden" id="result-rank-wrap" aria-hidden="true">
-        <div class="result-rank-stamp" id="result-rank-stamp"></div>
-        <div class="result-rank-title" id="result-rank-title"></div>
+        <canvas id="result-wave-canvas" class="result-wave-canvas" width="480" height="90" role="img" aria-label="Profil indicatif de l'effort au fil de la session"></canvas>
       </div>
 
       <div class="result-score-wrap">
@@ -417,9 +429,9 @@
         <video id="replay-video" playsinline muted loop></video>
         <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
         <div class="replay-speeds" id="replay-speeds" role="group" aria-label="Vitesse du ralenti">
-          <button class="speed-pill is-active" data-speed="1">1.0x</button>
-          <button class="speed-pill" data-speed="0.5">0.5x Ralenti 🎬</button>
-          <button class="speed-pill" data-speed="0.25">0.25x</button>
+          <button class="speed-pill is-active" data-speed="1" aria-pressed="true">1.0x</button>
+          <button class="speed-pill" data-speed="0.5" aria-pressed="false">0.5x Ralenti 🎬</button>
+          <button class="speed-pill" data-speed="0.25" aria-pressed="false">0.25x</button>
         </div>
       </div>
       <p class="result-replay-empty hidden" id="result-replay-empty">Replay indisponible. Ton score est conservé.</p>
@@ -449,7 +461,7 @@
     <header class="config-header">
       <button class="btn-icon" id="stats-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title">Stats</span>
+        <h2 class="config-title">Stats</h2>
         <span class="config-record">Ta progression</span>
       </div>
     </header>
@@ -469,15 +481,15 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Progression</label>
+        <p class="config-label" id="stats-progress-label">Progression</p>
         <div class="stats-chart" id="stats-chart">
-          <canvas id="stats-canvas"></canvas>
+          <canvas id="stats-canvas" role="img" aria-label="Graphique de l'évolution de tes scores sur la période choisie"></canvas>
         </div>
-        <div class="pill-group" id="stats-range"></div>
+        <div class="pill-group" id="stats-range" role="group" aria-labelledby="stats-progress-label"></div>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Succès · <span id="stats-ach-pct">0%</span></label>
+        <p class="config-label" id="stats-ach-label">Succès · <span id="stats-ach-pct">0%</span></p>
         <div class="stats-achievements" id="stats-achievements"></div>
       </div>
 
@@ -492,13 +504,13 @@
     <header class="config-header">
       <button class="btn-icon" id="history-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title">Historique</span>
+        <h2 class="config-title">Historique</h2>
         <span class="config-record">Sessions passées</span>
       </div>
     </header>
 
     <div class="history-scroll">
-      <div class="pill-group history-filters" id="history-filters"></div>
+      <div class="pill-group history-filters" id="history-filters" role="group" aria-label="Filtrer par mode"></div>
       <div class="history-list" id="history-list"></div>
     </div>
   </section>
@@ -508,7 +520,7 @@
     <header class="config-header">
       <button class="btn-icon" id="detail-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title" id="detail-mode">—</span>
+        <h2 class="config-title" id="detail-mode">—</h2>
         <span class="config-record" id="detail-date">—</span>
       </div>
       <button class="btn-icon" id="detail-fullscreen" aria-label="Plein écran">⛶</button>
@@ -533,14 +545,14 @@
     <header class="config-header">
       <button class="btn-icon" id="settings-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <span class="config-title">Réglages</span>
+        <h2 class="config-title">Réglages</h2>
         <span class="config-record" id="set-version">—</span>
       </div>
     </header>
 
     <div class="settings-scroll">
       <div class="config-section">
-        <label class="config-label">Calibration</label>
+        <p class="config-label" id="set-cal-label">Calibration</p>
         <div class="settings-row">
           <div class="config-row-text">
             <span class="config-row-title">État</span>
@@ -554,7 +566,7 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Mode Magique</label>
+        <p class="config-label" id="set-magic-label">Mode Magique</p>
         <button class="settings-row pack-row" data-pack-open aria-label="Choisir le pack d'effets">
           <div class="config-row-text">
             <span class="config-row-title">Pack d'effets</span>
@@ -565,7 +577,7 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Audio</label>
+        <p class="config-label" id="set-audio-label">Audio</p>
         <div class="settings-row">
           <span class="config-row-title">Sons et guidage</span>
           <button class="toggle" id="set-sound" role="switch" aria-checked="true" aria-label="Sons et guidage"></button>
@@ -585,7 +597,7 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Vidéo</label>
+        <p class="config-label" id="set-video-label">Vidéo</p>
         <div class="settings-row">
           <span class="config-row-title">Créer un replay vidéo</span>
           <button class="toggle" id="set-record-replay" role="switch" aria-checked="true" aria-label="Créer un replay vidéo"></button>
@@ -597,7 +609,7 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Analyse de mouvement</label>
+        <p class="config-label" id="set-analysis-label">Analyse de mouvement</p>
         <div class="settings-row settings-row--stack">
           <span class="config-row-text">
             <span class="config-row-title">Qualité d’analyse</span>
@@ -610,22 +622,20 @@
         </div>
       </div>
 
-      <button class="settings-advanced-toggle" id="settings-advanced-toggle" type="button" aria-expanded="false" aria-controls="settings-advanced">
-        Afficher les réglages avancés <span aria-hidden="true">⌄</span>
-      </button>
-
       <div class="config-section">
-        <label class="config-label">Apparence</label>
+        <p class="config-label" id="set-appearance-label">Apparence</p>
         <div class="settings-row">
           <div class="config-row-text">
-            <span class="config-row-title">Palette de couleurs</span>
+            <span class="config-row-title" id="set-palettes-title">Palette de couleurs</span>
             <span class="config-row-sub">Teinte des boutons et de l'ambiance</span>
           </div>
         </div>
-        <div class="palette-group" id="set-palettes" role="radiogroup" aria-label="Palette de couleurs">
+        <!-- data-palette="hibiscus" = identifiant historique du thème par défaut
+             (conservé pour les réglages déjà enregistrés) ; affiché « Nacre ». -->
+        <div class="palette-group" id="set-palettes" role="radiogroup" aria-labelledby="set-palettes-title">
           <button type="button" class="palette-swatch active" data-palette="hibiscus" role="radio" aria-checked="true">
-            <span class="swatch-dot" style="--dot:#E11D48" aria-hidden="true"></span>
-            <span class="palette-swatch-name">Hibiscus</span>
+            <span class="swatch-dot" style="--dot:#D14322" aria-hidden="true"></span>
+            <span class="palette-swatch-name">Nacre</span>
           </button>
           <button type="button" class="palette-swatch" data-palette="moana" role="radio" aria-checked="false">
             <span class="swatch-dot" style="--dot:#14B8A6" aria-hidden="true"></span>
@@ -642,21 +652,26 @@
         </div>
       </div>
 
+      <!-- Bouton immédiatement suivi du panneau qu'il contrôle (aria-controls). -->
+      <button class="settings-advanced-toggle" id="settings-advanced-toggle" type="button" aria-expanded="false" aria-controls="settings-advanced">
+        Afficher les réglages avancés <span aria-hidden="true">⌄</span>
+      </button>
+
       <div id="settings-advanced" hidden>
 
       <div class="config-section">
-        <label class="config-label">Expérience & Défi</label>
+        <p class="config-label" id="set-experience-label">Expérience &amp; Défi</p>
         <div class="settings-row">
           <div class="config-row-text">
             <span class="config-row-title">Fantôme de record (Ghost)</span>
-            <span class="config-row-sub">Silhouette néon calée sur ton meilleur score</span>
+            <span class="config-row-sub">Silhouette lumineuse calée sur ton meilleur score</span>
           </div>
           <button class="toggle" id="set-ghost" role="switch" aria-checked="true" aria-label="Fantôme de record"></button>
         </div>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Accessibilité</label>
+        <p class="config-label" id="set-a11y-label">Accessibilité</p>
         <div class="settings-row">
           <span class="config-row-title">Réduire les animations</span>
           <button class="toggle" id="set-motion" role="switch" aria-checked="false" aria-label="Réduire les animations"></button>
@@ -668,30 +683,30 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Danseur</label>
+        <label class="config-label" for="set-name">Danseur</label>
         <input class="settings-input" id="set-name" type="text" placeholder="Le danseur" maxlength="24">
       </div>
 
       <div class="config-section">
-        <label class="config-label">Connexion</label>
+        <p class="config-label" id="set-https-label">Connexion</p>
         <div class="settings-row" id="set-https">—</div>
       </div>
 
       <div class="config-section">
-        <label class="config-label">Onboarding</label>
+        <p class="config-label" id="set-onboarding-label">Onboarding</p>
         <button class="btn-secondary" id="set-onboarding">Revoir le tutoriel</button>
       </div>
 
       </div>
 
       <div class="config-section">
-        <label class="config-label">Application</label>
+        <p class="config-label" id="set-app-label">Application</p>
         <button class="btn-secondary hidden" id="set-install">📲 Installer l’application</button>
         <p class="config-row-sub" id="set-install-help">Sur iPhone : Partager → Sur l’écran d’accueil.</p>
       </div>
 
       <div class="config-section config-danger">
-        <label class="config-label">Données</label>
+        <p class="config-label" id="set-data-label">Données</p>
         <div class="storage-usage" id="set-storage-usage" role="status">Vidéos : calcul…</div>
         <div class="settings-btns">
           <button class="btn-secondary" id="set-export-stats">📤 Exporter mes stats</button>
@@ -704,7 +719,7 @@
       </div>
 
       <div class="config-section">
-        <label class="config-label">Vie privée</label>
+        <p class="config-label" id="set-privacy-label">Vie privée</p>
         <div class="privacy-notice" id="set-privacy">
           <p class="privacy-item">
             <span class="privacy-icon" aria-hidden="true">📷</span>
@@ -720,7 +735,7 @@
           </p>
           <p class="privacy-item">
             <span class="privacy-icon" aria-hidden="true">🌐</span>
-            <span><strong>Mesures techniques :</strong> le traitement de la pose reste sur ton appareil. La documentation MediaPipe indique toutefois que ses APIs peuvent transmettre à Google des métriques d'utilisation et de performance, sans envoyer le flux vidéo. La CSP de Fa'arapu limite les connexions web de l'app à son origine ; elle ne doit pas être interprétée comme une garantie d'absence de télémétrie du fournisseur. Fa'arapu n'ajoute ni tracking, ni analytics, ni publicité.</span>
+            <span><strong>Mesures techniques :</strong> le traitement de la pose reste sur ton appareil. Fa'arapu n'envoie aucune donnée à un serveur externe — ni image, ni score, ni métrique d'utilisation — et bloque les connexions de l'application vers d'autres sites, y compris celles que la bibliothèque MediaPipe pourrait tenter. Fa'arapu n'ajoute ni tracking, ni analytics, ni publicité.</span>
           </p>
         </div>
       </div>
@@ -760,12 +775,14 @@
   </div>
 
   <!-- Explication affichée juste avant la première demande caméra. -->
-  <div class="camera-intro-overlay hidden" id="camera-intro" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title" aria-hidden="true">
-    <div class="camera-intro-card" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title">
+  <!-- Un seul role="dialog" : sur l'overlay, racine passée à openModal()
+       (camera-controller.js) et porteuse de aria-hidden. -->
+  <div class="camera-intro-overlay hidden" id="camera-intro" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title" aria-describedby="camera-intro-text" aria-hidden="true">
+    <div class="camera-intro-card">
       <div class="camera-intro-icon" aria-hidden="true">📷</div>
       <h2 id="camera-intro-title">Prépare ta caméra</h2>
-      <p>La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct. Un replay vidéo local peut être créé à la fin de la session et se désactive dans les réglages.</p>
-      <div class="ready-checklist" aria-label="Préparation de la session">
+      <p id="camera-intro-text">La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct. Un replay vidéo local peut être créé à la fin de la session et se désactive dans les réglages.</p>
+      <div class="ready-checklist" role="group" aria-label="Préparation de la session">
         <span id="ready-camera">◌ Caméra à vérifier</span>
         <span id="ready-sound">◌ Son</span>
         <span id="ready-calibration">◌ Calibration</span>
@@ -802,10 +819,10 @@
   </div>
 
   <div class="confirm-overlay hidden" id="visibility-pause" aria-hidden="true">
-    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="visibility-pause-title">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="visibility-pause-title" aria-describedby="visibility-pause-text">
       <div class="camera-intro-icon" aria-hidden="true">⏸️</div>
       <h2 id="visibility-pause-title">Session en pause</h2>
-      <p>L’analyse et la caméra sont en pause pendant que l’application était en arrière-plan.</p>
+      <p id="visibility-pause-text">L’analyse et la caméra sont en pause pendant que l’application était en arrière-plan.</p>
       <div class="confirm-actions">
         <button class="btn-secondary" id="visibility-abandon">Abandonner</button>
         <button class="btn-primary" id="visibility-resume">Reprendre</button>
@@ -826,7 +843,7 @@
   </div>
 
   <div class="confirm-overlay hidden" id="confirm-overlay" aria-hidden="true">
-    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-text">
       <h2 id="confirm-title">Confirmer ?</h2>
       <p id="confirm-text"></p>
       <div class="confirm-actions">

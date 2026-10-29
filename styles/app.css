@@ -2,8 +2,11 @@
 
 /* ============================================================
    ORI-CHALLENGE — DESIGN SYSTEM
-   Source : DESIGN-SYSTEM.md §1.2/§1.3/§6 + PLAN-REFONTE.md §7/§9.6
-   Palette unifiée : mode sombre par défaut, clair pour accueil/stats
+   Source : docs/DESIGN-SYSTEM.md §1.2/§1.3/§6/§8 + PLAN-REFONTE.md §7/§9.6
+   Thème par défaut : « Moana & Nacre » (lagon nuit, corail, cyan, nacre).
+   L'identifiant de stockage historique data-palette="hibiscus" désigne ce
+   défaut (compatibilité des réglages existants) ; la pastille s'appelle
+   « Nacre ». Mode sombre par défaut, clair optionnel (Réglages).
    ============================================================ */
 
 /* Enregistrement de la variable d'angle spectral : sans @property, une
@@ -18,21 +21,29 @@
 }
 
 :root {
-  /* --- Couleurs mode sombre (par défaut — sessions) : Moana & Nacre --- */
+  /* --- Couleurs mode sombre (par défaut) : Moana & Nacre --- */
   --bg: #07141C;
   --bg-grad: linear-gradient(180deg, #07141C 0%, #0A2230 100%);
   --surface: rgba(13, 37, 51, 0.45);
   --surface-solid: #0D222E;
   --surface-elevated: #132E3E;
   --primary: #D14322;
-  /* §16.15 WCAG AA : le texte blanc des CTA reste ≥ 4.5:1 sur tout le dégradé corail */
+  /* WCAG AA : le texte blanc des CTA reste ≥ 4.5:1 sur tout le dégradé corail
+     (4.63:1 sur #D14322, 6.18:1 sur #B23417). */
   --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
   --secondary: #00E5FF;
-  /* Texte accent corail vif (≥ 4.5:1 sur fond sombre) */
+  /* Texte accent corail vif (6.91:1 sur --bg, 5.23:1 sur --surface-elevated) */
   --accent-text: #FF7253;
+  /* Accent lisible sur fond sombre quel que soit le thème : utilisé par les
+     écrans caméra (le thème clair redéfinit --accent-text, pas celui-ci). */
+  --accent-on-dark: #FF7253;
+  /* Nacre dorée (paliers de combo, carte Fun) */
+  --accent-gold: #E5B869;
   --text: #F8F9FA;
   --text-muted: #8EA1B0;
   --success: #22C55E;
+  /* Vert foncé pour fond plein portant du texte blanc (5.02:1) */
+  --success-solid: #15803D;
   --warning: #F59E0B;
   /* Variantes TEXTE de success/warning */
   --success-text: #22C55E;
@@ -42,6 +53,22 @@
   /* Toast : fond lagon sombre fixe */
   --toast-bg: rgba(7, 20, 28, 0.90);
   --toast-border: rgba(0, 229, 255, 0.28);
+
+  /* Interrupteurs (toggle) : rail éteint / allumé. Le thème clair les
+     assombrit (contraste non textuel ≥ 3:1). */
+  --toggle-off-bg: var(--glass-bg-elevated);
+  --toggle-on-bg: linear-gradient(135deg, #22C55E, #4ADE80);
+  --toggle-on-border: rgba(74, 222, 128, 0.5);
+  --toggle-on-glow: 0 0 14px rgba(34, 197, 94, 0.4);
+
+  /* --- Surcouches caméra (HUD au-dessus du flux vidéo) ---
+     Valeurs fixes clair-sur-sombre, indépendantes du thème. Le voile
+     --hud-scrim garantit le contraste du texte même sur une image claire. */
+  --hud-scrim: rgba(0, 0, 0, 0.7);
+  --hud-glass: rgba(7, 20, 28, 0.65);
+  --hud-glass-strong: rgba(7, 20, 28, 0.82);
+  --on-camera-warning: #FFC857;
+  --on-camera-danger: #FF8F75;
 
   /* --- Typographie --- */
   --font-display: 'Archivo', sans-serif;
@@ -68,7 +95,7 @@
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
   --shadow-glow: 0 0 30px rgba(0, 229, 255, 0.25);
-  --surface-raised: var(--bg-elevated);
+  --surface-raised: var(--surface-elevated);
   --text-primary: var(--text);
 
   /* --- Durées (PLAN-REFONTE §9.6, DESIGN-SYSTEM §1.3) --- */
@@ -103,9 +130,9 @@
   --glass-bg-elevated: rgba(255, 255, 255, 0.12);
   --glass-bg-strong: rgba(255, 255, 255, 0.16);
 
-  /* Filtres (blur-heavy réservé desktop — cap mobile 24px plus bas) */
+  /* Filtres : plafond 24 px partout (coût GPU mobile, UI-17). */
   --glass-blur: blur(24px) saturate(200%);
-  --glass-blur-heavy: blur(40px) saturate(220%);
+  --glass-blur-heavy: blur(24px) saturate(220%);
   --glass-blur-soft: blur(8px) saturate(150%);
 
   /* Bordures */
@@ -116,19 +143,19 @@
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.25),
     inset 0 1px 0 rgba(255, 255, 255, 0.15);
 
-  /* Inner glow */
+  /* Inner glow (valeur de box-shadow, jamais de background) */
   --glass-inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 
-  /* Reflet spectral (dégradé conic arc-en-ciel subtil) */
+  /* Reflet spectral (dégradé conic nacré : corail → cyan → or) */
   --glass-spectral: conic-gradient(
     from var(--spectral-angle, 0deg),
     rgba(255, 255, 255, 0.0) 0deg,
-    rgba(225, 29, 72, 0.35) 60deg,
-    rgba(251, 113, 133, 0.3) 120deg,
-    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(209, 67, 34, 0.35) 60deg,
+    rgba(255, 114, 83, 0.3) 120deg,
+    rgba(0, 229, 255, 0.28) 180deg,
     rgba(34, 197, 94, 0.28) 240deg,
-    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(229, 184, 105, 0.3) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
   --spectral-angle: 0deg;
@@ -146,21 +173,32 @@
 }
 
 /* ============================================================
-   PALETTES (2026-08-16) — 4 ambiances sélectionnables (Réglages →
-   Apparence). <html data-palette="hibiscus|moana|afi|fetia">.
-   Hibiscus (défaut) = valeurs :root ci-dessus.
-   Contraintes vérifiées (audit-a11y.py A5, math WCAG réelle) :
+   PALETTES — 4 ambiances sélectionnables (Réglages → Apparence).
+   <html data-palette="hibiscus|moana|afi|fetia">.
+   « hibiscus » = identifiant historique du défaut Nacre (valeurs :root).
+   Chaque palette teinte TOUT le fond (bg, surfaces, muted, toast,
+   gravure, reflet spectral), pas seulement les boutons.
+   Contraintes vérifiées par calcul WCAG (tableau dans
+   docs/DESIGN-SYSTEM.md §8.2 ; audit-a11y.py A5/A5b) :
    - texte blanc ≥ 4.5:1 sur les DEUX bornes de --primary-grad ;
-   - --accent-text ≥ 4.5:1 sur --bg sombre ET #FAFAFA clair ;
+   - --text, --text-muted, --accent-text ≥ 4.5:1 sur --bg et les surfaces ;
    - --carve-text ≥ 4.5:1 sur --carve-grad.
    ============================================================ */
 
 [data-palette="moana"] {
-  --primary: #0F766E; /* 5.5:1 avec blanc */
+  --bg: #061614;
+  --bg-grad: linear-gradient(180deg, #061614 0%, #08201D 100%);
+  --surface: rgba(12, 44, 40, 0.45);
+  --surface-solid: #0B221F;
+  --surface-elevated: #102C28;
+  --text-muted: #8FB3AC; /* 8.13:1 sur --bg */
+  --toast-bg: rgba(6, 22, 20, 0.90);
+  --toast-border: rgba(45, 212, 191, 0.28);
+  --primary: #0F766E; /* 5.47:1 avec blanc */
   --primary-grad: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
   --secondary: #2DD4BF;
-  --accent-text: #2DD4BF; /* 10.6:1 sur #0A0A0A */
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #08161A 100%);
+  --accent-text: #2DD4BF; /* 9.96:1 sur --bg */
+  --accent-on-dark: #2DD4BF;
   --shadow-glow: 0 0 30px rgba(13, 148, 136, 0.4);
   --carve-grad: linear-gradient(180deg, #0E2A28 0%, #0A1D1B 100%);
   --carve-edge: #051412;
@@ -173,17 +211,25 @@
     rgba(45, 212, 191, 0.3) 120deg,
     rgba(0, 163, 255, 0.28) 180deg,
     rgba(34, 197, 94, 0.28) 240deg,
-    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(229, 184, 105, 0.3) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
 }
 
 [data-palette="afi"] {
-  --primary: #C2410C; /* 5.2:1 avec blanc */
+  --bg: #140C07;
+  --bg-grad: linear-gradient(180deg, #140C07 0%, #1F1209 100%);
+  --surface: rgba(46, 28, 15, 0.45);
+  --surface-solid: #20140C;
+  --surface-elevated: #2A1A0F;
+  --text-muted: #B8A391; /* 8.00:1 sur --bg */
+  --toast-bg: rgba(20, 12, 7, 0.90);
+  --toast-border: rgba(253, 186, 116, 0.28);
+  --primary: #C2410C; /* 5.18:1 avec blanc */
   --primary-grad: linear-gradient(135deg, #9A3412 0%, #C2410C 100%);
   --secondary: #FDBA74;
-  --accent-text: #FDBA74; /* 11.7:1 sur #0A0A0A */
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #180E06 100%);
+  --accent-text: #FDBA74; /* 11.47:1 sur --bg */
+  --accent-on-dark: #FDBA74;
   --shadow-glow: 0 0 30px rgba(194, 65, 12, 0.4);
   --carve-grad: linear-gradient(180deg, #2A160A 0%, #1D0F07 100%);
   --carve-edge: #130802;
@@ -202,11 +248,19 @@
 }
 
 [data-palette="fetia"] {
-  --primary: #6D28D9; /* 7.1:1 avec blanc */
+  --bg: #0D0A18;
+  --bg-grad: linear-gradient(180deg, #0D0A18 0%, #160F26 100%);
+  --surface: rgba(30, 22, 52, 0.45);
+  --surface-solid: #171127;
+  --surface-elevated: #201833;
+  --text-muted: #A99CC6; /* 7.69:1 sur --bg */
+  --toast-bg: rgba(13, 10, 24, 0.90);
+  --toast-border: rgba(196, 181, 253, 0.28);
+  --primary: #6D28D9; /* 7.10:1 avec blanc */
   --primary-grad: linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%);
   --secondary: #C4B5FD;
-  --accent-text: #C4B5FD; /* 10.7:1 sur #0A0A0A */
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #100A1C 100%);
+  --accent-text: #C4B5FD; /* 10.59:1 sur --bg */
+  --accent-on-dark: #C4B5FD;
   --shadow-glow: 0 0 30px rgba(124, 58, 237, 0.4);
   --carve-grad: linear-gradient(180deg, #221338 0%, #170E28 100%);
   --carve-edge: #0D0718;
@@ -224,17 +278,25 @@
   );
 }
 
-/* --- Mode clair (accueil, stats) --- */
+/* --- Mode clair (Nacre par défaut) ---
+   Placé APRÈS les palettes : il reprend la main sur le fond, les surfaces et
+   le texte. Comme il redéfinit aussi --primary/--secondary/--accent-text/
+   gravure/reflet, chaque palette redéclare les siens dans sa variante claire
+   [data-theme="light"][data-palette=…] (spécificité supérieure). */
 [data-theme="light"] {
   --bg: #FAFAFA;
-  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF1F2 100%);
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EEF5F8 100%);
   --surface: rgba(0, 0, 0, 0.04);
   --surface-solid: #FFFFFF;
+  --surface-elevated: #FFFFFF;
   --text: #0A0A0A;
   --text-muted: #525252;
-  /* Mode clair : rose plus foncé pour rester ≥ 4.5:1 sur #FAFAFA */
-  --secondary: #BE123C;
-  --accent-text: #BE123C;
+  --primary: #D14322; /* 4.63:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
+  /* Lagon profond lisible sur fond clair (6.05:1 sur #FAFAFA) */
+  --secondary: #00697F;
+  /* Corail profond (5.92:1 sur #FAFAFA) */
+  --accent-text: #B23417;
   --success-text: #15803D; /* 4.81:1 sur #FAFAFA */
   --warning-text: #92400E; /* 6.79:1 sur #FAFAFA */
   --border: rgba(0, 0, 0, 0.1);
@@ -245,12 +307,19 @@
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.12);
 
+  /* Interrupteurs : rail éteint gris ardoise (3.52:1 sur blanc), rail
+     allumé vert foncé (curseur blanc 5.02:1). */
+  --toggle-off-bg: #7A8B97;
+  --toggle-on-bg: linear-gradient(135deg, #15803D, #166534);
+  --toggle-on-border: #14532D;
+  --toggle-on-glow: 0 0 10px rgba(21, 128, 61, 0.3);
+
   /* Liquid Glass — mode clair (verre blanchâtre moins dense) */
   --glass-bg: rgba(255, 255, 255, 0.55);
   --glass-bg-elevated: rgba(255, 255, 255, 0.68);
   --glass-bg-strong: rgba(255, 255, 255, 0.8);
   --glass-blur: blur(24px) saturate(190%);
-  --glass-blur-heavy: blur(40px) saturate(200%);
+  --glass-blur-heavy: blur(24px) saturate(200%);
   --glass-blur-soft: blur(8px) saturate(140%);
   --glass-border: 1px solid rgba(255, 255, 255, 0.7);
   --glass-border-strong: 1px solid rgba(255, 255, 255, 0.9);
@@ -261,51 +330,126 @@
   --glass-spectral: conic-gradient(
     from var(--spectral-angle, 0deg),
     rgba(255, 255, 255, 0.0) 0deg,
-    rgba(225, 29, 72, 0.22) 60deg,
-    rgba(251, 113, 133, 0.18) 120deg,
+    rgba(209, 67, 34, 0.22) 60deg,
+    rgba(255, 114, 83, 0.18) 120deg,
     rgba(0, 163, 255, 0.16) 180deg,
     rgba(34, 197, 94, 0.16) 240deg,
-    rgba(251, 191, 36, 0.18) 300deg,
+    rgba(229, 184, 105, 0.18) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
 
-  /* Tapa gravé clair (hibiscus par défaut — voir déclinaisons ci-dessous) :
-     pierre claire, bande d'épaisseur rosée, texte profond AA. */
-  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FDF0F2 100%);
-  --carve-edge: #F0A9BB;
-  --carve-text: #4C0519;
-  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.22);
+  /* Tapa gravé clair (Nacre) : nacre blanche, bande d'épaisseur bleutée,
+     texte lagon profond (11.92:1 sur la borne foncée). */
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #EAF4F8 100%);
+  --carve-edge: #A8CCD9;
+  --carve-text: #0B3346;
+  --carve-glow: 0 6px 18px rgba(0, 105, 127, 0.22);
 }
 
 /* --- Variantes claires des palettes (accent ≥ 4.5:1 sur #FAFAFA) --- */
 [data-theme="light"][data-palette="moana"] {
-  --secondary: #0F766E; /* 5.2:1 */
+  --primary: #0F766E;
+  --primary-grad: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
+  --secondary: #0F766E; /* 5.24:1 */
   --accent-text: #0F766E;
   --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EDFAF7 100%);
   --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #EAF8F5 100%);
   --carve-edge: #7ED4C8;
   --carve-text: #134E4A;
   --carve-glow: 0 6px 18px rgba(13, 148, 136, 0.25);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(13, 148, 136, 0.22) 60deg,
+    rgba(45, 212, 191, 0.18) 120deg,
+    rgba(0, 163, 255, 0.16) 180deg,
+    rgba(34, 197, 94, 0.16) 240deg,
+    rgba(229, 184, 105, 0.18) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
 }
 
 [data-theme="light"][data-palette="afi"] {
-  --secondary: #C2410C; /* 5.0:1 */
+  --primary: #C2410C;
+  --primary-grad: linear-gradient(135deg, #9A3412 0%, #C2410C 100%);
+  --secondary: #C2410C; /* 4.96:1 */
   --accent-text: #C2410C;
   --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF4EC 100%);
   --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FFF3EA 100%);
   --carve-edge: #F5B47E;
   --carve-text: #7C2D12;
   --carve-glow: 0 6px 18px rgba(194, 65, 12, 0.25);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(194, 65, 12, 0.22) 60deg,
+    rgba(253, 186, 116, 0.18) 120deg,
+    rgba(0, 163, 255, 0.16) 180deg,
+    rgba(34, 197, 94, 0.16) 240deg,
+    rgba(251, 191, 36, 0.18) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
 }
 
 [data-theme="light"][data-palette="fetia"] {
-  --secondary: #6D28D9; /* 6.8:1 */
+  --primary: #6D28D9;
+  --primary-grad: linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%);
+  --secondary: #6D28D9; /* 6.81:1 */
   --accent-text: #6D28D9;
   --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #F5F1FD 100%);
   --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #F5F1FD 100%);
   --carve-edge: #BFA9F5;
   --carve-text: #4C1D95;
   --carve-glow: 0 6px 18px rgba(124, 58, 237, 0.25);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(124, 58, 237, 0.22) 60deg,
+    rgba(196, 181, 253, 0.18) 120deg,
+    rgba(0, 163, 255, 0.16) 180deg,
+    rgba(34, 197, 94, 0.16) 240deg,
+    rgba(251, 191, 36, 0.18) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+}
+
+/* ============================================================
+   ÉCRANS CAMÉRA (calibration, run + leurs HUD)
+   Le flux vidéo est sombre ou imprévisible : le texte et les surfaces
+   restent clair-sur-sombre QUEL QUE SOIT le thème. L'accent suit la
+   palette via --accent-on-dark (jamais la variante claire).
+   ============================================================ */
+#screen-calibration,
+#screen-run {
+  --text: #F8F9FA;
+  --text-muted: #C2CFD8; /* 5.37:1 sur --hud-scrim au-dessus d'une image blanche */
+  --accent-text: var(--accent-on-dark);
+  --border: rgba(255, 255, 255, 0.12);
+  --success-text: #22C55E;
+  --warning-text: #F59E0B;
+}
+
+/* En thème clair, les tokens de surfaces/gravure/verre sont clairs : on
+   rétablit leurs valeurs sombres (Nacre) sur les écrans caméra. */
+[data-theme="light"] #screen-calibration,
+[data-theme="light"] #screen-run {
+  --surface: rgba(13, 37, 51, 0.45);
+  --surface-solid: #0D222E;
+  --surface-elevated: #132E3E;
+  --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
+  --carve-grad: linear-gradient(180deg, #132733 0%, #0A1922 100%);
+  --carve-edge: #061117;
+  --carve-text: #D5EBF5;
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.12);
+  --glass-bg-strong: rgba(255, 255, 255, 0.16);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.18);
+  --glass-border-strong: 1px solid rgba(255, 255, 255, 0.28);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --glass-inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /* ============================================================
@@ -336,13 +480,28 @@ body {
   -webkit-user-select: none;
 }
 
+/* Les champs de saisie restent sélectionnables (copier/coller, curseur iOS)
+   malgré le user-select: none global de body. */
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* Portrait uniquement (PLAN-REFONTE §6.7) — jamais de mode paysage.
    Le verrouillage JS/PWA est prioritaire. Ce garde-fou couvre les navigateurs
    mobiles qui refusent screen.orientation.lock() dans un onglet classique.
-   Le second media query couvre les téléphones dont pointer: coarse est mal
-   exposé par le navigateur, sans bloquer les fenêtres desktop de test. */
-@media (orientation: landscape) and (pointer: coarse),
-       (orientation: landscape) and (hover: none) {
+   Conditions cumulées (UI-12) :
+   - max-height: 500px → un vrai téléphone couché (≤ 430 px de haut) ; une
+     tablette ou une fenêtre desktop ne sont pas concernées ;
+   - min-aspect-ratio: 4/3 → exclut le faux positif « clavier ouvert » :
+     un téléphone portrait dont le clavier réduit la hauteur visible reste
+     sous 4/3 (et le viewport interactive-widget=resizes-visual ne réduit
+     de toute façon plus la zone de mise en page) ;
+   - pointer: coarse OU hover: none → appareil tactile (couvre les téléphones
+     dont pointer: coarse est mal exposé), jamais une fenêtre de test souris. */
+@media (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (pointer: coarse),
+       (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (hover: none) {
   body::after {
     content: "Tourne ton téléphone 🔄";
     position: fixed;
@@ -397,6 +556,13 @@ a {
 
 /* ============================================================
    REDUCED MOTION (DESIGN-SYSTEM §2.1, TRANSITIONS §7)
+   Réglage système OU préférence applicative (html[data-motion=reduced],
+   y compris sur un appareil sans réglage système).
+   - durées ET délais neutralisés : un élément en attente d'une entrée
+     retardée (fill-mode both → état « from » opacity:0) ne reste plus
+     invisible pendant le délai ;
+   - entrées décoratives retirées : l'élément s'affiche directement dans son
+     état final (opacity 1, pas de translation).
    ============================================================ */
 
 @media (prefers-reduced-motion: reduce) {
@@ -404,37 +570,51 @@ a {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  #screen-home.active .home-header,
+  #screen-home.active .mode-card,
+  #screen-home.active .daily-challenge,
+  #screen-home.active .home-footer,
+  .screen-morph-enter .config-header,
+  .screen-morph-enter .settings-scroll,
+  .screen-morph-enter .stats-scroll,
+  .screen-morph-enter .history-scroll,
+  .onboarding-card,
+  .result-record {
+    animation: none !important;
+    opacity: 1 !important;
   }
 }
 
-/* Préférence applicative : complète prefers-reduced-motion quand l'utilisateur
-   l'a choisie dans Ori, y compris sur un appareil sans réglage système. */
 html[data-motion="reduced"] *,
 html[data-motion="reduced"] *::before,
 html[data-motion="reduced"] *::after {
   animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
 
-/* ============================================================
-   GRAIN DE FOND (2026-08-16) — matière tapa subtile
-   Tuile SVG feTurbulence statique sous le contenu (z-index:-1),
-   SANS mix-blend-mode ni animation : aucun coût pendant le run
-   caméra. Opacité 4% : tue le « plastique plat » sans toucher aux
-   contrastes (les surfaces restent au-dessus).
-   ============================================================ */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-  opacity: 0.04;
+html[data-motion="reduced"] #screen-home.active .home-header,
+html[data-motion="reduced"] #screen-home.active .mode-card,
+html[data-motion="reduced"] #screen-home.active .daily-challenge,
+html[data-motion="reduced"] #screen-home.active .home-footer,
+html[data-motion="reduced"] .screen-morph-enter .config-header,
+html[data-motion="reduced"] .screen-morph-enter .settings-scroll,
+html[data-motion="reduced"] .screen-morph-enter .stats-scroll,
+html[data-motion="reduced"] .screen-morph-enter .history-scroll,
+html[data-motion="reduced"] .onboarding-card,
+html[data-motion="reduced"] .result-record {
+  animation: none !important;
+  opacity: 1 !important;
 }
 
 /* ===== components.css (source) ===== */
@@ -568,24 +748,24 @@ body::before {
     0 1px 0 var(--carve-edge);
 }
 
-/* --- Carte mode (Home) — planche gravée --- */
+/* --- Carte mode (Home) — verre liquide (source unique : la surcharge
+   « glass » de screens.css a été fusionnée ici, rendu identique) --- */
 .mode-card {
   position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-md);
   border-radius: var(--radius-xl);
-  background:
-    radial-gradient(130% 150% at 18% 0%, rgba(255, 255, 255, 0.07), transparent 42%),
-    var(--carve-grad);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
   color: var(--carve-text);
   min-height: 72px;
   cursor: pointer;
-  box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.35),
-    0 3px 0 var(--carve-edge),
-    0 7px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--glass-inner-glow);
   transition: transform 130ms var(--ease-out),
     box-shadow 110ms ease-out,
     background var(--dur-fast) var(--ease-out);
@@ -676,12 +856,18 @@ body::before {
   flex-shrink: 0;
 }
 
-/* --- Toggle (MOTION-DESIGN §2.2) --- */
+/* --- Toggle (MOTION-DESIGN §2.2) — rail en verre, source unique pour tous
+   les écrans (les doublons #screen-settings .toggle de feature6.css ont été
+   supprimés). Couleurs de rail via --toggle-* (thème clair : ≥ 3:1). --- */
 .toggle {
   width: 48px;
   height: 28px;
   border-radius: var(--radius-full);
-  background: var(--surface-solid);
+  background: var(--toggle-off-bg);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
   position: relative;
   transition: background var(--dur-fast) var(--ease-out);
   cursor: pointer;
@@ -701,7 +887,9 @@ body::before {
 }
 
 .toggle[aria-checked="true"] {
-  background: var(--success);
+  background: var(--toggle-on-bg);
+  border-color: var(--toggle-on-border);
+  box-shadow: var(--toggle-on-glow), var(--glass-inner-glow);
 }
 
 .toggle::after {
@@ -713,6 +901,7 @@ body::before {
   top: 3px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 6px rgba(255, 255, 255, 0.4);
   transition: transform var(--dur-fast) var(--ease-spring-standard);
 }
 
@@ -720,35 +909,14 @@ body::before {
   transform: translateX(20px);
 }
 
-/* --- Timer (JetBrains Mono) --- */
-.timer {
-  font-family: var(--font-mono);
-  font-size: clamp(2rem, 8vw, 3rem);
-  font-weight: 700;
-  color: var(--text);
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 8px 16px;
-  border-radius: var(--radius-md);
-  font-variant-numeric: tabular-nums;
-}
-
-.timer.warning {
-  color: var(--warning);
-  animation: timerPulse 1s infinite;
-}
-
-.timer.danger {
-  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre (--primary = 4.2:1) */
-  animation: timerPulse 0.5s infinite;
-}
-
-/* --- Bottom sheet (MOTION-DESIGN §2.6) --- */
+/* --- Bottom sheet (MOTION-DESIGN §2.6) — verre translucide intense
+   (source unique : les blocs « Liquid Glass » dupliqués ont été fusionnés) --- */
 .sheet-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   z-index: 100;
   opacity: 0;
   pointer-events: none;
@@ -765,11 +933,12 @@ body::before {
   bottom: 0;
   left: 0;
   right: 0;
-  background: rgba(18, 14, 28, 0.78);
-  backdrop-filter: blur(40px) saturate(220%);
-  -webkit-backdrop-filter: blur(40px) saturate(220%);
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 32px 32px 0 0;
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border: var(--glass-border);
+  border-bottom: none;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: var(--space-lg);
   padding-bottom: calc(var(--space-lg) + var(--safe-bottom));
   transform: translateY(100%);
@@ -779,7 +948,7 @@ body::before {
   z-index: 101;
   max-height: 85dvh;
   overflow-y: auto;
-  box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: var(--glass-shadow);
 }
 
 .sheet.open {
@@ -791,7 +960,8 @@ body::before {
 .sheet-handle {
   width: 40px;
   height: 4px;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
   border-radius: var(--radius-full);
   margin: 0 auto var(--space-md);
 }
@@ -819,24 +989,32 @@ body::before {
   width: 100%;
 }
 
-/* --- Toast (DESIGN-SYSTEM §4.8) --- */
+/* --- Toast (DESIGN-SYSTEM §4.8) ---
+   Masqué hors .show : opacity 0 + visibility hidden (plus seulement décalé
+   hors écran) → retiré de l'arbre d'accessibilité et jamais visible sous
+   l'encoche / pendant le rebond du spring. La visibility bascule à la fin
+   de la transition de sortie. */
 .toast {
   position: fixed;
   top: calc(var(--safe-top) + var(--space-lg));
   left: 50%;
   transform: translateX(-50%) translateY(-100px);
+  opacity: 0;
+  visibility: hidden;
   /* Tokens thème-conscients : fond sombre en mode sombre, blanc translucide
      en mode clair (texte = var(--text), 19.8:1 sur blanc). */
   background: var(--toast-bg);
-  backdrop-filter: blur(25px) saturate(200%);
-  -webkit-backdrop-filter: blur(25px) saturate(200%);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
   border: 1px solid var(--toast-border);
   color: var(--text);
   padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-full);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   z-index: 200;
-  transition: transform var(--dur-normal) var(--ease-spring-standard);
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-normal);
   max-width: 90vw;
   text-align: center;
   pointer-events: none;
@@ -844,6 +1022,10 @@ body::before {
 
 .toast.show {
   transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  visibility: visible;
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    opacity var(--dur-fast) var(--ease-out);
 }
 
 /* --- Pack sheet (ROADMAP §4.4 : 9 packs d'effets) --- */
@@ -871,11 +1053,14 @@ body::before {
   gap: 6px;
   padding: var(--space-md) var(--space-xs);
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(15px);
-  -webkit-backdrop-filter: blur(15px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  /* Verre avec reflet spectral subtil (source unique, doublon fusionné) */
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
+  position: relative;
+  overflow: hidden;
   min-height: 88px;
   transition: transform var(--dur-fast) var(--ease-spring-standard),
     background var(--dur-fast) var(--ease-out),
@@ -912,16 +1097,31 @@ body::before {
 
 .pack-item:active {
   transform: translateY(2px);
-  box-shadow:
-    inset 0 3px 9px rgba(0, 0, 0, 0.5),
-    0 1px 2px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), var(--glass-inner-glow);
 }
 
 .pack-item.selected {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 90%, transparent) 0%, color-mix(in srgb, var(--secondary) 90%, transparent) 100%);
-  border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--secondary) 32%, transparent));
+  border: var(--glass-border-strong);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 40%, transparent), var(--glass-inner-glow);
   transform: scale(1.04);
+}
+
+/* Pack déjà sélectionné pressé : il s'enfonce (comme les autres packs). */
+.pack-item.selected:active {
+  transform: translateY(2px);
+}
+
+.pack-item.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--glass-spectral);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  padding: 2px;
+  pointer-events: none;
 }
 
 .pack-item.selected .pack-label {
@@ -967,85 +1167,6 @@ body::before {
   color: #fff;
   border-color: transparent;
   transform: scale(1.02);
-}
-
-/* ============================================================
-   LIQUID GLASS — SHEET + PACKS + TOGGLES (Refonte iOS 26)
-   ============================================================ */
-
-/* Sheet : verre translucide intense */
-.sheet {
-  background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  border: var(--glass-border);
-  border-bottom: none;
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--glass-shadow);
-}
-
-.sheet-handle {
-  background: rgba(255, 255, 255, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-/* Overlay : fond flouté léger (contexte) */
-.sheet-overlay {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Pack items en verre avec reflet spectral subtil */
-.pack-item {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-  position: relative;
-  overflow: hidden;
-}
-
-.pack-item:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), var(--glass-inner-glow);
-}
-
-.pack-item.selected {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--secondary) 32%, transparent));
-  border: var(--glass-border-strong);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 40%, transparent), var(--glass-inner-glow);
-}
-
-.pack-item.selected::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--glass-spectral);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  padding: 2px;
-  pointer-events: none;
-}
-
-/* Toggles généraux (config Challenge/Fun/Rythmé) en verre */
-.toggle {
-  background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-}
-
-.toggle::after {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 6px rgba(255, 255, 255, 0.4);
-}
-
-.toggle[aria-checked="true"] {
-  background: linear-gradient(135deg, #22C55E, #4ADE80);
-  border-color: rgba(74, 222, 128, 0.5);
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.4), var(--glass-inner-glow);
 }
 
 /* Utilité globale (utilisée par tous les écrans : overlay, résultats, …) —
@@ -1135,6 +1256,14 @@ body::before {
   outline-color: var(--primary);
 }
 
+/* La règle de base (outline transparent, même spécificité que
+   :focus-visible et plus tardive) masquait l'anneau de focus global :
+   on le rétablit explicitement, plus épais que l'anneau « active ». */
+.palette-swatch:focus-visible {
+  outline-color: var(--primary);
+  outline-width: 3px;
+}
+
 .swatch-dot {
   width: 26px;
   height: 26px;
@@ -1153,42 +1282,35 @@ body::before {
 }
 
 /* ============================================================
-   LIGHT-WARNING — ÉTAPE 5 : avertissement visuel basse luminosité
-   Composant affiché en calibration quand la lumière est insuffisante.
-   Utilise les tokens --warning et l'animation --ease-spring.
+   CAL-LIGHT-WARNING — avertissement basse luminosité (calibration)
+   <p id="light-warning" class="cal-light-warning hidden"> dans .cal-hud,
+   juste après #cal-status : élément de flux (colonne flex du HUD), pas de
+   positionnement absolu. Affiché/masqué par challenge.js (classe .hidden).
+   Texte #FFC857 sur --hud-glass-strong : 7.09:1 même sur une image blanche.
    ============================================================ */
-.light-warning {
-  position: absolute;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
+.cal-light-warning {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 18px;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--warning);
+  max-width: 90%;
+  padding: 8px 16px;
+  background: var(--hud-glass-strong);
+  border: 1px solid var(--on-camera-warning);
   border-radius: var(--radius-pill);
-  color: var(--warning);
+  color: var(--on-camera-warning);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  text-align: center;
   box-shadow: 0 0 20px rgba(245, 158, 11, 0.3);
   animation: lightWarningIn 0.3s var(--ease-spring-expressive);
   pointer-events: none;
 }
 
-.light-warning.hidden {
-  display: none;
-}
-
 @keyframes lightWarningIn {
-  0% { transform: translateX(-50%) scale(0.8) translateY(-8px); opacity: 0; }
-  60% { transform: translateX(-50%) scale(1.05) translateY(0); opacity: 1; }
-  100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; }
+  0% { transform: scale(0.8) translateY(-8px); opacity: 0; }
+  60% { transform: scale(1.05) translateY(0); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
 @media (max-width: 360px) {
@@ -1382,23 +1504,12 @@ body::before {
   padding: var(--space-md) var(--space-lg);
   background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 28%, transparent) 0%, color-mix(in srgb, var(--secondary) 12%, transparent) 100%);
   border: 1px solid rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
   box-shadow: 0 12px 40px color-mix(in srgb, var(--primary) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   border-radius: 26px;
   position: relative;
   overflow: hidden;
-}
-
-.mode-strip .mode-card[data-mode="challenge"]::before {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2) 0%, transparent 65%);
-  pointer-events: none;
 }
 
 .mode-strip .mode-card[data-mode="challenge"] .mode-card-top {
@@ -1444,8 +1555,8 @@ body::before {
   min-height: 144px;
   padding: var(--space-md);
   border-radius: 26px;
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
   position: relative;
   overflow: hidden;
 }
@@ -1487,27 +1598,27 @@ body::before {
   opacity: 0.85;
 }
 
-/* Card Fun (Purple/Violet Gloss) */
+/* Card Fun (nacre dorée — remplace l'ancien violet néon) */
 .mode-strip .mode-card[data-mode="fun"] {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(139, 92, 246, 0.12) 100%);
-  border: 1px solid rgba(168, 85, 247, 0.4);
-  box-shadow: 0 10px 32px rgba(168, 85, 247, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 28%, transparent) 0%, color-mix(in srgb, var(--accent-gold) 12%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 40%, transparent);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--accent-gold) 20%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .mode-strip .mode-card[data-mode="fun"] .mode-card-emoji {
-  background: rgba(168, 85, 247, 0.3);
+  background: color-mix(in srgb, var(--accent-gold) 30%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-/* Card Rythmé (Cyan/Ocean Gloss) */
+/* Card Rythmé (lagon — suit --secondary de la palette) */
 .mode-strip .mode-card[data-mode="rythme"] {
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(56, 189, 248, 0.12) 100%);
-  border: 1px solid rgba(14, 165, 233, 0.4);
-  box-shadow: 0 10px 32px rgba(14, 165, 233, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--secondary) 28%, transparent) 0%, color-mix(in srgb, var(--secondary) 12%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--secondary) 40%, transparent);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--secondary) 20%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .mode-strip .mode-card[data-mode="rythme"] .mode-card-emoji {
-  background: rgba(14, 165, 233, 0.3);
+  background: color-mix(in srgb, var(--secondary) 30%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
@@ -1549,7 +1660,7 @@ body::before {
   font-size: 15px;
 }
 
-/* Défi du jour (bandeau CTA rose) */
+/* Défi du jour (bandeau CTA, dégradé primaire de la palette) */
 .daily-challenge {
   background: var(--primary-grad);
   border-radius: 26px;
@@ -1627,23 +1738,9 @@ body::before {
   opacity: 1;
 }
 
-/* Footer nav (Pilule Flottante iOS 26 Liquid Glass) */
-.home-footer {
-  position: fixed;
-  bottom: calc(var(--safe-bottom) + 12px);
-  left: 16px;
-  right: 16px;
-  z-index: 10;
-  display: flex;
-  padding: 8px 12px;
-  gap: 8px;
-  background: rgba(20, 15, 30, 0.65);
-  backdrop-filter: blur(35px) saturate(220%);
-  -webkit-backdrop-filter: blur(35px) saturate(220%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 32px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
+/* Footer nav : la pilule flottante est définie une seule fois plus bas
+   (#screen-home .home-footer — le footer n'existe que sur l'accueil et la
+   règle #screen-home > * imposerait sinon position: relative). */
 
 .nav-item {
   flex: 1;
@@ -1710,25 +1807,11 @@ body::before {
   padding-bottom: var(--space-xs);
 }
 
-/* Cartes modes en verre (la base .mode-card vit dans components.css,
-   on surcharge ici le fond/bordure pour la Home) */
-.mode-card {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-  position: relative;
-  overflow: hidden;
-}
-
-#screen-home .mode-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--glass-inner-glow);
-  pointer-events: none;
-}
+/* Cartes modes en verre : le fond/bordure verre vit désormais dans la règle
+   unique .mode-card (components.css). L'ancien #screen-home .mode-card::before
+   (background: var(--glass-inner-glow), valeur de box-shadow donc invalide →
+   calque transparent) et le reflet radial de la carte Défi qu'il masquait de
+   fait ont été supprimés : rendu inchangé. */
 
 #screen-home .mode-card:hover {
   transform: translateY(-2px);
@@ -1751,7 +1834,7 @@ body::before {
   box-shadow: var(--glass-inner-glow);
 }
 
-/* Carte "Pour toi" — verre teinté rose */
+/* Carte "Pour toi" — verre teinté de la couleur primaire */
 #screen-home .for-you {
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   backdrop-filter: var(--glass-blur);
@@ -1760,10 +1843,10 @@ body::before {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 20px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
-/* Défi du jour — conserve le gradient rose, couche glass par-dessus + reflet spectral.
-   Le fond vient du token --primary-grad (bornes #BE123C → #E11D48) : la borne
-   claire #FB7185 (texte blanc 2.7:1, échec WCAG AA) a été bannie du dégradé
-   CTA en §16.15 — ne PAS la réintroduire ici. */
+/* Défi du jour — dégradé primaire, couche glass par-dessus.
+   Le fond vient du token --primary-grad (Nacre : #B23417 → #D14322, texte
+   blanc ≥ 4.63:1) : ne jamais y introduire une borne claire (texte blanc
+   sous 4.5:1, échec WCAG AA). */
 .daily-challenge {
   background: var(--primary-grad);
 }
@@ -1786,10 +1869,14 @@ body::before {
   z-index: 1;
 }
 
-/* --- Footer : pilule flottante détachée --- */
+/* --- Footer : pilule flottante détachée (source unique de .home-footer) ---
+   left/right : contraintes sticky héritées de l'ancienne règle de base
+   fusionnée ici, conservées pour un rendu identique. */
 #screen-home .home-footer {
   position: sticky;
   bottom: calc(var(--safe-bottom) + var(--space-sm));
+  left: 16px;
+  right: 16px;
   margin: 0 12px;
   width: calc(100% - 24px);
   display: flex;
@@ -1924,7 +2011,7 @@ body::before {
 }
 
 /* ============================================================
-   GAMIFICATION & GAME-FEEL (Streak, Combo, Grade Arcade)
+   GAMIFICATION & GAME-FEEL (Streak, Combo, Onde de danse)
    ============================================================ */
 
 /* --- Header Home : Actions & Streak Pill --- */
@@ -1948,11 +2035,13 @@ body::before {
   transition: all var(--dur-fast) var(--ease-spring-standard);
 }
 
+/* Série active : accent de la palette (texte ≥ 4.5:1 dans les 2 thèmes ;
+   l'ancien orange #FF8A00 tombait à ~2:1 en thème clair). */
 .home-streak-pill.has-streak {
-  background: rgba(255, 107, 0, 0.15);
-  border-color: rgba(255, 107, 0, 0.4);
-  color: #FF8A00;
-  box-shadow: 0 0 12px rgba(255, 107, 0, 0.25);
+  background: color-mix(in srgb, var(--accent-text) 8%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
+  color: var(--accent-text);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-text) 25%, transparent);
 }
 
 .home-streak-icon {
@@ -1966,11 +2055,14 @@ body::before {
 }
 
 
-/* --- Badge Défi validé --- */
+/* --- Badge Défi validé ---
+   Vert foncé : texte blanc 5.02:1 → 7.04:1 sur le dégradé (l'ancien
+   #22C55E → #16A34A plafonnait à 2.3–3.3:1). Spécificité (0,2,0) suffisante
+   face à .daily-badge : plus de !important. */
 .daily-badge.daily-done {
-  background: linear-gradient(135deg, #22C55E, #16A34A) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.4) !important;
+  background: linear-gradient(135deg, var(--success-solid), color-mix(in srgb, var(--success-solid) 80%, #000));
+  color: #FFFFFF;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.4);
 }
 
 /* --- In-Run Live Combo Banner --- */
@@ -1997,25 +2089,28 @@ body::before {
   transition: transform var(--dur-fast) var(--ease-spring-standard);
 }
 
+/* Paliers : fond sombre --hud-glass-strong (le flux caméra peut être
+   clair) ; la teinte passe par la bordure et la lueur. Contraste du texte
+   au pire (image blanche derrière) : 7.09 / 4.57 / 9.61:1. */
 .combo-tier-1 {
-  background: rgba(0, 229, 255, 0.16);
+  background: var(--hud-glass-strong);
   border: 1px solid rgba(0, 229, 255, 0.45);
   color: #00E5FF;
   box-shadow: 0 4px 16px rgba(0, 229, 255, 0.25);
 }
 
 .combo-tier-2 {
-  background: rgba(255, 114, 83, 0.18);
+  background: var(--hud-glass-strong);
   border: 1px solid rgba(255, 114, 83, 0.55);
   color: #FF8566;
   box-shadow: 0 4px 18px rgba(255, 114, 83, 0.28);
 }
 
 .combo-tier-3 {
-  background: rgba(229, 184, 105, 0.2);
-  border: 1px solid rgba(229, 184, 105, 0.6);
+  background: var(--hud-glass-strong);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 60%, transparent);
   color: #F4F0EA;
-  box-shadow: 0 4px 22px rgba(229, 184, 105, 0.35);
+  box-shadow: 0 4px 22px color-mix(in srgb, var(--accent-gold) 35%, transparent);
 }
 
 /* --- Stage On Fire & Legend glow (Auras organiques douces) --- */
@@ -2076,53 +2171,37 @@ body::before {
   100% { transform: scale(1); opacity: 1; filter: blur(0); }
 }
 
-/* --- Écran Résultat : Grade Arcade --- */
-.result-rank-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: var(--space-xs);
-}
-
-.result-rank-stamp {
-  font-family: var(--font-display);
-  font-size: 38px;
-  font-weight: 900;
-  line-height: 1;
-  padding: 6px 20px;
-  border: 3px solid currentColor;
-  border-radius: var(--radius-md);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  transform: rotate(-4deg);
-  display: inline-block;
-  background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(10px);
-}
-
-.result-rank-title {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* --- Bouton Rejouer Héroïque --- */
+/* --- Bouton Rejouer Héroïque ---
+   « Respiration » sans animer box-shadow (repaint à chaque frame, UI-17) :
+   le halo fort est porté par un pseudo-élément dont seule l'OPACITÉ est
+   animée (composité GPU) ; le halo de repos est statique. overflow: visible
+   laisse déborder le halo (le motif .btn-primary::before reste à inset 4px). */
 .btn-heroic {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 40%, transparent), var(--shadow-md);
+  animation: heroScale 2.4s ease-in-out infinite;
+}
+
+.btn-heroic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 28px color-mix(in srgb, var(--primary) 75%, transparent), var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
   animation: heroBreathing 2.4s ease-in-out infinite;
 }
 
 @keyframes heroBreathing {
-  0%, 100% {
-    box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 40%, transparent), var(--shadow-md);
-  }
-  50% {
-    box-shadow: 0 0 28px color-mix(in srgb, var(--primary) 75%, transparent), var(--shadow-lg);
-    transform: scale(1.02);
-  }
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
+}
+
+@keyframes heroScale {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.02); }
 }
 
 /* ============================================================
@@ -2135,7 +2214,7 @@ body::before {
   padding: 12px var(--space-md);
   margin-bottom: var(--space-md);
   background: var(--surface-raised);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-sm);
@@ -2155,10 +2234,12 @@ body::before {
   filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6));
 }
 
+/* Texte accent (et non --primary, token de fond : 3.05:1 seulement sur
+   --surface-raised) → 5.23:1 sombre, 6.18:1 clair. */
 .passport-rank-badge {
   font-size: 10px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--accent-text);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-top: 2px;
@@ -2192,17 +2273,18 @@ body::before {
 .passport-bar-track {
   width: 100%;
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border);
   border-radius: 3px;
   overflow: hidden;
 }
 
+/* Jauge XP : corail → accent de la palette (ancien rose/orange néon retiré) */
 .passport-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #FF2E7E, #FF8A00);
+  background: linear-gradient(90deg, var(--primary), var(--accent-on-dark));
   border-radius: 3px;
-  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 0 8px rgba(255, 46, 126, 0.5);
+  transition: width 600ms var(--ease-out);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 50%, transparent);
 }
 
 /* ============================================================
@@ -2214,7 +2296,7 @@ body::before {
   gap: var(--space-md);
   padding: var(--space-md);
   margin-bottom: var(--space-md);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 25%, transparent), rgba(139, 92, 246, 0.25));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 25%, transparent), color-mix(in srgb, var(--secondary) 20%, transparent));
   border: 1.5px solid var(--primary);
   border-radius: var(--radius-lg);
   box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 30%, transparent);
@@ -2242,10 +2324,12 @@ body::before {
   color: var(--text-muted);
 }
 
+/* Même spécificité que .btn-primary (components.css, chargée avant) :
+   l'ordre du bundle suffit, sans !important. */
 .vs-banner-btn {
-  padding: 8px 16px !important;
-  font-size: 13px !important;
-  min-height: 38px !important;
+  padding: 8px 16px;
+  font-size: 13px;
+  min-height: 38px;
 }
 
 /* ============================================================
@@ -2499,15 +2583,15 @@ body::before {
 }
 
 /* Halos lumineux d'ambiance sur l'overlay */
-#pack-overlay.glow-etoiles { background: radial-gradient(circle at 50% 100%, rgba(251, 191, 36, 0.35), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-feu { background: radial-gradient(circle at 50% 100%, rgba(239, 68, 68, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-ocean { background: radial-gradient(circle at 50% 100%, rgba(14, 165, 233, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-fleur { background: radial-gradient(circle at 50% 100%, rgba(244, 114, 182, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-arc { background: radial-gradient(circle at 50% 100%, rgba(168, 85, 247, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-fun { background: radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-halloween { background: radial-gradient(circle at 50% 100%, rgba(139, 92, 246, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-noel { background: radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.4), rgba(10, 10, 10, 0.75) 75%); }
-#pack-overlay.glow-premium { background: radial-gradient(circle at 50% 100%, rgba(234, 179, 8, 0.45), rgba(10, 10, 10, 0.75) 75%); }
+#pack-overlay.glow-etoiles { background: radial-gradient(circle at 50% 100%, rgba(251, 191, 36, 0.35), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-feu { background: radial-gradient(circle at 50% 100%, rgba(239, 68, 68, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-ocean { background: radial-gradient(circle at 50% 100%, rgba(14, 165, 233, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-fleur { background: radial-gradient(circle at 50% 100%, rgba(244, 114, 182, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-arc { background: radial-gradient(circle at 50% 100%, rgba(168, 85, 247, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-fun { background: radial-gradient(circle at 50% 100%, rgba(245, 158, 11, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-halloween { background: radial-gradient(circle at 50% 100%, rgba(139, 92, 246, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-noel { background: radial-gradient(circle at 50% 100%, rgba(34, 197, 94, 0.4), rgba(7, 20, 28, 0.75) 75%); }
+#pack-overlay.glow-premium { background: radial-gradient(circle at 50% 100%, rgba(234, 179, 8, 0.45), rgba(7, 20, 28, 0.75) 75%); }
 
 /* --- Morphing Transition Écrans (Shape Morphing Full-Page) --- */
 .screen-morph-enter {
@@ -2712,7 +2796,10 @@ body::before {
   gap: 2px;
 }
 
+/* Titre d'écran : balise <h2> (structure de titres) au rendu identique à
+   l'ancien <span> — styles UA du h2 neutralisés (marge, taille, graisse). */
 .config-title {
+  margin: 0;
   font-weight: 800;
   font-size: 17px;
   text-transform: uppercase;
@@ -2739,7 +2826,9 @@ body::before {
   gap: var(--space-sm);
 }
 
+/* Libellé de section : <p> (ou <label for> quand un champ est associé). */
 .config-label {
+  margin: 0;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -2777,7 +2866,9 @@ body::before {
 .config-footer {
   padding: var(--space-md) var(--space-md) calc(var(--safe-bottom) + var(--space-md));
   border-top: 1px solid var(--border);
-  background: rgba(10, 10, 10, 0.6);
+  /* Voile du fond de la palette/du thème (l'ancien #0A0A0A restait noir en
+     thème clair). */
+  background: color-mix(in srgb, var(--bg) 60%, transparent);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
 }
@@ -2889,7 +2980,7 @@ body::before {
   font-family: var(--font-mono);
   font-size: 22px;
   font-weight: 700;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--hud-scrim);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   padding: 6px 18px;
@@ -2924,7 +3015,8 @@ body::before {
   text-align: center;
   font-size: 14px;
   color: var(--text-muted);
-  background: rgba(0, 0, 0, 0.6);
+  /* --hud-scrim (0.7) : texte muted caméra 5.37:1 même sur une image blanche */
+  background: var(--hud-scrim);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   padding: 10px 18px;
@@ -2942,14 +3034,14 @@ body::before {
 .cal-engine-status {
   font-size: 12px;
   color: var(--text-muted);
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--hud-scrim);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: var(--radius-pill);
   padding: 6px 12px;
 }
 
 .cal-engine-status.is-ready { color: #86efac; border-color: rgba(34, 197, 94, .55); }
-.cal-engine-status.is-error { color: #fda4af; border-color: color-mix(in srgb, var(--primary) 70%, transparent); }
+.cal-engine-status.is-error { color: var(--on-camera-danger); border-color: color-mix(in srgb, var(--primary) 70%, transparent); }
 .run-engine-status { position: absolute; top: calc(var(--safe-top) + var(--space-sm)); left: var(--space-md); z-index: 5; }
 
 .run-camera-state {
@@ -2969,7 +3061,7 @@ body::before {
   width: min(94vw, 420px);
   padding: 10px 14px;
   border-radius: var(--radius-md);
-  background: rgba(0, 0, 0, .58);
+  background: var(--hud-scrim);
   color: var(--text);
   font-size: 12px;
   line-height: 1.35;
@@ -3079,10 +3171,13 @@ body::before {
 }
 
 /* P0-4 : miroir caméra frontale par CLASSE sur les conteneurs — tout canvas
-   présent OU ajouté après (ex. #magic-canvas créé au start du run) hérite du
-   miroir, aligné avec la vidéo (scaleX(-1) inline sur <video>). */
+   présent OU ajouté après hérite du miroir, aligné avec la vidéo
+   (scaleX(-1) inline sur <video>).
+   Exception #magic-canvas (AUD-01) : magic.js miroite lui-même les
+   coordonnées (x → largeur − x) quand #run-stage porte .mirrored, afin que
+   ses textes/callouts ne soient jamais inversés. */
 #cal-video-host.mirrored canvas,
-#run-stage.mirrored canvas {
+#run-stage.mirrored canvas:not(#magic-canvas) {
   transform: scaleX(-1);
 }
 
@@ -3126,16 +3221,20 @@ body::before {
   margin-top: 5px;
 }
 
+/* Centrage horizontal SANS transform (inset-inline + margin auto +
+   fit-content) : l'animation timerPulse (scale) des états warning/danger
+   écrasait translateX(-50%) et décentrait le timer. */
 .run-timer {
   position: absolute;
   bottom: calc(var(--safe-bottom) + var(--space-xl));
-  left: 50%;
-  transform: translateX(-50%);
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
   font-family: var(--font-mono);
   font-size: clamp(1.4rem, 5.5vw, 2.2rem);
   font-weight: 600;
   color: var(--text);
-  background: rgba(7, 20, 28, 0.65);
+  background: var(--hud-glass);
   backdrop-filter: blur(20px) saturate(180%);
   -webkit-backdrop-filter: blur(20px) saturate(180%);
   border: 1px solid rgba(0, 229, 255, 0.28);
@@ -3144,18 +3243,26 @@ body::before {
   border-radius: 99px;
   font-variant-numeric: tabular-nums;
   z-index: 5;
-  transition: border-color var(--dur-normal) var(--ease-wave), box-shadow var(--dur-normal) var(--ease-wave);
+  transition: border-color var(--dur-normal) var(--ease-wave),
+    box-shadow var(--dur-normal) var(--ease-wave),
+    color var(--dur-normal) var(--ease-wave);
 }
 
+/* États distinguables sans dépendre de la seule bordure (WCAG 1.4.1) :
+   couleur du TEXTE, rythme de pulsation, graisse (danger). Fond renforcé
+   --hud-glass-strong → texte ≥ 4.9:1 même sur une image blanche. */
 .run-timer.warning {
-  color: var(--text);
+  color: var(--on-camera-warning);
+  background: var(--hud-glass-strong);
   border-color: rgba(229, 184, 105, 0.65);
   box-shadow: 0 0 20px rgba(229, 184, 105, 0.25);
   animation: timerPulse 2s ease-in-out infinite;
 }
 
 .run-timer.danger {
-  color: #F8F9FA;
+  color: var(--on-camera-danger);
+  font-weight: 700;
+  background: var(--hud-glass-strong);
   border-color: rgba(255, 114, 83, 0.85);
   box-shadow: 0 0 24px rgba(255, 114, 83, 0.35);
   animation: timerPulse 1.2s ease-in-out infinite;
@@ -3227,7 +3334,7 @@ body::before {
 
 .run-stop:hover {
   background: color-mix(in srgb, var(--primary) 50%, transparent);
-  border-color: #fb7185;
+  border-color: var(--accent-on-dark);
 }
 
 /* --- RÉSULTAT --- */
@@ -3359,14 +3466,19 @@ body::before {
   padding-top: var(--space-sm);
 }
 
+/* 3 boutons de partage : retour à la ligne au lieu de déborder à 320 px
+   (base = largeur du libellé, les boutons d'une même ligne se partagent
+   l'espace restant). */
 .result-share {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-sm);
   width: 100%;
 }
 
 .result-share .btn-secondary {
-  flex: 1;
+  flex: 1 1 auto;
+  padding-inline: 12px;
 }
 
 .result-actions .btn-primary {
@@ -3865,7 +3977,7 @@ body::before {
 /* --- PARAMÈTRES --- */
 #screen-settings {
   background: radial-gradient(circle at 80% 10%, color-mix(in srgb, var(--primary) 15%, transparent) 0%, transparent 50%),
-              radial-gradient(circle at 20% 80%, rgba(139, 92, 246, 0.15) 0%, transparent 50%),
+              radial-gradient(circle at 20% 80%, color-mix(in srgb, var(--secondary) 12%, transparent) 0%, transparent 50%),
               var(--bg);
 }
 
@@ -3885,8 +3997,8 @@ body::before {
   gap: var(--space-md);
   padding: var(--space-md);
   background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(25px) saturate(200%);
-  -webkit-backdrop-filter: blur(25px) saturate(200%);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 20px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.25);
@@ -4004,7 +4116,8 @@ body::before {
   border-radius: 18px;
   color: var(--text);
   font-family: var(--font-body);
-  font-size: 15px;
+  /* ≥ 16 px : en dessous, iOS Safari zoome la page au focus du champ. */
+  font-size: 16px;
   min-height: 48px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
@@ -4126,6 +4239,10 @@ body::before {
 
 .camera-choice-option.is-selected {
   border-color: var(--accent-text);
+  /* Repli réel pour les navigateurs sans color-mix (la 2e déclaration,
+     invalide pour eux, est ignorée au parsing ; l'ancien @supports not
+     répétait la même valeur color-mix et ne servait à rien). */
+  background: var(--glass-bg-strong);
   background: color-mix(in srgb, var(--primary) 18%, transparent);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent-text) 28%, transparent) inset;
 }
@@ -4141,15 +4258,12 @@ body::before {
   line-height: 1.35;
 }
 
-.camera-choice-status {
-  margin: 8px 0 0 !important;
-  color: var(--accent-text) !important;
+/* Spécificité (0,2,0) > .camera-intro-card p (0,1,1) : plus de !important. */
+.camera-intro-card .camera-choice-status {
+  margin: 8px 0 0;
+  color: var(--accent-text);
   font-size: 12px;
-  line-height: 1.35 !important;
-}
-
-@supports not (background: color-mix(in srgb, red 10%, transparent)) {
-  .camera-choice-option.is-selected { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+  line-height: 1.35;
 }
 
 @media (max-height: 720px) {
@@ -4220,24 +4334,42 @@ body::before {
   margin-top: var(--space-sm);
 }
 
+/* Repli SEC-09 (settings.js) : lien affiché dans un champ en lecture seule
+   quand la copie est impossible — pleine largeur, sous l'avertissement. */
+#set-https {
+  flex-wrap: wrap;
+}
+
+.https-link {
+  flex-basis: 100%;
+  font-family: var(--font-mono);
+}
+
 /* --- ONBOARDING --- */
+/* Fermé : opacity 0 ET visibility hidden (sinon ses boutons restent
+   atteignables au clavier / par les lecteurs d'écran sous l'app). La
+   visibility bascule après le fondu de sortie, immédiatement à l'ouverture. */
 .onboarding-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(10, 10, 10, 0.92);
+  background: rgba(7, 20, 28, 0.92);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   display: grid;
   place-items: center;
   z-index: 500;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity var(--dur-normal) var(--ease-out);
+  transition: opacity var(--dur-normal) var(--ease-out),
+    visibility 0s linear var(--dur-normal);
 }
 
 .onboarding-overlay.open {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: opacity var(--dur-normal) var(--ease-out);
 }
 
 .onboarding-card {
@@ -4326,25 +4458,8 @@ body::before {
   border: var(--glass-border);
 }
 
-/* Toggles en verre : rail translucide + knob avec glow */
-#screen-settings .toggle {
-  background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-}
-
-#screen-settings .toggle::after {
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 6px rgba(255, 255, 255, 0.4);
-}
-
-#screen-settings .toggle[aria-checked="true"] {
-  background: linear-gradient(135deg, #22C55E, #4ADE80);
-  border-color: rgba(74, 222, 128, 0.5);
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.4), var(--glass-inner-glow);
-}
+/* Toggles : les anciennes surcharges #screen-settings .toggle (valeurs
+   identiques) ont été supprimées — source unique dans components.css. */
 
 /* Onboarding : carte verre translucide */
 .onboarding-card {
@@ -4354,4 +4469,142 @@ body::before {
   border: var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--glass-shadow);
+}
+
+/* ============================================================
+   PERFORMANCE MOBILE (UI-17)
+   Un backdrop-filter par rangée de réglages / interrupteur / tuile de
+   pack / pastille emoji multiplie les couches de flou composées à chaque
+   défilement. Sur mobile, ces éléments gardent leur fond translucide mais
+   sans flou propre (le conteneur — sheet, en-tête — garde le sien).
+   ============================================================ */
+@media (max-width: 600px), (pointer: coarse) {
+  .settings-row,
+  #screen-settings .settings-row,
+  .settings-input,
+  #screen-settings .settings-input,
+  .toggle,
+  .pack-item,
+  #screen-home .mode-card-emoji {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+/* ============================================================
+   PRÉFÉRENCES D'ACCESSIBILITÉ SYSTÈME (UI-13, UI-17)
+   Placées en FIN de bundle (feature6.css est la dernière feuille de
+   build.js) pour primer sur les règles de composants de même spécificité.
+   ============================================================ */
+
+/* Transparence réduite : surfaces verre opaques, aucun flou. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg: var(--surface-solid);
+    --glass-bg-elevated: var(--surface-elevated);
+    --glass-bg-strong: var(--surface-elevated);
+    --toast-bg: var(--surface-solid);
+  }
+
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
+/* Contraste renforcé : bordures et texte secondaire plus marqués, verre
+   opaque, flous retirés, contours visibles sur les contrôles. */
+@media (prefers-contrast: more) {
+  :root {
+    --text-muted: #C2CFD8; /* ≥ 9:1 sur tous les fonds sombres des palettes */
+    --border: rgba(255, 255, 255, 0.5);
+    --glass-border: 1px solid rgba(255, 255, 255, 0.55);
+    --glass-border-strong: 1px solid rgba(255, 255, 255, 0.75);
+    --glass-bg: var(--surface-solid);
+    --glass-bg-elevated: var(--surface-elevated);
+    --glass-bg-strong: var(--surface-elevated);
+  }
+
+  :root[data-theme="light"] {
+    --text-muted: #3D3D3D; /* 10.6:1 sur #FAFAFA */
+    --border: rgba(0, 0, 0, 0.45);
+    --glass-border: 1px solid rgba(0, 0, 0, 0.4);
+    --glass-border-strong: 1px solid rgba(0, 0, 0, 0.6);
+  }
+
+  *,
+  *::before,
+  *::after {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .btn-secondary,
+  .btn-icon,
+  .pill,
+  .speed-pill,
+  .toggle,
+  .palette-swatch,
+  .camera-choice-option,
+  .settings-advanced-toggle {
+    border: 1px solid currentColor;
+  }
+}
+
+/* Couleurs forcées (Windows contraste élevé) : les fonds/dégradés sont
+   remplacés par le système ; on garantit des contours visibles sur les
+   contrôles et un état sélectionné/allumé lisible. */
+@media (forced-colors: active) {
+  .btn-primary,
+  .btn-secondary,
+  .btn-icon,
+  .pill,
+  .speed-pill,
+  .palette-swatch,
+  .camera-choice-option,
+  .settings-advanced-toggle,
+  .nav-item,
+  .mode-card,
+  .daily-challenge,
+  .home-start,
+  .pack-item {
+    border: 1px solid ButtonText;
+  }
+
+  .toggle {
+    forced-color-adjust: none;
+    background: Canvas;
+    border: 1px solid ButtonText;
+  }
+
+  .toggle::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
+  .toggle[aria-checked="true"] {
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .toggle[aria-checked="true"]::after {
+    background: HighlightText;
+  }
+
+  .pill.selected,
+  .pill[aria-checked="true"],
+  .pill[aria-pressed="true"],
+  .speed-pill.is-active,
+  .palette-swatch.active,
+  .camera-choice-option.is-selected,
+  .pack-item.selected {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  :focus-visible {
+    outline: 3px solid Highlight;
+  }
 }

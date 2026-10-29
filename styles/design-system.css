@@ -1,7 +1,10 @@
 /* ============================================================
    ORI-CHALLENGE — DESIGN SYSTEM
-   Source : DESIGN-SYSTEM.md §1.2/§1.3/§6 + PLAN-REFONTE.md §7/§9.6
-   Palette unifiée : mode sombre par défaut, clair pour accueil/stats
+   Source : docs/DESIGN-SYSTEM.md §1.2/§1.3/§6/§8 + PLAN-REFONTE.md §7/§9.6
+   Thème par défaut : « Moana & Nacre » (lagon nuit, corail, cyan, nacre).
+   L'identifiant de stockage historique data-palette="hibiscus" désigne ce
+   défaut (compatibilité des réglages existants) ; la pastille s'appelle
+   « Nacre ». Mode sombre par défaut, clair optionnel (Réglages).
    ============================================================ */
 
 /* Enregistrement de la variable d'angle spectral : sans @property, une
@@ -16,21 +19,29 @@
 }
 
 :root {
-  /* --- Couleurs mode sombre (par défaut — sessions) : Moana & Nacre --- */
+  /* --- Couleurs mode sombre (par défaut) : Moana & Nacre --- */
   --bg: #07141C;
   --bg-grad: linear-gradient(180deg, #07141C 0%, #0A2230 100%);
   --surface: rgba(13, 37, 51, 0.45);
   --surface-solid: #0D222E;
   --surface-elevated: #132E3E;
   --primary: #D14322;
-  /* §16.15 WCAG AA : le texte blanc des CTA reste ≥ 4.5:1 sur tout le dégradé corail */
+  /* WCAG AA : le texte blanc des CTA reste ≥ 4.5:1 sur tout le dégradé corail
+     (4.63:1 sur #D14322, 6.18:1 sur #B23417). */
   --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
   --secondary: #00E5FF;
-  /* Texte accent corail vif (≥ 4.5:1 sur fond sombre) */
+  /* Texte accent corail vif (6.91:1 sur --bg, 5.23:1 sur --surface-elevated) */
   --accent-text: #FF7253;
+  /* Accent lisible sur fond sombre quel que soit le thème : utilisé par les
+     écrans caméra (le thème clair redéfinit --accent-text, pas celui-ci). */
+  --accent-on-dark: #FF7253;
+  /* Nacre dorée (paliers de combo, carte Fun) */
+  --accent-gold: #E5B869;
   --text: #F8F9FA;
   --text-muted: #8EA1B0;
   --success: #22C55E;
+  /* Vert foncé pour fond plein portant du texte blanc (5.02:1) */
+  --success-solid: #15803D;
   --warning: #F59E0B;
   /* Variantes TEXTE de success/warning */
   --success-text: #22C55E;
@@ -40,6 +51,22 @@
   /* Toast : fond lagon sombre fixe */
   --toast-bg: rgba(7, 20, 28, 0.90);
   --toast-border: rgba(0, 229, 255, 0.28);
+
+  /* Interrupteurs (toggle) : rail éteint / allumé. Le thème clair les
+     assombrit (contraste non textuel ≥ 3:1). */
+  --toggle-off-bg: var(--glass-bg-elevated);
+  --toggle-on-bg: linear-gradient(135deg, #22C55E, #4ADE80);
+  --toggle-on-border: rgba(74, 222, 128, 0.5);
+  --toggle-on-glow: 0 0 14px rgba(34, 197, 94, 0.4);
+
+  /* --- Surcouches caméra (HUD au-dessus du flux vidéo) ---
+     Valeurs fixes clair-sur-sombre, indépendantes du thème. Le voile
+     --hud-scrim garantit le contraste du texte même sur une image claire. */
+  --hud-scrim: rgba(0, 0, 0, 0.7);
+  --hud-glass: rgba(7, 20, 28, 0.65);
+  --hud-glass-strong: rgba(7, 20, 28, 0.82);
+  --on-camera-warning: #FFC857;
+  --on-camera-danger: #FF8F75;
 
   /* --- Typographie --- */
   --font-display: 'Archivo', sans-serif;
@@ -66,7 +93,7 @@
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
   --shadow-glow: 0 0 30px rgba(0, 229, 255, 0.25);
-  --surface-raised: var(--bg-elevated);
+  --surface-raised: var(--surface-elevated);
   --text-primary: var(--text);
 
   /* --- Durées (PLAN-REFONTE §9.6, DESIGN-SYSTEM §1.3) --- */
@@ -101,9 +128,9 @@
   --glass-bg-elevated: rgba(255, 255, 255, 0.12);
   --glass-bg-strong: rgba(255, 255, 255, 0.16);
 
-  /* Filtres (blur-heavy réservé desktop — cap mobile 24px plus bas) */
+  /* Filtres : plafond 24 px partout (coût GPU mobile, UI-17). */
   --glass-blur: blur(24px) saturate(200%);
-  --glass-blur-heavy: blur(40px) saturate(220%);
+  --glass-blur-heavy: blur(24px) saturate(220%);
   --glass-blur-soft: blur(8px) saturate(150%);
 
   /* Bordures */
@@ -114,19 +141,19 @@
   --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.25),
     inset 0 1px 0 rgba(255, 255, 255, 0.15);
 
-  /* Inner glow */
+  /* Inner glow (valeur de box-shadow, jamais de background) */
   --glass-inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.2),
     inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 
-  /* Reflet spectral (dégradé conic arc-en-ciel subtil) */
+  /* Reflet spectral (dégradé conic nacré : corail → cyan → or) */
   --glass-spectral: conic-gradient(
     from var(--spectral-angle, 0deg),
     rgba(255, 255, 255, 0.0) 0deg,
-    rgba(225, 29, 72, 0.35) 60deg,
-    rgba(251, 113, 133, 0.3) 120deg,
-    rgba(0, 163, 255, 0.28) 180deg,
+    rgba(209, 67, 34, 0.35) 60deg,
+    rgba(255, 114, 83, 0.3) 120deg,
+    rgba(0, 229, 255, 0.28) 180deg,
     rgba(34, 197, 94, 0.28) 240deg,
-    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(229, 184, 105, 0.3) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
   --spectral-angle: 0deg;
@@ -144,21 +171,32 @@
 }
 
 /* ============================================================
-   PALETTES (2026-08-16) — 4 ambiances sélectionnables (Réglages →
-   Apparence). <html data-palette="hibiscus|moana|afi|fetia">.
-   Hibiscus (défaut) = valeurs :root ci-dessus.
-   Contraintes vérifiées (audit-a11y.py A5, math WCAG réelle) :
+   PALETTES — 4 ambiances sélectionnables (Réglages → Apparence).
+   <html data-palette="hibiscus|moana|afi|fetia">.
+   « hibiscus » = identifiant historique du défaut Nacre (valeurs :root).
+   Chaque palette teinte TOUT le fond (bg, surfaces, muted, toast,
+   gravure, reflet spectral), pas seulement les boutons.
+   Contraintes vérifiées par calcul WCAG (tableau dans
+   docs/DESIGN-SYSTEM.md §8.2 ; audit-a11y.py A5/A5b) :
    - texte blanc ≥ 4.5:1 sur les DEUX bornes de --primary-grad ;
-   - --accent-text ≥ 4.5:1 sur --bg sombre ET #FAFAFA clair ;
+   - --text, --text-muted, --accent-text ≥ 4.5:1 sur --bg et les surfaces ;
    - --carve-text ≥ 4.5:1 sur --carve-grad.
    ============================================================ */
 
 [data-palette="moana"] {
-  --primary: #0F766E; /* 5.5:1 avec blanc */
+  --bg: #061614;
+  --bg-grad: linear-gradient(180deg, #061614 0%, #08201D 100%);
+  --surface: rgba(12, 44, 40, 0.45);
+  --surface-solid: #0B221F;
+  --surface-elevated: #102C28;
+  --text-muted: #8FB3AC; /* 8.13:1 sur --bg */
+  --toast-bg: rgba(6, 22, 20, 0.90);
+  --toast-border: rgba(45, 212, 191, 0.28);
+  --primary: #0F766E; /* 5.47:1 avec blanc */
   --primary-grad: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
   --secondary: #2DD4BF;
-  --accent-text: #2DD4BF; /* 10.6:1 sur #0A0A0A */
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #08161A 100%);
+  --accent-text: #2DD4BF; /* 9.96:1 sur --bg */
+  --accent-on-dark: #2DD4BF;
   --shadow-glow: 0 0 30px rgba(13, 148, 136, 0.4);
   --carve-grad: linear-gradient(180deg, #0E2A28 0%, #0A1D1B 100%);
   --carve-edge: #051412;
@@ -171,17 +209,25 @@
     rgba(45, 212, 191, 0.3) 120deg,
     rgba(0, 163, 255, 0.28) 180deg,
     rgba(34, 197, 94, 0.28) 240deg,
-    rgba(251, 191, 36, 0.3) 300deg,
+    rgba(229, 184, 105, 0.3) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
 }
 
 [data-palette="afi"] {
-  --primary: #C2410C; /* 5.2:1 avec blanc */
+  --bg: #140C07;
+  --bg-grad: linear-gradient(180deg, #140C07 0%, #1F1209 100%);
+  --surface: rgba(46, 28, 15, 0.45);
+  --surface-solid: #20140C;
+  --surface-elevated: #2A1A0F;
+  --text-muted: #B8A391; /* 8.00:1 sur --bg */
+  --toast-bg: rgba(20, 12, 7, 0.90);
+  --toast-border: rgba(253, 186, 116, 0.28);
+  --primary: #C2410C; /* 5.18:1 avec blanc */
   --primary-grad: linear-gradient(135deg, #9A3412 0%, #C2410C 100%);
   --secondary: #FDBA74;
-  --accent-text: #FDBA74; /* 11.7:1 sur #0A0A0A */
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #180E06 100%);
+  --accent-text: #FDBA74; /* 11.47:1 sur --bg */
+  --accent-on-dark: #FDBA74;
   --shadow-glow: 0 0 30px rgba(194, 65, 12, 0.4);
   --carve-grad: linear-gradient(180deg, #2A160A 0%, #1D0F07 100%);
   --carve-edge: #130802;
@@ -200,11 +246,19 @@
 }
 
 [data-palette="fetia"] {
-  --primary: #6D28D9; /* 7.1:1 avec blanc */
+  --bg: #0D0A18;
+  --bg-grad: linear-gradient(180deg, #0D0A18 0%, #160F26 100%);
+  --surface: rgba(30, 22, 52, 0.45);
+  --surface-solid: #171127;
+  --surface-elevated: #201833;
+  --text-muted: #A99CC6; /* 7.69:1 sur --bg */
+  --toast-bg: rgba(13, 10, 24, 0.90);
+  --toast-border: rgba(196, 181, 253, 0.28);
+  --primary: #6D28D9; /* 7.10:1 avec blanc */
   --primary-grad: linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%);
   --secondary: #C4B5FD;
-  --accent-text: #C4B5FD; /* 10.7:1 sur #0A0A0A */
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #100A1C 100%);
+  --accent-text: #C4B5FD; /* 10.59:1 sur --bg */
+  --accent-on-dark: #C4B5FD;
   --shadow-glow: 0 0 30px rgba(124, 58, 237, 0.4);
   --carve-grad: linear-gradient(180deg, #221338 0%, #170E28 100%);
   --carve-edge: #0D0718;
@@ -222,17 +276,25 @@
   );
 }
 
-/* --- Mode clair (accueil, stats) --- */
+/* --- Mode clair (Nacre par défaut) ---
+   Placé APRÈS les palettes : il reprend la main sur le fond, les surfaces et
+   le texte. Comme il redéfinit aussi --primary/--secondary/--accent-text/
+   gravure/reflet, chaque palette redéclare les siens dans sa variante claire
+   [data-theme="light"][data-palette=…] (spécificité supérieure). */
 [data-theme="light"] {
   --bg: #FAFAFA;
-  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF1F2 100%);
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EEF5F8 100%);
   --surface: rgba(0, 0, 0, 0.04);
   --surface-solid: #FFFFFF;
+  --surface-elevated: #FFFFFF;
   --text: #0A0A0A;
   --text-muted: #525252;
-  /* Mode clair : rose plus foncé pour rester ≥ 4.5:1 sur #FAFAFA */
-  --secondary: #BE123C;
-  --accent-text: #BE123C;
+  --primary: #D14322; /* 4.63:1 avec blanc */
+  --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
+  /* Lagon profond lisible sur fond clair (6.05:1 sur #FAFAFA) */
+  --secondary: #00697F;
+  /* Corail profond (5.92:1 sur #FAFAFA) */
+  --accent-text: #B23417;
   --success-text: #15803D; /* 4.81:1 sur #FAFAFA */
   --warning-text: #92400E; /* 6.79:1 sur #FAFAFA */
   --border: rgba(0, 0, 0, 0.1);
@@ -243,12 +305,19 @@
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.08);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.12);
 
+  /* Interrupteurs : rail éteint gris ardoise (3.52:1 sur blanc), rail
+     allumé vert foncé (curseur blanc 5.02:1). */
+  --toggle-off-bg: #7A8B97;
+  --toggle-on-bg: linear-gradient(135deg, #15803D, #166534);
+  --toggle-on-border: #14532D;
+  --toggle-on-glow: 0 0 10px rgba(21, 128, 61, 0.3);
+
   /* Liquid Glass — mode clair (verre blanchâtre moins dense) */
   --glass-bg: rgba(255, 255, 255, 0.55);
   --glass-bg-elevated: rgba(255, 255, 255, 0.68);
   --glass-bg-strong: rgba(255, 255, 255, 0.8);
   --glass-blur: blur(24px) saturate(190%);
-  --glass-blur-heavy: blur(40px) saturate(200%);
+  --glass-blur-heavy: blur(24px) saturate(200%);
   --glass-blur-soft: blur(8px) saturate(140%);
   --glass-border: 1px solid rgba(255, 255, 255, 0.7);
   --glass-border-strong: 1px solid rgba(255, 255, 255, 0.9);
@@ -259,51 +328,126 @@
   --glass-spectral: conic-gradient(
     from var(--spectral-angle, 0deg),
     rgba(255, 255, 255, 0.0) 0deg,
-    rgba(225, 29, 72, 0.22) 60deg,
-    rgba(251, 113, 133, 0.18) 120deg,
+    rgba(209, 67, 34, 0.22) 60deg,
+    rgba(255, 114, 83, 0.18) 120deg,
     rgba(0, 163, 255, 0.16) 180deg,
     rgba(34, 197, 94, 0.16) 240deg,
-    rgba(251, 191, 36, 0.18) 300deg,
+    rgba(229, 184, 105, 0.18) 300deg,
     rgba(255, 255, 255, 0.0) 360deg
   );
 
-  /* Tapa gravé clair (hibiscus par défaut — voir déclinaisons ci-dessous) :
-     pierre claire, bande d'épaisseur rosée, texte profond AA. */
-  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FDF0F2 100%);
-  --carve-edge: #F0A9BB;
-  --carve-text: #4C0519;
-  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.22);
+  /* Tapa gravé clair (Nacre) : nacre blanche, bande d'épaisseur bleutée,
+     texte lagon profond (11.92:1 sur la borne foncée). */
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #EAF4F8 100%);
+  --carve-edge: #A8CCD9;
+  --carve-text: #0B3346;
+  --carve-glow: 0 6px 18px rgba(0, 105, 127, 0.22);
 }
 
 /* --- Variantes claires des palettes (accent ≥ 4.5:1 sur #FAFAFA) --- */
 [data-theme="light"][data-palette="moana"] {
-  --secondary: #0F766E; /* 5.2:1 */
+  --primary: #0F766E;
+  --primary-grad: linear-gradient(135deg, #115E59 0%, #0F766E 100%);
+  --secondary: #0F766E; /* 5.24:1 */
   --accent-text: #0F766E;
   --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EDFAF7 100%);
   --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #EAF8F5 100%);
   --carve-edge: #7ED4C8;
   --carve-text: #134E4A;
   --carve-glow: 0 6px 18px rgba(13, 148, 136, 0.25);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(13, 148, 136, 0.22) 60deg,
+    rgba(45, 212, 191, 0.18) 120deg,
+    rgba(0, 163, 255, 0.16) 180deg,
+    rgba(34, 197, 94, 0.16) 240deg,
+    rgba(229, 184, 105, 0.18) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
 }
 
 [data-theme="light"][data-palette="afi"] {
-  --secondary: #C2410C; /* 5.0:1 */
+  --primary: #C2410C;
+  --primary-grad: linear-gradient(135deg, #9A3412 0%, #C2410C 100%);
+  --secondary: #C2410C; /* 4.96:1 */
   --accent-text: #C2410C;
   --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF4EC 100%);
   --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #FFF3EA 100%);
   --carve-edge: #F5B47E;
   --carve-text: #7C2D12;
   --carve-glow: 0 6px 18px rgba(194, 65, 12, 0.25);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(194, 65, 12, 0.22) 60deg,
+    rgba(253, 186, 116, 0.18) 120deg,
+    rgba(0, 163, 255, 0.16) 180deg,
+    rgba(34, 197, 94, 0.16) 240deg,
+    rgba(251, 191, 36, 0.18) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
 }
 
 [data-theme="light"][data-palette="fetia"] {
-  --secondary: #6D28D9; /* 6.8:1 */
+  --primary: #6D28D9;
+  --primary-grad: linear-gradient(135deg, #5B21B6 0%, #6D28D9 100%);
+  --secondary: #6D28D9; /* 6.81:1 */
   --accent-text: #6D28D9;
   --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #F5F1FD 100%);
   --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #F5F1FD 100%);
   --carve-edge: #BFA9F5;
   --carve-text: #4C1D95;
   --carve-glow: 0 6px 18px rgba(124, 58, 237, 0.25);
+  --glass-spectral: conic-gradient(
+    from var(--spectral-angle, 0deg),
+    rgba(255, 255, 255, 0.0) 0deg,
+    rgba(124, 58, 237, 0.22) 60deg,
+    rgba(196, 181, 253, 0.18) 120deg,
+    rgba(0, 163, 255, 0.16) 180deg,
+    rgba(34, 197, 94, 0.16) 240deg,
+    rgba(251, 191, 36, 0.18) 300deg,
+    rgba(255, 255, 255, 0.0) 360deg
+  );
+}
+
+/* ============================================================
+   ÉCRANS CAMÉRA (calibration, run + leurs HUD)
+   Le flux vidéo est sombre ou imprévisible : le texte et les surfaces
+   restent clair-sur-sombre QUEL QUE SOIT le thème. L'accent suit la
+   palette via --accent-on-dark (jamais la variante claire).
+   ============================================================ */
+#screen-calibration,
+#screen-run {
+  --text: #F8F9FA;
+  --text-muted: #C2CFD8; /* 5.37:1 sur --hud-scrim au-dessus d'une image blanche */
+  --accent-text: var(--accent-on-dark);
+  --border: rgba(255, 255, 255, 0.12);
+  --success-text: #22C55E;
+  --warning-text: #F59E0B;
+}
+
+/* En thème clair, les tokens de surfaces/gravure/verre sont clairs : on
+   rétablit leurs valeurs sombres (Nacre) sur les écrans caméra. */
+[data-theme="light"] #screen-calibration,
+[data-theme="light"] #screen-run {
+  --surface: rgba(13, 37, 51, 0.45);
+  --surface-solid: #0D222E;
+  --surface-elevated: #132E3E;
+  --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
+  --carve-grad: linear-gradient(180deg, #132733 0%, #0A1922 100%);
+  --carve-edge: #061117;
+  --carve-text: #D5EBF5;
+  --glass-bg: rgba(255, 255, 255, 0.08);
+  --glass-bg-elevated: rgba(255, 255, 255, 0.12);
+  --glass-bg-strong: rgba(255, 255, 255, 0.16);
+  --glass-border: 1px solid rgba(255, 255, 255, 0.18);
+  --glass-border-strong: 1px solid rgba(255, 255, 255, 0.28);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  --glass-inner-glow: inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
 }
 
 /* ============================================================
@@ -334,13 +478,28 @@ body {
   -webkit-user-select: none;
 }
 
+/* Les champs de saisie restent sélectionnables (copier/coller, curseur iOS)
+   malgré le user-select: none global de body. */
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* Portrait uniquement (PLAN-REFONTE §6.7) — jamais de mode paysage.
    Le verrouillage JS/PWA est prioritaire. Ce garde-fou couvre les navigateurs
    mobiles qui refusent screen.orientation.lock() dans un onglet classique.
-   Le second media query couvre les téléphones dont pointer: coarse est mal
-   exposé par le navigateur, sans bloquer les fenêtres desktop de test. */
-@media (orientation: landscape) and (pointer: coarse),
-       (orientation: landscape) and (hover: none) {
+   Conditions cumulées (UI-12) :
+   - max-height: 500px → un vrai téléphone couché (≤ 430 px de haut) ; une
+     tablette ou une fenêtre desktop ne sont pas concernées ;
+   - min-aspect-ratio: 4/3 → exclut le faux positif « clavier ouvert » :
+     un téléphone portrait dont le clavier réduit la hauteur visible reste
+     sous 4/3 (et le viewport interactive-widget=resizes-visual ne réduit
+     de toute façon plus la zone de mise en page) ;
+   - pointer: coarse OU hover: none → appareil tactile (couvre les téléphones
+     dont pointer: coarse est mal exposé), jamais une fenêtre de test souris. */
+@media (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (pointer: coarse),
+       (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (hover: none) {
   body::after {
     content: "Tourne ton téléphone 🔄";
     position: fixed;
@@ -395,6 +554,13 @@ a {
 
 /* ============================================================
    REDUCED MOTION (DESIGN-SYSTEM §2.1, TRANSITIONS §7)
+   Réglage système OU préférence applicative (html[data-motion=reduced],
+   y compris sur un appareil sans réglage système).
+   - durées ET délais neutralisés : un élément en attente d'une entrée
+     retardée (fill-mode both → état « from » opacity:0) ne reste plus
+     invisible pendant le délai ;
+   - entrées décoratives retirées : l'élément s'affiche directement dans son
+     état final (opacity 1, pas de translation).
    ============================================================ */
 
 @media (prefers-reduced-motion: reduce) {
@@ -402,35 +568,49 @@ a {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  #screen-home.active .home-header,
+  #screen-home.active .mode-card,
+  #screen-home.active .daily-challenge,
+  #screen-home.active .home-footer,
+  .screen-morph-enter .config-header,
+  .screen-morph-enter .settings-scroll,
+  .screen-morph-enter .stats-scroll,
+  .screen-morph-enter .history-scroll,
+  .onboarding-card,
+  .result-record {
+    animation: none !important;
+    opacity: 1 !important;
   }
 }
 
-/* Préférence applicative : complète prefers-reduced-motion quand l'utilisateur
-   l'a choisie dans Ori, y compris sur un appareil sans réglage système. */
 html[data-motion="reduced"] *,
 html[data-motion="reduced"] *::before,
 html[data-motion="reduced"] *::after {
   animation-duration: 0.01ms !important;
+  animation-delay: 0s !important;
   animation-iteration-count: 1 !important;
   transition-duration: 0.01ms !important;
+  transition-delay: 0s !important;
   scroll-behavior: auto !important;
 }
 
-/* ============================================================
-   GRAIN DE FOND (2026-08-16) — matière tapa subtile
-   Tuile SVG feTurbulence statique sous le contenu (z-index:-1),
-   SANS mix-blend-mode ni animation : aucun coût pendant le run
-   caméra. Opacité 4% : tue le « plastique plat » sans toucher aux
-   contrastes (les surfaces restent au-dessus).
-   ============================================================ */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-  opacity: 0.04;
+html[data-motion="reduced"] #screen-home.active .home-header,
+html[data-motion="reduced"] #screen-home.active .mode-card,
+html[data-motion="reduced"] #screen-home.active .daily-challenge,
+html[data-motion="reduced"] #screen-home.active .home-footer,
+html[data-motion="reduced"] .screen-morph-enter .config-header,
+html[data-motion="reduced"] .screen-morph-enter .settings-scroll,
+html[data-motion="reduced"] .screen-morph-enter .stats-scroll,
+html[data-motion="reduced"] .screen-morph-enter .history-scroll,
+html[data-motion="reduced"] .onboarding-card,
+html[data-motion="reduced"] .result-record {
+  animation: none !important;
+  opacity: 1 !important;
 }

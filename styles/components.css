@@ -127,24 +127,24 @@
     0 1px 0 var(--carve-edge);
 }
 
-/* --- Carte mode (Home) — planche gravée --- */
+/* --- Carte mode (Home) — verre liquide (source unique : la surcharge
+   « glass » de screens.css a été fusionnée ici, rendu identique) --- */
 .mode-card {
   position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: var(--space-md);
   padding: var(--space-md);
   border-radius: var(--radius-xl);
-  background:
-    radial-gradient(130% 150% at 18% 0%, rgba(255, 255, 255, 0.07), transparent 42%),
-    var(--carve-grad);
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
   color: var(--carve-text);
   min-height: 72px;
   cursor: pointer;
-  box-shadow:
-    inset 0 2px 4px rgba(0, 0, 0, 0.35),
-    0 3px 0 var(--carve-edge),
-    0 7px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: var(--glass-inner-glow);
   transition: transform 130ms var(--ease-out),
     box-shadow 110ms ease-out,
     background var(--dur-fast) var(--ease-out);
@@ -235,12 +235,18 @@
   flex-shrink: 0;
 }
 
-/* --- Toggle (MOTION-DESIGN §2.2) --- */
+/* --- Toggle (MOTION-DESIGN §2.2) — rail en verre, source unique pour tous
+   les écrans (les doublons #screen-settings .toggle de feature6.css ont été
+   supprimés). Couleurs de rail via --toggle-* (thème clair : ≥ 3:1). --- */
 .toggle {
   width: 48px;
   height: 28px;
   border-radius: var(--radius-full);
-  background: var(--surface-solid);
+  background: var(--toggle-off-bg);
+  backdrop-filter: var(--glass-blur-soft);
+  -webkit-backdrop-filter: var(--glass-blur-soft);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
   position: relative;
   transition: background var(--dur-fast) var(--ease-out);
   cursor: pointer;
@@ -260,7 +266,9 @@
 }
 
 .toggle[aria-checked="true"] {
-  background: var(--success);
+  background: var(--toggle-on-bg);
+  border-color: var(--toggle-on-border);
+  box-shadow: var(--toggle-on-glow), var(--glass-inner-glow);
 }
 
 .toggle::after {
@@ -272,6 +280,7 @@
   top: 3px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 6px rgba(255, 255, 255, 0.4);
   transition: transform var(--dur-fast) var(--ease-spring-standard);
 }
 
@@ -279,35 +288,14 @@
   transform: translateX(20px);
 }
 
-/* --- Timer (JetBrains Mono) --- */
-.timer {
-  font-family: var(--font-mono);
-  font-size: clamp(2rem, 8vw, 3rem);
-  font-weight: 700;
-  color: var(--text);
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  padding: 8px 16px;
-  border-radius: var(--radius-md);
-  font-variant-numeric: tabular-nums;
-}
-
-.timer.warning {
-  color: var(--warning);
-  animation: timerPulse 1s infinite;
-}
-
-.timer.danger {
-  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre (--primary = 4.2:1) */
-  animation: timerPulse 0.5s infinite;
-}
-
-/* --- Bottom sheet (MOTION-DESIGN §2.6) --- */
+/* --- Bottom sheet (MOTION-DESIGN §2.6) — verre translucide intense
+   (source unique : les blocs « Liquid Glass » dupliqués ont été fusionnés) --- */
 .sheet-overlay {
   position: fixed;
   inset: 0;
   background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   z-index: 100;
   opacity: 0;
   pointer-events: none;
@@ -324,11 +312,12 @@
   bottom: 0;
   left: 0;
   right: 0;
-  background: rgba(18, 14, 28, 0.78);
-  backdrop-filter: blur(40px) saturate(220%);
-  -webkit-backdrop-filter: blur(40px) saturate(220%);
-  border-top: 1px solid rgba(255, 255, 255, 0.25);
-  border-radius: 32px 32px 0 0;
+  background: var(--glass-bg-elevated);
+  backdrop-filter: var(--glass-blur-heavy);
+  -webkit-backdrop-filter: var(--glass-blur-heavy);
+  border: var(--glass-border);
+  border-bottom: none;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   padding: var(--space-lg);
   padding-bottom: calc(var(--space-lg) + var(--safe-bottom));
   transform: translateY(100%);
@@ -338,7 +327,7 @@
   z-index: 101;
   max-height: 85dvh;
   overflow-y: auto;
-  box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  box-shadow: var(--glass-shadow);
 }
 
 .sheet.open {
@@ -350,7 +339,8 @@
 .sheet-handle {
   width: 40px;
   height: 4px;
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
   border-radius: var(--radius-full);
   margin: 0 auto var(--space-md);
 }
@@ -378,24 +368,32 @@
   width: 100%;
 }
 
-/* --- Toast (DESIGN-SYSTEM §4.8) --- */
+/* --- Toast (DESIGN-SYSTEM §4.8) ---
+   Masqué hors .show : opacity 0 + visibility hidden (plus seulement décalé
+   hors écran) → retiré de l'arbre d'accessibilité et jamais visible sous
+   l'encoche / pendant le rebond du spring. La visibility bascule à la fin
+   de la transition de sortie. */
 .toast {
   position: fixed;
   top: calc(var(--safe-top) + var(--space-lg));
   left: 50%;
   transform: translateX(-50%) translateY(-100px);
+  opacity: 0;
+  visibility: hidden;
   /* Tokens thème-conscients : fond sombre en mode sombre, blanc translucide
      en mode clair (texte = var(--text), 19.8:1 sur blanc). */
   background: var(--toast-bg);
-  backdrop-filter: blur(25px) saturate(200%);
-  -webkit-backdrop-filter: blur(25px) saturate(200%);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
   border: 1px solid var(--toast-border);
   color: var(--text);
   padding: var(--space-md) var(--space-lg);
   border-radius: var(--radius-full);
   box-shadow: 0 10px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   z-index: 200;
-  transition: transform var(--dur-normal) var(--ease-spring-standard);
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-normal);
   max-width: 90vw;
   text-align: center;
   pointer-events: none;
@@ -403,6 +401,10 @@
 
 .toast.show {
   transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  visibility: visible;
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    opacity var(--dur-fast) var(--ease-out);
 }
 
 /* --- Pack sheet (ROADMAP §4.4 : 9 packs d'effets) --- */
@@ -430,11 +432,14 @@
   gap: 6px;
   padding: var(--space-md) var(--space-xs);
   border-radius: 20px;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(15px);
-  -webkit-backdrop-filter: blur(15px);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  /* Verre avec reflet spectral subtil (source unique, doublon fusionné) */
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: var(--glass-border);
+  box-shadow: var(--glass-inner-glow);
+  position: relative;
+  overflow: hidden;
   min-height: 88px;
   transition: transform var(--dur-fast) var(--ease-spring-standard),
     background var(--dur-fast) var(--ease-out),
@@ -471,16 +476,31 @@
 
 .pack-item:active {
   transform: translateY(2px);
-  box-shadow:
-    inset 0 3px 9px rgba(0, 0, 0, 0.5),
-    0 1px 2px rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), var(--glass-inner-glow);
 }
 
 .pack-item.selected {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 90%, transparent) 0%, color-mix(in srgb, var(--secondary) 90%, transparent) 100%);
-  border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: 0 8px 24px color-mix(in srgb, var(--primary) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--secondary) 32%, transparent));
+  border: var(--glass-border-strong);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 40%, transparent), var(--glass-inner-glow);
   transform: scale(1.04);
+}
+
+/* Pack déjà sélectionné pressé : il s'enfonce (comme les autres packs). */
+.pack-item.selected:active {
+  transform: translateY(2px);
+}
+
+.pack-item.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--glass-spectral);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  padding: 2px;
+  pointer-events: none;
 }
 
 .pack-item.selected .pack-label {
@@ -526,85 +546,6 @@
   color: #fff;
   border-color: transparent;
   transform: scale(1.02);
-}
-
-/* ============================================================
-   LIQUID GLASS — SHEET + PACKS + TOGGLES (Refonte iOS 26)
-   ============================================================ */
-
-/* Sheet : verre translucide intense */
-.sheet {
-  background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  border: var(--glass-border);
-  border-bottom: none;
-  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  box-shadow: var(--glass-shadow);
-}
-
-.sheet-handle {
-  background: rgba(255, 255, 255, 0.35);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
-}
-
-/* Overlay : fond flouté léger (contexte) */
-.sheet-overlay {
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-}
-
-/* Pack items en verre avec reflet spectral subtil */
-.pack-item {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-  position: relative;
-  overflow: hidden;
-}
-
-.pack-item:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 3px 9px rgba(0, 0, 0, 0.45), var(--glass-inner-glow);
-}
-
-.pack-item.selected {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 40%, transparent), color-mix(in srgb, var(--secondary) 32%, transparent));
-  border: var(--glass-border-strong);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 40%, transparent), var(--glass-inner-glow);
-}
-
-.pack-item.selected::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--glass-spectral);
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  padding: 2px;
-  pointer-events: none;
-}
-
-/* Toggles généraux (config Challenge/Fun/Rythmé) en verre */
-.toggle {
-  background: var(--glass-bg-elevated);
-  backdrop-filter: var(--glass-blur-soft);
-  -webkit-backdrop-filter: var(--glass-blur-soft);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-}
-
-.toggle::after {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35), 0 0 6px rgba(255, 255, 255, 0.4);
-}
-
-.toggle[aria-checked="true"] {
-  background: linear-gradient(135deg, #22C55E, #4ADE80);
-  border-color: rgba(74, 222, 128, 0.5);
-  box-shadow: 0 0 14px rgba(34, 197, 94, 0.4), var(--glass-inner-glow);
 }
 
 /* Utilité globale (utilisée par tous les écrans : overlay, résultats, …) —
@@ -694,6 +635,14 @@
   outline-color: var(--primary);
 }
 
+/* La règle de base (outline transparent, même spécificité que
+   :focus-visible et plus tardive) masquait l'anneau de focus global :
+   on le rétablit explicitement, plus épais que l'anneau « active ». */
+.palette-swatch:focus-visible {
+  outline-color: var(--primary);
+  outline-width: 3px;
+}
+
 .swatch-dot {
   width: 26px;
   height: 26px;
@@ -712,42 +661,35 @@
 }
 
 /* ============================================================
-   LIGHT-WARNING — ÉTAPE 5 : avertissement visuel basse luminosité
-   Composant affiché en calibration quand la lumière est insuffisante.
-   Utilise les tokens --warning et l'animation --ease-spring.
+   CAL-LIGHT-WARNING — avertissement basse luminosité (calibration)
+   <p id="light-warning" class="cal-light-warning hidden"> dans .cal-hud,
+   juste après #cal-status : élément de flux (colonne flex du HUD), pas de
+   positionnement absolu. Affiché/masqué par challenge.js (classe .hidden).
+   Texte #FFC857 sur --hud-glass-strong : 7.09:1 même sur une image blanche.
    ============================================================ */
-.light-warning {
-  position: absolute;
-  top: 60px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 10;
+.cal-light-warning {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 18px;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--warning);
+  max-width: 90%;
+  padding: 8px 16px;
+  background: var(--hud-glass-strong);
+  border: 1px solid var(--on-camera-warning);
   border-radius: var(--radius-pill);
-  color: var(--warning);
+  color: var(--on-camera-warning);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  text-align: center;
   box-shadow: 0 0 20px rgba(245, 158, 11, 0.3);
   animation: lightWarningIn 0.3s var(--ease-spring-expressive);
   pointer-events: none;
 }
 
-.light-warning.hidden {
-  display: none;
-}
-
 @keyframes lightWarningIn {
-  0% { transform: translateX(-50%) scale(0.8) translateY(-8px); opacity: 0; }
-  60% { transform: translateX(-50%) scale(1.05) translateY(0); opacity: 1; }
-  100% { transform: translateX(-50%) scale(1) translateY(0); opacity: 1; }
+  0% { transform: scale(0.8) translateY(-8px); opacity: 0; }
+  60% { transform: scale(1.05) translateY(0); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
 @media (max-width: 360px) {

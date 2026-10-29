@@ -183,23 +183,12 @@
   padding: var(--space-md) var(--space-lg);
   background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 28%, transparent) 0%, color-mix(in srgb, var(--secondary) 12%, transparent) 100%);
   border: 1px solid rgba(255, 255, 255, 0.25);
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
   box-shadow: 0 12px 40px color-mix(in srgb, var(--primary) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4);
   border-radius: 26px;
   position: relative;
   overflow: hidden;
-}
-
-.mode-strip .mode-card[data-mode="challenge"]::before {
-  content: '';
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at 30% 30%, rgba(255, 255, 255, 0.2) 0%, transparent 65%);
-  pointer-events: none;
 }
 
 .mode-strip .mode-card[data-mode="challenge"] .mode-card-top {
@@ -245,8 +234,8 @@
   min-height: 144px;
   padding: var(--space-md);
   border-radius: 26px;
-  backdrop-filter: blur(30px) saturate(210%);
-  -webkit-backdrop-filter: blur(30px) saturate(210%);
+  backdrop-filter: blur(24px) saturate(210%);
+  -webkit-backdrop-filter: blur(24px) saturate(210%);
   position: relative;
   overflow: hidden;
 }
@@ -288,27 +277,27 @@
   opacity: 0.85;
 }
 
-/* Card Fun (Purple/Violet Gloss) */
+/* Card Fun (nacre dorée — remplace l'ancien violet néon) */
 .mode-strip .mode-card[data-mode="fun"] {
-  background: linear-gradient(135deg, rgba(168, 85, 247, 0.28) 0%, rgba(139, 92, 246, 0.12) 100%);
-  border: 1px solid rgba(168, 85, 247, 0.4);
-  box-shadow: 0 10px 32px rgba(168, 85, 247, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-gold) 28%, transparent) 0%, color-mix(in srgb, var(--accent-gold) 12%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 40%, transparent);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--accent-gold) 20%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .mode-strip .mode-card[data-mode="fun"] .mode-card-emoji {
-  background: rgba(168, 85, 247, 0.3);
+  background: color-mix(in srgb, var(--accent-gold) 30%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
-/* Card Rythmé (Cyan/Ocean Gloss) */
+/* Card Rythmé (lagon — suit --secondary de la palette) */
 .mode-strip .mode-card[data-mode="rythme"] {
-  background: linear-gradient(135deg, rgba(14, 165, 233, 0.28) 0%, rgba(56, 189, 248, 0.12) 100%);
-  border: 1px solid rgba(14, 165, 233, 0.4);
-  box-shadow: 0 10px 32px rgba(14, 165, 233, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--secondary) 28%, transparent) 0%, color-mix(in srgb, var(--secondary) 12%, transparent) 100%);
+  border: 1px solid color-mix(in srgb, var(--secondary) 40%, transparent);
+  box-shadow: 0 10px 32px color-mix(in srgb, var(--secondary) 20%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .mode-strip .mode-card[data-mode="rythme"] .mode-card-emoji {
-  background: rgba(14, 165, 233, 0.3);
+  background: color-mix(in srgb, var(--secondary) 30%, transparent);
   border: 1px solid rgba(255, 255, 255, 0.3);
 }
 
@@ -350,7 +339,7 @@
   font-size: 15px;
 }
 
-/* Défi du jour (bandeau CTA rose) */
+/* Défi du jour (bandeau CTA, dégradé primaire de la palette) */
 .daily-challenge {
   background: var(--primary-grad);
   border-radius: 26px;
@@ -428,23 +417,9 @@
   opacity: 1;
 }
 
-/* Footer nav (Pilule Flottante iOS 26 Liquid Glass) */
-.home-footer {
-  position: fixed;
-  bottom: calc(var(--safe-bottom) + 12px);
-  left: 16px;
-  right: 16px;
-  z-index: 10;
-  display: flex;
-  padding: 8px 12px;
-  gap: 8px;
-  background: rgba(20, 15, 30, 0.65);
-  backdrop-filter: blur(35px) saturate(220%);
-  -webkit-backdrop-filter: blur(35px) saturate(220%);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 32px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
+/* Footer nav : la pilule flottante est définie une seule fois plus bas
+   (#screen-home .home-footer — le footer n'existe que sur l'accueil et la
+   règle #screen-home > * imposerait sinon position: relative). */
 
 .nav-item {
   flex: 1;
@@ -511,25 +486,11 @@
   padding-bottom: var(--space-xs);
 }
 
-/* Cartes modes en verre (la base .mode-card vit dans components.css,
-   on surcharge ici le fond/bordure pour la Home) */
-.mode-card {
-  background: var(--glass-bg);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-  border: var(--glass-border);
-  box-shadow: var(--glass-inner-glow);
-  position: relative;
-  overflow: hidden;
-}
-
-#screen-home .mode-card::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: var(--glass-inner-glow);
-  pointer-events: none;
-}
+/* Cartes modes en verre : le fond/bordure verre vit désormais dans la règle
+   unique .mode-card (components.css). L'ancien #screen-home .mode-card::before
+   (background: var(--glass-inner-glow), valeur de box-shadow donc invalide →
+   calque transparent) et le reflet radial de la carte Défi qu'il masquait de
+   fait ont été supprimés : rendu inchangé. */
 
 #screen-home .mode-card:hover {
   transform: translateY(-2px);
@@ -552,7 +513,7 @@
   box-shadow: var(--glass-inner-glow);
 }
 
-/* Carte "Pour toi" — verre teinté rose */
+/* Carte "Pour toi" — verre teinté de la couleur primaire */
 #screen-home .for-you {
   background: color-mix(in srgb, var(--primary) 16%, transparent);
   backdrop-filter: var(--glass-blur);
@@ -561,10 +522,10 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15), 0 4px 20px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
-/* Défi du jour — conserve le gradient rose, couche glass par-dessus + reflet spectral.
-   Le fond vient du token --primary-grad (bornes #BE123C → #E11D48) : la borne
-   claire #FB7185 (texte blanc 2.7:1, échec WCAG AA) a été bannie du dégradé
-   CTA en §16.15 — ne PAS la réintroduire ici. */
+/* Défi du jour — dégradé primaire, couche glass par-dessus.
+   Le fond vient du token --primary-grad (Nacre : #B23417 → #D14322, texte
+   blanc ≥ 4.63:1) : ne jamais y introduire une borne claire (texte blanc
+   sous 4.5:1, échec WCAG AA). */
 .daily-challenge {
   background: var(--primary-grad);
 }
@@ -587,10 +548,14 @@
   z-index: 1;
 }
 
-/* --- Footer : pilule flottante détachée --- */
+/* --- Footer : pilule flottante détachée (source unique de .home-footer) ---
+   left/right : contraintes sticky héritées de l'ancienne règle de base
+   fusionnée ici, conservées pour un rendu identique. */
 #screen-home .home-footer {
   position: sticky;
   bottom: calc(var(--safe-bottom) + var(--space-sm));
+  left: 16px;
+  right: 16px;
   margin: 0 12px;
   width: calc(100% - 24px);
   display: flex;
@@ -725,7 +690,7 @@
 }
 
 /* ============================================================
-   GAMIFICATION & GAME-FEEL (Streak, Combo, Grade Arcade)
+   GAMIFICATION & GAME-FEEL (Streak, Combo, Onde de danse)
    ============================================================ */
 
 /* --- Header Home : Actions & Streak Pill --- */
@@ -749,11 +714,13 @@
   transition: all var(--dur-fast) var(--ease-spring-standard);
 }
 
+/* Série active : accent de la palette (texte ≥ 4.5:1 dans les 2 thèmes ;
+   l'ancien orange #FF8A00 tombait à ~2:1 en thème clair). */
 .home-streak-pill.has-streak {
-  background: rgba(255, 107, 0, 0.15);
-  border-color: rgba(255, 107, 0, 0.4);
-  color: #FF8A00;
-  box-shadow: 0 0 12px rgba(255, 107, 0, 0.25);
+  background: color-mix(in srgb, var(--accent-text) 8%, var(--surface-raised));
+  border-color: color-mix(in srgb, var(--accent-text) 40%, transparent);
+  color: var(--accent-text);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--accent-text) 25%, transparent);
 }
 
 .home-streak-icon {
@@ -767,11 +734,14 @@
 }
 
 
-/* --- Badge Défi validé --- */
+/* --- Badge Défi validé ---
+   Vert foncé : texte blanc 5.02:1 → 7.04:1 sur le dégradé (l'ancien
+   #22C55E → #16A34A plafonnait à 2.3–3.3:1). Spécificité (0,2,0) suffisante
+   face à .daily-badge : plus de !important. */
 .daily-badge.daily-done {
-  background: linear-gradient(135deg, #22C55E, #16A34A) !important;
-  color: #FFFFFF !important;
-  box-shadow: 0 0 10px rgba(34, 197, 94, 0.4) !important;
+  background: linear-gradient(135deg, var(--success-solid), color-mix(in srgb, var(--success-solid) 80%, #000));
+  color: #FFFFFF;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.4);
 }
 
 /* --- In-Run Live Combo Banner --- */
@@ -798,25 +768,28 @@
   transition: transform var(--dur-fast) var(--ease-spring-standard);
 }
 
+/* Paliers : fond sombre --hud-glass-strong (le flux caméra peut être
+   clair) ; la teinte passe par la bordure et la lueur. Contraste du texte
+   au pire (image blanche derrière) : 7.09 / 4.57 / 9.61:1. */
 .combo-tier-1 {
-  background: rgba(0, 229, 255, 0.16);
+  background: var(--hud-glass-strong);
   border: 1px solid rgba(0, 229, 255, 0.45);
   color: #00E5FF;
   box-shadow: 0 4px 16px rgba(0, 229, 255, 0.25);
 }
 
 .combo-tier-2 {
-  background: rgba(255, 114, 83, 0.18);
+  background: var(--hud-glass-strong);
   border: 1px solid rgba(255, 114, 83, 0.55);
   color: #FF8566;
   box-shadow: 0 4px 18px rgba(255, 114, 83, 0.28);
 }
 
 .combo-tier-3 {
-  background: rgba(229, 184, 105, 0.2);
-  border: 1px solid rgba(229, 184, 105, 0.6);
+  background: var(--hud-glass-strong);
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 60%, transparent);
   color: #F4F0EA;
-  box-shadow: 0 4px 22px rgba(229, 184, 105, 0.35);
+  box-shadow: 0 4px 22px color-mix(in srgb, var(--accent-gold) 35%, transparent);
 }
 
 /* --- Stage On Fire & Legend glow (Auras organiques douces) --- */
@@ -877,53 +850,37 @@
   100% { transform: scale(1); opacity: 1; filter: blur(0); }
 }
 
-/* --- Écran Résultat : Grade Arcade --- */
-.result-rank-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: var(--space-xs);
-}
-
-.result-rank-stamp {
-  font-family: var(--font-display);
-  font-size: 38px;
-  font-weight: 900;
-  line-height: 1;
-  padding: 6px 20px;
-  border: 3px solid currentColor;
-  border-radius: var(--radius-md);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  transform: rotate(-4deg);
-  display: inline-block;
-  background: rgba(0, 0, 0, 0.35);
-  backdrop-filter: blur(10px);
-}
-
-.result-rank-title {
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-/* --- Bouton Rejouer Héroïque --- */
+/* --- Bouton Rejouer Héroïque ---
+   « Respiration » sans animer box-shadow (repaint à chaque frame, UI-17) :
+   le halo fort est porté par un pseudo-élément dont seule l'OPACITÉ est
+   animée (composité GPU) ; le halo de repos est statique. overflow: visible
+   laisse déborder le halo (le motif .btn-primary::before reste à inset 4px). */
 .btn-heroic {
   position: relative;
-  overflow: hidden;
+  overflow: visible;
+  box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 40%, transparent), var(--shadow-md);
+  animation: heroScale 2.4s ease-in-out infinite;
+}
+
+.btn-heroic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 28px color-mix(in srgb, var(--primary) 75%, transparent), var(--shadow-lg);
+  opacity: 0;
+  pointer-events: none;
   animation: heroBreathing 2.4s ease-in-out infinite;
 }
 
 @keyframes heroBreathing {
-  0%, 100% {
-    box-shadow: 0 0 15px color-mix(in srgb, var(--primary) 40%, transparent), var(--shadow-md);
-  }
-  50% {
-    box-shadow: 0 0 28px color-mix(in srgb, var(--primary) 75%, transparent), var(--shadow-lg);
-    transform: scale(1.02);
-  }
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
+}
+
+@keyframes heroScale {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.02); }
 }
 
 /* ============================================================
@@ -936,7 +893,7 @@
   padding: 12px var(--space-md);
   margin-bottom: var(--space-md);
   background: var(--surface-raised);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   backdrop-filter: var(--glass-blur);
   box-shadow: var(--shadow-sm);
@@ -956,10 +913,12 @@
   filter: drop-shadow(0 0 6px rgba(255, 215, 0, 0.6));
 }
 
+/* Texte accent (et non --primary, token de fond : 3.05:1 seulement sur
+   --surface-raised) → 5.23:1 sombre, 6.18:1 clair. */
 .passport-rank-badge {
   font-size: 10px;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--accent-text);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin-top: 2px;
@@ -993,17 +952,18 @@
 .passport-bar-track {
   width: 100%;
   height: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--border);
   border-radius: 3px;
   overflow: hidden;
 }
 
+/* Jauge XP : corail → accent de la palette (ancien rose/orange néon retiré) */
 .passport-bar-fill {
   height: 100%;
-  background: linear-gradient(90deg, #FF2E7E, #FF8A00);
+  background: linear-gradient(90deg, var(--primary), var(--accent-on-dark));
   border-radius: 3px;
-  transition: width 600ms cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 0 8px rgba(255, 46, 126, 0.5);
+  transition: width 600ms var(--ease-out);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 50%, transparent);
 }
 
 /* ============================================================
@@ -1015,7 +975,7 @@
   gap: var(--space-md);
   padding: var(--space-md);
   margin-bottom: var(--space-md);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 25%, transparent), rgba(139, 92, 246, 0.25));
+  background: linear-gradient(135deg, color-mix(in srgb, var(--primary) 25%, transparent), color-mix(in srgb, var(--secondary) 20%, transparent));
   border: 1.5px solid var(--primary);
   border-radius: var(--radius-lg);
   box-shadow: 0 0 20px color-mix(in srgb, var(--primary) 30%, transparent);
@@ -1043,10 +1003,12 @@
   color: var(--text-muted);
 }
 
+/* Même spécificité que .btn-primary (components.css, chargée avant) :
+   l'ordre du bundle suffit, sans !important. */
 .vs-banner-btn {
-  padding: 8px 16px !important;
-  font-size: 13px !important;
-  min-height: 38px !important;
+  padding: 8px 16px;
+  font-size: 13px;
+  min-height: 38px;
 }
 
 /* ============================================================

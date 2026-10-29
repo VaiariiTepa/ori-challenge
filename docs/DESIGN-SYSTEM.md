@@ -14,37 +14,61 @@
 | **Style** | Liquid Glass (verre fluide, morphing, transitions lisses) |
 | **Mood** | Premium, fluide, immersif, AAA |
 | **Usage** | Boutons, cards, overlays, modals |
-| **Performance** | Moderate-Poor (blur cost) — optimiser avec `will-change` |
+| **Performance** | Moderate-Poor (blur cost) — flous plafonnés à 24 px ; sur mobile, pas de `backdrop-filter` par rangée/toggle/tuile |
 | **Accessibilité** | Attention au contraste texte sur verre |
 
-### 1.2 Palette de couleurs
+### 1.2 Palette de couleurs — thème par défaut « Moana & Nacre »
 
-#### Mode sombre (par défaut — sessions)
+La refonte Moana & Nacre (lagon nuit, corail, cyan, nacre dorée) est le thème
+par défaut. Son identifiant de stockage reste `data-palette="hibiscus"`
+(compatibilité des réglages déjà enregistrés) ; la pastille s'appelle
+**Nacre** dans Réglages → Apparence. Source de vérité :
+`styles/design-system.css`.
 
-| Rôle | Hex | Token |
-|------|-----|-------|
-| Background | `#0A0A0A` | `--bg` |
-| Surface | `rgba(255,255,255,0.06)` | `--surface` |
-| Surface solid | `#1A1A1A` | `--surface-solid` |
-| Primary | `#E11D48` | `--primary` |
-| Primary gradient | `linear-gradient(135deg, #E11D48, #FB7185)` | `--primary-grad` |
-| Secondary | `#FB7185` | `--secondary` |
-| Text | `#FAFAFA` | `--text` |
-| Text muted | `#A3A3A3` | `--text-muted` |
-| Success | `#22C55E` | `--success` |
+#### Mode sombre (par défaut)
+
+| Rôle | Valeur | Token |
+|------|--------|-------|
+| Background | `#07141C` | `--bg` |
+| Background gradient | `linear-gradient(180deg, #07141C, #0A2230)` | `--bg-grad` |
+| Surface | `rgba(13,37,51,0.45)` | `--surface` |
+| Surface solid | `#0D222E` | `--surface-solid` |
+| Surface élevée | `#132E3E` | `--surface-elevated` (alias `--surface-raised`) |
+| Primary (corail) | `#D14322` | `--primary` |
+| Primary gradient | `linear-gradient(135deg, #B23417, #D14322)` | `--primary-grad` |
+| Secondary (cyan) | `#00E5FF` | `--secondary` |
+| Texte accent | `#FF7253` | `--accent-text` |
+| Accent sur caméra | `#FF7253` | `--accent-on-dark` (jamais redéfini par le thème clair) |
+| Nacre dorée | `#E5B869` | `--accent-gold` |
+| Text | `#F8F9FA` | `--text` |
+| Text muted | `#8EA1B0` | `--text-muted` |
+| Success / fond plein | `#22C55E` / `#15803D` | `--success` / `--success-solid` |
 | Warning | `#F59E0B` | `--warning` |
-| Border | `rgba(255,255,255,0.1)` | `--border` |
+| Border | `rgba(255,255,255,0.12)` | `--border` |
 
-#### Mode clair (accueil, stats)
+#### Mode clair
 
-| Rôle | Hex | Token |
-|------|-----|-------|
-| Background | `#FAFAFA` | `--bg` |
+| Rôle | Valeur | Token |
+|------|--------|-------|
+| Background | `#FAFAFA` (dégradé → `#EEF5F8`) | `--bg` / `--bg-grad` |
 | Surface | `rgba(0,0,0,0.04)` | `--surface` |
-| Surface solid | `#FFFFFF` | `--surface-solid` |
+| Surface solid / élevée | `#FFFFFF` | `--surface-solid` / `--surface-elevated` |
+| Primary | `#D14322` (dégradé `#B23417 → #D14322`) | `--primary` / `--primary-grad` |
+| Secondary (lagon profond) | `#00697F` | `--secondary` |
+| Texte accent (corail profond) | `#B23417` | `--accent-text` |
 | Text | `#0A0A0A` | `--text` |
 | Text muted | `#525252` | `--text-muted` |
 | Border | `rgba(0,0,0,0.1)` | `--border` |
+| Toggle éteint / allumé | `#7A8B97` / `#15803D → #166534` | `--toggle-off-bg` / `--toggle-on-bg` |
+
+#### Écrans caméra (calibration, run)
+
+`#screen-calibration` et `#screen-run` forcent des tokens clair-sur-sombre
+quel que soit le thème (`--text #F8F9FA`, `--text-muted #C2CFD8`,
+`--accent-text: var(--accent-on-dark)` ; en thème clair, surfaces, gravure et
+verre reprennent leurs valeurs sombres). Les HUD utilisent `--hud-scrim`
+(`rgba(0,0,0,.7)`), `--hud-glass` / `--hud-glass-strong` (lagon `.65` / `.82`)
+et `--on-camera-warning #FFC857` / `--on-camera-danger #FF8F75`.
 
 ### 1.3 Typographie
 
@@ -65,12 +89,16 @@
 
 | Règle | Standard | Application |
 |-------|----------|-------------|
-| **Contraste texte** | ≥ 4.5:1 (AA), ≥ 7:1 (AAA) | `#FAFAFA` sur `#0A0A0A` = 18:1 ✓ |
+| **Contraste texte** | ≥ 4.5:1 (AA), ≥ 7:1 (AAA) | `#F8F9FA` sur `#07141C` = 17.7:1 ✓ |
 | **Contraste large** | ≥ 3:1 | Score, timer sur fond sombre |
+| **Contraste non textuel** | ≥ 3:1 | Rails de toggle, curseur, bordures d'état |
 | **Touch target** | ≥ 44×44px | Tous boutons, toggles |
-| **Focus visible** | `outline: 3px solid var(--primary)` | Navigation clavier |
-| **Reduced motion** | `@media (prefers-reduced-motion)` | Désactiver animations |
-| **Aria-label** | Obligatoire | Boutons icônes uniquement |
+| **Focus visible** | `outline: 3px solid var(--primary)` | Navigation clavier (pastilles de palette incluses) |
+| **Reduced motion** | `@media (prefers-reduced-motion)` + `html[data-motion="reduced"]` | Durées ET délais neutralisés, entrées décoratives retirées |
+| **Transparence réduite** | `@media (prefers-reduced-transparency)` | Verre opaque, aucun `backdrop-filter` |
+| **Contraste renforcé** | `@media (prefers-contrast: more)` | Bordures/muted renforcés, flous retirés, contours sur les contrôles |
+| **Couleurs forcées** | `@media (forced-colors: active)` | Contours `ButtonText`, état allumé/sélectionné en `Highlight` |
+| **Aria-label** | Boutons icônes uniquement | Jamais sur un élément dont le texte visible suffit, ni sur un `div` sans rôle |
 
 ### 2.2 Touch & Interaction (CRITIQUE)
 
@@ -169,7 +197,7 @@
 | **Stats** | Cadence, régularité |
 | **Actions** | Partager, Rejouer, Home, Stats |
 | **Carte** | Preview PNG stylisé (`share-card`) |
-| **Partage vidéo** | Téléchargement / Web Share du replay (fallback 2,5 s) |
+| **Partage vidéo** | Web Share du replay ; téléchargement uniquement si Web Share est absent ou refuse |
 
 ### 3.7 Stats
 
@@ -267,12 +295,12 @@
   width: 48px;
   height: 28px;
   border-radius: var(--radius-full);
-  background: var(--surface);
+  background: var(--toggle-off-bg);   /* clair : #7A8B97 (3.52:1) */
   position: relative;
   transition: background var(--dur-fast) var(--ease-out);
 }
 .toggle[aria-checked="true"] {
-  background: var(--success);
+  background: var(--toggle-on-bg);    /* clair : #15803D → #166534 */
 }
 .toggle::after {
   content: '';
@@ -312,21 +340,27 @@
 }
 ```
 
-### 4.6 Timer
+### 4.6 Timer (`#run-timer`, `styles/feature2.css`)
 
 ```css
-.timer {
-  font-family: 'JetBrains Mono', monospace;
-  font-size: clamp(2rem, 8vw, 3rem);
-  font-weight: 700;
+.run-timer {
+  position: absolute;
+  /* centrage SANS transform : l'animation timerPulse (scale) ne le décentre pas */
+  inset-inline: 0;
+  margin-inline: auto;
+  width: fit-content;
+  font-family: var(--font-mono);
   color: var(--text);
-  background: rgba(0,0,0,0.5);
-  backdrop-filter: blur(10px);
-  padding: 8px 16px;
-  border-radius: var(--radius-md);
+  background: var(--hud-glass);
   font-variant-numeric: tabular-nums;
 }
+.run-timer.warning { color: var(--on-camera-warning); background: var(--hud-glass-strong); }
+.run-timer.danger  { color: var(--on-camera-danger); font-weight: 700; background: var(--hud-glass-strong); }
 ```
+
+Les états warning (< 5 s) / danger (< 3 s) se distinguent par la couleur du
+texte, la bordure, le rythme de pulsation et la graisse — pas seulement par
+une couleur de bordure (WCAG 1.4.1).
 
 ### 4.7 Bottom Sheet
 
@@ -370,21 +404,22 @@
 ```css
 .toast {
   position: fixed;
-  top: var(--space-lg);
+  top: calc(var(--safe-top) + var(--space-lg));
   left: 50%;
   transform: translateX(-50%) translateY(-100px);
-  background: var(--surface-solid);
+  opacity: 0;
+  visibility: hidden;          /* masqué = hors de l'arbre d'accessibilité */
+  background: var(--toast-bg);
+  border: 1px solid var(--toast-border);
   color: var(--text);
-  padding: var(--space-md) var(--space-lg);
-  border-radius: var(--radius-full);
-  box-shadow: var(--shadow-lg);
-  z-index: 200;
-  transition: transform var(--dur-normal) var(--ease-spring);
-  max-width: 90vw;
-  text-align: center;
+  transition: transform var(--dur-normal) var(--ease-spring-standard),
+    opacity var(--dur-fast) var(--ease-out),
+    visibility 0s linear var(--dur-normal);
 }
 .toast.show {
   transform: translateX(-50%) translateY(0);
+  opacity: 1;
+  visibility: visible;
 }
 ```
 
@@ -416,23 +451,40 @@
 
 ---
 
-## 6. TOKENS CSS COMPLETS
+## 6. TOKENS CSS (extrait — la référence complète est `styles/design-system.css`)
 
 ```css
 :root {
-  /* Couleurs mode sombre (par défaut) */
-  --bg: #0A0A0A;
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #1A0A1A 100%);
-  --surface: rgba(255,255,255,0.06);
-  --surface-solid: #1A1A1A;
-  --primary: #E11D48;
-  --primary-grad: linear-gradient(135deg, #E11D48 0%, #FB7185 100%);
-  --secondary: #FB7185;
-  --text: #FAFAFA;
-  --text-muted: #A3A3A3;
+  /* Couleurs mode sombre (par défaut : Moana & Nacre) */
+  --bg: #07141C;
+  --bg-grad: linear-gradient(180deg, #07141C 0%, #0A2230 100%);
+  --surface: rgba(13,37,51,0.45);
+  --surface-solid: #0D222E;
+  --surface-elevated: #132E3E;
+  --surface-raised: var(--surface-elevated);
+  --primary: #D14322;
+  --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
+  --secondary: #00E5FF;
+  --accent-text: #FF7253;
+  --accent-on-dark: #FF7253;
+  --accent-gold: #E5B869;
+  --text: #F8F9FA;
+  --text-muted: #8EA1B0;
   --success: #22C55E;
+  --success-solid: #15803D;
   --warning: #F59E0B;
-  --border: rgba(255,255,255,0.1);
+  --border: rgba(255,255,255,0.12);
+
+  /* HUD caméra */
+  --hud-scrim: rgba(0,0,0,0.7);
+  --hud-glass: rgba(7,20,28,0.65);
+  --hud-glass-strong: rgba(7,20,28,0.82);
+  --on-camera-warning: #FFC857;
+  --on-camera-danger: #FF8F75;
+
+  /* Toggles */
+  --toggle-off-bg: var(--glass-bg-elevated);
+  --toggle-on-bg: linear-gradient(135deg, #22C55E, #4ADE80);
 
   /* Typographie */
   --font-display: 'Archivo', sans-serif;
@@ -448,16 +500,22 @@
   --space-2xl: 48px;
 
   /* Bordures */
-  --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 16px;
+  --radius-lg: 14px;
   --radius-xl: 24px;
+  --radius-pill: 99px;
   --radius-full: 9999px;
 
   /* Ombres */
+  --shadow-sm: 0 2px 8px rgba(0,0,0,0.25);
   --shadow-md: 0 4px 20px rgba(0,0,0,0.3);
   --shadow-lg: 0 8px 40px rgba(0,0,0,0.5);
-  --shadow-glow: 0 0 30px rgba(225,29,72,0.4);
+  --shadow-glow: 0 0 30px rgba(0,229,255,0.25);
+
+  /* Verre : flous plafonnés à 24 px */
+  --glass-blur: blur(24px) saturate(200%);
+  --glass-blur-heavy: blur(24px) saturate(220%);
+  --glass-blur-soft: blur(8px) saturate(150%);
 
   /* Animations */
   --dur-fast: 150ms;
@@ -465,21 +523,35 @@
   --dur-slow: 500ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
-  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-spring-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 [data-theme="light"] {
   --bg: #FAFAFA;
-  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #FFF1F2 100%);
+  --bg-grad: linear-gradient(180deg, #FAFAFA 0%, #EEF5F8 100%);
   --surface: rgba(0,0,0,0.04);
   --surface-solid: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --primary: #D14322;
+  --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
+  --secondary: #00697F;
+  --accent-text: #B23417;
   --text: #0A0A0A;
   --text-muted: #525252;
   --border: rgba(0,0,0,0.1);
+  --toggle-off-bg: #7A8B97;
+  --toggle-on-bg: linear-gradient(135deg, #15803D, #166534);
   --shadow-md: 0 4px 20px rgba(0,0,0,0.08);
   --shadow-lg: 0 8px 40px rgba(0,0,0,0.12);
+  /* + gravure (--carve-*) et reflet (--glass-spectral) nacrés */
 }
 ```
+
+> Ordre de cascade : `:root` → `[data-palette=…]` → `[data-theme="light"]` →
+> `[data-theme="light"][data-palette=…]`. Le thème clair redéfinissant
+> `--primary`/`--secondary`/`--accent-text`/gravure/reflet, chaque palette
+> les redéclare dans sa variante claire.
 
 ---
 
@@ -511,7 +583,7 @@
 
 ---
 
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti*
+*Mis à jour le 2026-10-29 (thème Moana & Nacre, accessibilité) — Ori-Challenge • Paea, Tahiti*
 
 ## 8. TAPA GRAVÉ & PALETTES (2026-08-16)
 
@@ -531,41 +603,61 @@ direction C retenue) :
 - **Haptique synchronisée** : `main.js` émet `navigator.vibrate(8)` sur
   `pointerdown` de tout élément interactif (respecte le toggle « Retour
   haptique » ; les bursts de packs gardent leur motif propre).
-- **Grain de fond** : `body::before` — tuile SVG `feTurbulence` statique,
-  opacité 4 %, `z-index: -1`, **sans** mix-blend-mode (aucun coût pendant le
-  run caméra).
+- **Grain de fond** : supprimé (2026-10-29). Le `body::before` à
+  `z-index: -1` était entièrement recouvert par les écrans `.screen`
+  (fond opaque) et n'était jamais visible.
 - `prefers-reduced-motion` / `data-motion="reduced"` : le kill-switch global
-  neutralise les transitions (changement d'état instantané conservé).
+  neutralise durées ET délais des transitions/animations (changement d'état
+  instantané conservé) et retire les entrées décoratives de l'accueil.
 
 ### 8.2 Palettes de couleurs
 
 4 ambiances sélectionnables dans **Réglages → Apparence** (radiogroup
 `.palette-swatch`). Mécanisme : `<html data-palette="…">` surcharge les tokens
 (comme `data-theme` pour sombre/clair). Persistée dans `ori-settings.palette`,
-assainie à la lecture (`storage.js` — valeur inconnue → `hibiscus`).
+assainie à la lecture (`storage.js` — valeur inconnue → `hibiscus`, c'est-à-
+dire le défaut Nacre).
 
-| Palette | `--primary` | `--accent-text` (sombre) | `--accent-text` (clair) | Ambiance |
-|---|---|---|---|---|
-| **Hibiscus** (défaut) | `#E11D48` | `#FB7185` | `#BE123C` | rose 'ōhi'a, nuit prune |
-| **Moana** (océan) | `#0F766E` | `#2DD4BF` | `#0F766E` | lagon turquoise, nuit bleu-vert |
-| **'Afi** (feu) | `#C2410C` | `#FDBA74` | `#C2410C` | coucher de soleil, nuit ambrée |
-| **Fetia** (étoile) | `#6D28D9` | `#C4B5FD` | `#6D28D9` | ciel étoilé, nuit violette |
+| Palette (identifiant) | `--bg` sombre | `--primary` | `--accent-text` (sombre) | `--accent-text` (clair) | Ambiance |
+|---|---|---|---|---|---|
+| **Nacre** (`hibiscus`, défaut) | `#07141C` | `#D14322` | `#FF7253` | `#B23417` | lagon nuit, corail, cyan, nacre |
+| **Moana** (`moana`) | `#061614` | `#0F766E` | `#2DD4BF` | `#0F766E` | lagon turquoise, nuit vert d'eau |
+| **'Afi** (`afi`) | `#140C07` | `#C2410C` | `#FDBA74` | `#C2410C` | coucher de soleil, nuit ambrée |
+| **Fetia** (`fetia`) | `#0D0A18` | `#6D28D9` | `#C4B5FD` | `#6D28D9` | ciel étoilé, nuit violette |
 
-Chaque palette redéfinit : `--primary`, `--primary-grad`, `--secondary`,
-`--accent-text`, `--bg-grad` (teinte de fond), `--shadow-glow`,
-`--glass-spectral` (2 arrêts teintés) et les tokens gravés
-`--carve-grad` / `--carve-edge` / `--carve-text` / `--carve-glow`
-(déclinaison claire incluse via `[data-theme="light"][data-palette=…]`).
+Chaque palette redéfinit tout le fond, pas seulement les boutons : `--bg`,
+`--bg-grad` (départ = son `--bg`), `--surface`, `--surface-solid`,
+`--surface-elevated`, `--text-muted`, `--toast-bg`, `--toast-border`,
+`--primary`, `--primary-grad`, `--secondary`, `--accent-text`,
+`--accent-on-dark`, `--shadow-glow`, `--glass-spectral` et les tokens gravés
+`--carve-grad` / `--carve-edge` / `--carve-text` / `--carve-glow`. La
+déclinaison claire `[data-theme="light"][data-palette=…]` redéclare primaire,
+secondaire, accent, dégradé de fond, gravure et reflet.
 
-**Contrastes — vérifiés par math WCAG réelle ET en CI** (`audit-a11y.py`
-étape A5b) :
+**Contrastes — calculés avec la formule WCAG 2.x (luminance relative)**, et
+partiellement vérifiés en CI (`audit-a11y.py` A5/A5b) :
 
-| Contrainte | Hibiscus | Moana | 'Afi | Fetia |
-|---|---|---|---|---|
-| blanc sur `--primary` (CTA) | 4.70:1 | 5.47:1 | 5.18:1 | 7.10:1 |
-| `--accent-text` sur `#0A0A0A` | 7.36:1 | 10.64:1 | 11.74:1 | 10.72:1 |
-| `--accent-text` clair sur `#FAFAFA` | 6.02:1 | 5.24:1 | 4.96:1 | 6.81:1 |
-| `--carve-text` sur carve sombre | 13.63:1 | 12.09:1 | 13.03:1 | 12.58:1 |
+| Palette | Thème | texte/bg | texte/surface | muted/bg | muted/surface | muted/élevé | accent/bg | accent/élevé | secondaire/bg | blanc/primaire | blanc/borne grad | carve-text/carve |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Nacre | sombre | 17.69 | 15.50 | 6.99 | 6.13 | 5.29 | 6.91 | 5.23 | 12.13 | 4.63 | 6.18 | 14.49 |
+| Nacre | clair | 18.97 | 19.80 | 7.49 | 7.81 | 7.81 | 5.92 | 6.18 | 6.05 | 4.63 | 6.18 | 11.92 |
+| Moana | sombre | 17.59 | 15.78 | 8.13 | 7.29 | 6.52 | 9.96 | 7.98 | 9.96 | 5.47 | 7.58 | 13.86 |
+| Moana | clair | 18.97 | 19.80 | 7.49 | 7.81 | 7.81 | 5.24 | 5.47 | 5.24 | 5.47 | 7.58 | 8.68 |
+| 'Afi | sombre | 18.35 | 17.07 | 8.00 | 7.44 | 6.93 | 11.47 | 9.94 | 11.47 | 5.18 | 7.31 | 14.12 |
+| 'Afi | clair | 18.97 | 19.80 | 7.49 | 7.81 | 7.81 | 4.96 | 5.18 | 4.96 | 5.18 | 7.31 | 8.59 |
+| Fetia | sombre | 18.55 | 17.39 | 7.69 | 7.21 | 6.66 | 10.59 | 9.17 | 10.59 | 7.10 | 8.98 | 13.57 |
+| Fetia | clair | 18.97 | 19.80 | 7.49 | 7.81 | 7.81 | 6.81 | 7.10 | 6.81 | 7.10 | 8.98 | 9.85 |
+
+(« surface » = `--surface-solid`, « élevé » = `--surface-elevated`, « borne
+grad » = borne foncée de `--primary-grad`, « carve » = borne la plus défavorable
+de `--carve-grad`.)
+
+Composants sensibles (pire cas : image caméra blanche derrière un voile) :
+badge « Défi validé » blanc/`#15803D` 5.02:1 ; paliers de combo sur
+`--hud-glass-strong` 7.09 / 4.57 / 9.61:1 ; timer 5.54:1 (repos), warning
+7.09:1, danger 4.90:1 ; avertissement lumière 7.09:1 ; texte muted caméra sur
+`--hud-scrim` 5.36:1 ; toggles clairs : rail éteint 3.52:1, curseur allumé
+5.02:1 (contraste non textuel ≥ 3:1).
 
 ### 8.3 Couleurs teintées : `color-mix`
 
