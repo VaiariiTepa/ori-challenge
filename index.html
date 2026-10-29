@@ -123,7 +123,7 @@
       </div>
       <div class="home-header-actions">
         <div class="home-streak-pill" id="home-streak-pill" role="status" aria-label="Série de jours">
-          <span class="home-streak-icon" aria-hidden="true">🔥</span>
+          <span class="home-streak-icon" aria-hidden="true">🌺</span>
           <span class="home-streak-text" id="home-streak-count">0 j</span>
         </div>
         <button class="btn-icon" data-action="settings" aria-label="Réglages">⚙️</button>
@@ -134,7 +134,7 @@
       <!-- Passeport du Danseur (Couronne & Progression XP) -->
       <div class="home-passport-card" id="home-passport">
         <div class="passport-avatar-wrap">
-          <span class="passport-crown" id="passport-crown">🥉</span>
+          <span class="passport-crown" id="passport-crown">🌿</span>
           <span class="passport-rank-badge" id="passport-rank">Tāura (Initié)</span>
         </div>
         <div class="passport-info">
@@ -389,9 +389,18 @@
     <div class="result-scroll">
       <div class="result-mode" id="result-mode">—</div>
       
-      <div class="result-rank-wrap" id="result-rank-wrap">
-        <div class="result-rank-stamp" id="result-rank-stamp">S+</div>
-        <div class="result-rank-title" id="result-rank-title">Taote Fa'arapu</div>
+      <!-- Onde de Danse (Courbe continue d'effort - Anti-slot) -->
+      <div class="result-wave-wrap" id="result-wave-wrap">
+        <div class="result-wave-header">
+          <span class="result-wave-title">🌊 L'Onde de ta Danse</span>
+          <span class="result-wave-meta" id="result-wave-meta">Fluidité &amp; Rythme</span>
+        </div>
+        <canvas id="result-wave-canvas" class="result-wave-canvas" width="480" height="90" aria-label="Courbe de l'onde de danse"></canvas>
+      </div>
+
+      <div class="result-rank-wrap hidden" id="result-rank-wrap" aria-hidden="true">
+        <div class="result-rank-stamp" id="result-rank-stamp"></div>
+        <div class="result-rank-title" id="result-rank-title"></div>
       </div>
 
       <div class="result-score-wrap">

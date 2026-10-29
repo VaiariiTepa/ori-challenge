@@ -841,10 +841,11 @@ function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
     [rh, rk], [rk, ra]  // Jambe droite
   ];
 
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = isCalibrating ? 'rgba(0, 243, 255, 0.85)' : 'rgba(255, 255, 255, 0.75)';
-  ctx.shadowColor = isCalibrating ? '#00f3ff' : '#fb7185';
-  ctx.shadowBlur = 8;
+  ctx.lineWidth = 3.5;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = isCalibrating ? 'rgba(0, 229, 255, 0.85)' : 'rgba(244, 240, 234, 0.75)';
+  ctx.shadowColor = isCalibrating ? '#00e5ff' : 'rgba(0, 229, 255, 0.6)';
+  ctx.shadowBlur = 10;
 
   ctx.beginPath();
   for (const [p1, p2] of connections) {
@@ -855,36 +856,52 @@ function drawSkeleton(ctx, lm, tfOrBox, opts = {}) {
   }
   ctx.stroke();
 
-  // Highlight spécifique du pivot des hanches (Fa'arapu line)
+  // Highlight et onde du pivot des hanches (Cercle Fa'arapu organique Moana)
   if (lh && rh && lh.vis > 0.35 && rh.vis > 0.35) {
+    const mx = (lh.x + rh.x) / 2;
+    const my = (lh.y + rh.y) / 2;
+    const hipDist = Math.hypot(rh.x - lh.x, rh.y - lh.y);
+    const radius = Math.max(16, hipDist * 0.55);
+
+    // Onde pelvienne vivante (Moana & Nacre)
     ctx.beginPath();
-    ctx.lineWidth = 6;
-    ctx.strokeStyle = 'rgba(225, 29, 72, 0.95)';
-    ctx.shadowColor = '#e11d48';
+    ctx.ellipse(mx, my, radius, radius * 0.45, 0, 0, Math.PI * 2);
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = 'rgba(0, 229, 255, 0.65)';
+    ctx.shadowColor = '#00e5ff';
     ctx.shadowBlur = 12;
+    ctx.stroke();
+
+    // Ligne centrale de connexion des hanches (Corail vivant)
+    ctx.beginPath();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'rgba(255, 114, 83, 0.95)';
+    ctx.shadowColor = '#ff7253';
+    ctx.shadowBlur = 14;
     ctx.moveTo(lh.x, lh.y);
     ctx.lineTo(rh.x, rh.y);
     ctx.stroke();
   }
 
-  // Tête (Cercle néon au visage)
+  // Tête (Lueur nacre douce d'énergie vitale)
   if (nose && nose.vis > 0.35) {
     ctx.beginPath();
-    ctx.arc(nose.x, nose.y, 14, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(0, 243, 255, 0.7)';
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    ctx.arc(nose.x, nose.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(248, 249, 250, 0.85)';
+    ctx.shadowColor = '#00e5ff';
+    ctx.shadowBlur = 12;
+    ctx.fill();
   }
 
-  // Articulations (Jointures lumineuses)
+  // Articulations (Perles lumineuses nacrées)
   const joints = [ls, rs, le, re, lw, rw, lh, rh, lk, rk, la, ra];
   for (const j of joints) {
     if (j && j.vis > 0.35) {
       ctx.beginPath();
-      ctx.arc(j.x, j.y, 5, 0, Math.PI * 2);
-      ctx.fillStyle = '#00f3ff';
-      ctx.shadowColor = '#00f3ff';
-      ctx.shadowBlur = 6;
+      ctx.arc(j.x, j.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.shadowColor = '#00e5ff';
+      ctx.shadowBlur = 8;
       ctx.fill();
     }
   }

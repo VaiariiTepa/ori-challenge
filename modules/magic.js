@@ -26,15 +26,15 @@ const PACKS = {
 
 const MAX_PARTICLES = 200;
 
-/* Palettes de poussière colorée (import prototype AI Studio — FluidDustParticle).
-   Chaque geste a sa signature chromatique : bras néon, jambes cyan, clap doré. */
+/* Palettes de sillage et poussière fluide (Moana & Nacre).
+   Chaque geste a sa signature organique : sillage turquoise lagon, écume nacre, éclat solaire. */
 const DUST_PALETTES = {
-  arm:    ['#00FF41', '#38BDF8', '#FB7185', '#A855F7'], // ligne néon bras écartés / dust bras
-  leg:    ['#38BDF8', '#00FF41'],                        // ruban cyan jambes
-  gold:   ['#F59E0B', '#FBBF24', '#FFFFFF', '#00FF41'],  // clap doré + halo couronne
-  implode: ['#A855F7', '#00FF41', '#FB7185'],            // bras resserrés (violet)
-  torso:  ['#00FF41', '#E11D48', '#38BDF8'],             // aura pulsante du buste (prototype)
-  default: ['#FB7185', '#00FF41', '#F59E0B', '#38BDF8', '#E11D48']
+  arm:    ['#00E5FF', '#38BDF8', '#FF7253', '#F8F9FA'], // sillage fluide bras / turquoise lagon
+  leg:    ['#00E5FF', '#2DD4BF', '#F8F9FA'],             // écume cyan jambes
+  gold:   ['#E5B869', '#FBBF24', '#FFFFFF', '#00E5FF'],  // éclat solaire nacre et or
+  implode: ['#00E5FF', '#FF7253', '#F8F9FA'],            // flux recentré corail & turquoise
+  torso:  ['#00E5FF', '#FF7253', '#2DD4BF'],             // onde de respiration Moana
+  default: ['#00E5FF', '#FF7253', '#E5B869', '#F8F9FA']
 };
 
 /* Callouts de gestes (import prototype AI Studio — GestureTextParticle) :
@@ -133,6 +133,8 @@ class FluidDustParticle {
     ctx.save();
     ctx.globalAlpha = Math.max(0, this.alpha);
     ctx.fillStyle = this.color;
+    ctx.shadowColor = this.color;
+    ctx.shadowBlur = 8;
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
     ctx.fill();

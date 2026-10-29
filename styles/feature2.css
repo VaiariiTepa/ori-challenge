@@ -444,27 +444,33 @@
   left: 50%;
   transform: translateX(-50%);
   font-family: var(--font-mono);
-  font-size: clamp(1.7rem, 7vw, 2.7rem);
-  font-weight: 700;
-  background: rgba(8, 8, 14, 0.48);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  box-shadow: var(--glass-inner-glow);
-  padding: 8px 15px;
-  border-radius: 18px;
+  font-size: clamp(1.4rem, 5.5vw, 2.2rem);
+  font-weight: 600;
+  color: var(--text);
+  background: rgba(7, 20, 28, 0.65);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(0, 229, 255, 0.28);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  padding: 6px 18px;
+  border-radius: 99px;
   font-variant-numeric: tabular-nums;
   z-index: 5;
+  transition: border-color var(--dur-normal) var(--ease-wave), box-shadow var(--dur-normal) var(--ease-wave);
 }
 
 .run-timer.warning {
-  color: var(--warning);
-  animation: timerPulse 1s infinite;
+  color: var(--text);
+  border-color: rgba(229, 184, 105, 0.65);
+  box-shadow: 0 0 20px rgba(229, 184, 105, 0.25);
+  animation: timerPulse 2s ease-in-out infinite;
 }
 
 .run-timer.danger {
-  color: var(--accent-text); /* AA ≥ 4.5:1 sur fond sombre */
-  animation: timerPulse 0.5s infinite;
+  color: #F8F9FA;
+  border-color: rgba(255, 114, 83, 0.85);
+  box-shadow: 0 0 24px rgba(255, 114, 83, 0.35);
+  animation: timerPulse 1.2s ease-in-out infinite;
 }
 
 .run-controls {

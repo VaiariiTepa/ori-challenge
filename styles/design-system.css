@@ -16,35 +16,30 @@
 }
 
 :root {
-  /* --- Couleurs mode sombre (par défaut — sessions) --- */
-  --bg: #0A0A0A;
-  --bg-grad: linear-gradient(180deg, #0A0A0A 0%, #1A0A1A 100%);
-  --surface: rgba(255, 255, 255, 0.06);
-  --surface-solid: #1A1A1A;
-  --primary: #E11D48;
-  /* §16.15 WCAG AA : le texte blanc des CTA doit rester ≥ 4.5:1 sur TOUT le
-     dégradé — #FB7185 (2.7:1) échouait ; la borne claire descend à #E11D48
-     (4.67:1 sur blanc) et le centre (~#D01A42) reste ≥ 5:1. */
-  --primary-grad: linear-gradient(135deg, #BE123C 0%, #E11D48 100%);
-  --secondary: #FB7185;
-  /* Texte accent (timer danger, GO, actions danger) : token SÉPARÉ du fond —
-     #E11D48 en texte sur #0A0A0A ne fait que 4.2:1 (< 4.5 AA). */
-  --accent-text: #FB7185;
-  --text: #FAFAFA;
-  --text-muted: #A3A3A3;
+  /* --- Couleurs mode sombre (par défaut — sessions) : Moana & Nacre --- */
+  --bg: #07141C;
+  --bg-grad: linear-gradient(180deg, #07141C 0%, #0A2230 100%);
+  --surface: rgba(13, 37, 51, 0.45);
+  --surface-solid: #0D222E;
+  --surface-elevated: #132E3E;
+  --primary: #D14322;
+  /* §16.15 WCAG AA : le texte blanc des CTA reste ≥ 4.5:1 sur tout le dégradé corail */
+  --primary-grad: linear-gradient(135deg, #B23417 0%, #D14322 100%);
+  --secondary: #00E5FF;
+  /* Texte accent corail vif (≥ 4.5:1 sur fond sombre) */
+  --accent-text: #FF7253;
+  --text: #F8F9FA;
+  --text-muted: #8EA1B0;
   --success: #22C55E;
   --warning: #F59E0B;
-  /* Variantes TEXTE de success/warning : le token brut sert de FOND (toggle,
-     barres) et reste identique en clair ; ces variantes sont assombries en
-     mode clair pour rester ≥ 4.5:1 sur fond #FAFAFA (les couleurs brutes ne
-     font que ~2:1). Timer sur chip sombre → garde la version claire. */
+  /* Variantes TEXTE de success/warning */
   --success-text: #22C55E;
   --warning-text: #F59E0B;
-  --border: rgba(255, 255, 255, 0.1);
+  --border: rgba(255, 255, 255, 0.12);
 
-  /* Toast : fond sombre fixe par défaut (mode sombre). */
-  --toast-bg: rgba(25, 20, 35, 0.85);
-  --toast-border: rgba(255, 255, 255, 0.25);
+  /* Toast : fond lagon sombre fixe */
+  --toast-bg: rgba(7, 20, 28, 0.90);
+  --toast-border: rgba(0, 229, 255, 0.28);
 
   /* --- Typographie --- */
   --font-display: 'Archivo', sans-serif;
@@ -70,7 +65,7 @@
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.25);
   --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.3);
   --shadow-lg: 0 8px 40px rgba(0, 0, 0, 0.5);
-  --shadow-glow: 0 0 30px rgba(225, 29, 72, 0.4);
+  --shadow-glow: 0 0 30px rgba(0, 229, 255, 0.25);
   --surface-raised: var(--bg-elevated);
   --text-primary: var(--text);
 
@@ -79,7 +74,8 @@
   --dur-normal: 300ms;
   --dur-slow: 500ms;
 
-  /* --- Easings (springs M3 approximés CSS) --- */
+  /* --- Easings (ondes et springs physiques) --- */
+  --ease-wave: cubic-bezier(0.25, 1, 0.35, 1);
   --ease-spring-expressive: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-spring-standard: cubic-bezier(0.2, 0, 0, 1);
   --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
@@ -141,10 +137,10 @@
      « épaisseur » (bande dure sous l'élément), texte gravé et
      lueur teintée. Contrastes vérifiés AA (audit-a11y A5).
      ============================================================ */
-  --carve-grad: linear-gradient(180deg, #2A1020 0%, #1C0A16 100%);
-  --carve-edge: #12060E;
-  --carve-text: #FFD9E1;
-  --carve-glow: 0 6px 18px rgba(225, 29, 72, 0.35);
+  --carve-grad: linear-gradient(180deg, #132733 0%, #0A1922 100%);
+  --carve-edge: #061117;
+  --carve-text: #D5EBF5;
+  --carve-glow: 0 6px 18px rgba(0, 229, 255, 0.25);
 }
 
 /* ============================================================
