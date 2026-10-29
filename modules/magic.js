@@ -7,6 +7,16 @@
    Les ancres squelettiques utilisent le transform de surface
    (source unique de vérité, modules/transform.js) pour être
    alignées avec la vidéo — cause P0.A.
+   Miroir (I6) : le canvas magique n'est PAS retourné par CSS ;
+   magic.js miroite lui-même les COORDONNÉES (x → largeur − x)
+   quand #run-stage porte la classe `mirrored` → textes et
+   émojis restent à l'endroit.
+   Performance : halo de poussière par sprite pré-rendu (pas de
+   shadowBlur par particule), physique intégrée en dt, budget
+   ambiant avec réserve pour les gestes signature.
+   Mouvement réduit : réglage `reducedMotion` (data-motion) ou
+   prefers-reduced-motion → ≤ 20 % des particules, sans traînées,
+   callouts statiques.
    ============================================================ */
 
 import { computeVideoTransform, mapLandmark, FIT } from './transform.js';
@@ -25,16 +35,51 @@ const PACKS = {
 };
 
 const MAX_PARTICLES = 200;
+/* AUD-08 : la poussière ambiante (trail/dust) ne peut pas occuper tout le cap :
+   SIGNATURE_RESERVE places restent disponibles pour les gestes signature
+   (clap, couronne, genoux, bras, tronc, hanches, explosions). */
+const SIGNATURE_RESERVE = 60;
+const AMBIENT_MAX = MAX_PARTICLES - SIGNATURE_RESERVE;
+const CROWN_CD_MS = 450;            // cooldown du halo couronne (geste tête)
+const REDUCED_MOTION_FACTOR = 0.2;  // mouvement réduit : ≤ 20 % des particules
+const REF_FPS = 60;                 // vitesses exprimées « par frame à 60 fps »
+const MAX_FRAME_DT_S = 0.05;        // dt plafonné (reprise après saccade/onglet)
+const DUST_GLOW_PX = 8;             // rayon du halo pré-rendu (ancien shadowBlur)
+const SPRITE_CACHE_MAX = 64;        // sprites de halo mis en cache (couleur × rayon)
+
+/* Couleurs Moana & Nacre (styles/design-system.css). Repli quand les variables
+   CSS ne sont pas lisibles (tests, contexte sans style calculé). */
+const MOANA = {
+  coral: '#FF7253',   // --accent-text
+  lagoon: '#00E5FF',  // --secondary
+  teal: '#2DD4BF',    // lagon clair
+  nacre: '#F8F9FA',   // --text
+  gold: '#E5B869',    // or nacré
+  sun: '#FBBF24'      // éclat solaire
+};
 
 /* Palettes de sillage et poussière fluide (Moana & Nacre).
    Chaque geste a sa signature organique : sillage turquoise lagon, écume nacre, éclat solaire. */
 const DUST_PALETTES = {
-  arm:    ['#00E5FF', '#38BDF8', '#FF7253', '#F8F9FA'], // sillage fluide bras / turquoise lagon
-  leg:    ['#00E5FF', '#2DD4BF', '#F8F9FA'],             // écume cyan jambes
-  gold:   ['#E5B869', '#FBBF24', '#FFFFFF', '#00E5FF'],  // éclat solaire nacre et or
-  implode: ['#00E5FF', '#FF7253', '#F8F9FA'],            // flux recentré corail & turquoise
-  torso:  ['#00E5FF', '#FF7253', '#2DD4BF'],             // onde de respiration Moana
-  default: ['#00E5FF', '#FF7253', '#E5B869', '#F8F9FA']
+  arm:    [MOANA.lagoon, MOANA.teal, MOANA.coral, MOANA.nacre], // sillage fluide bras
+  leg:    [MOANA.lagoon, MOANA.teal, MOANA.nacre],              // écume lagon jambes
+  gold:   [MOANA.gold, MOANA.sun, '#FFFFFF', MOANA.lagoon],     // éclat solaire nacre et or
+  implode: [MOANA.lagoon, MOANA.coral, MOANA.nacre],            // flux recentré corail & lagon
+  torso:  [MOANA.lagoon, MOANA.coral, MOANA.teal],              // onde de respiration Moana
+  default: [MOANA.lagoon, MOANA.coral, MOANA.gold, MOANA.nacre]
+};
+
+/* Couleur des callouts par geste : [variable CSS lue au runtime, repli]. */
+const CALLOUT_COLORS = {
+  hip: ['--accent-text', MOANA.coral],
+  head: [null, MOANA.gold],
+  torso: ['--secondary', MOANA.lagoon],
+  knee: [null, MOANA.teal],
+  leg: ['--secondary', MOANA.lagoon],
+  clap: [null, MOANA.gold],
+  spread: ['--secondary', MOANA.lagoon],
+  contract: ['--accent-text', MOANA.coral],
+  default: ['--accent-text', MOANA.coral]
 };
 
 /* Callouts de gestes (import prototype AI Studio — GestureTextParticle) :
@@ -43,6 +88,47 @@ const DUST_PALETTES = {
 const MAX_CALLOUTS = 6;   // callouts simultanés max (les plus anciens sont remplacés)
 const CALLOUT_MS = 1000;  // durée d'affichage
 const CALLOUT_CD_MS = 1200; // cooldown entre deux callouts du MÊME geste
+
+/** '#RRGGBB' → 'rgba(r, g, b, a)' ; null si la couleur n'est pas hexadécimale. */
+function hexToRgba(hex, a) {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${a})`;
+}
+
+/* AUD-07 : halo pré-rendu une fois par (couleur, rayon arrondi) sur un canvas
+   hors écran — remplace le shadowBlur par particule (coûteux à chaque frame). */
+const _spriteCache = new Map();
+function dustSprite(color, radius) {
+  const r = Math.max(1, Math.round(radius));
+  const key = `${color}|${r}`;
+  if (_spriteCache.has(key)) return _spriteCache.get(key);
+  let sprite = null;
+  try {
+    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+      const half = r + DUST_GLOW_PX;
+      const c = document.createElement('canvas');
+      c.width = half * 2;
+      c.height = half * 2;
+      const g = c.getContext?.('2d');
+      const grad = g?.createRadialGradient?.(half, half, 0, half, half, half);
+      if (grad) {
+        const core = r / half;
+        grad.addColorStop(0, color);
+        grad.addColorStop(core, color);
+        grad.addColorStop(core + (1 - core) * 0.35, hexToRgba(color, 0.35) || color);
+        grad.addColorStop(1, hexToRgba(color, 0) || 'rgba(0, 0, 0, 0)');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, half * 2, half * 2);
+        sprite = c;
+      }
+    }
+  } catch { sprite = null; }
+  if (_spriteCache.size >= SPRITE_CACHE_MAX) _spriteCache.clear();
+  _spriteCache.set(key, sprite);
+  return sprite;
+}
 
 class MagicParticle {
   constructor(x, y, emoji, { scale = 1, intensity = 1 } = {}) {
@@ -61,12 +147,14 @@ class MagicParticle {
     this.intensity = intensity;
   }
 
-  update(now) {
-    this.x += this.vx;
-    this.y += this.vy;
-    this.vy += 0.02;
-    this.vx *= 0.98;
-    this.rotation += this.rotationSpeed;
+  /** `k` = durée de la frame en « frames de référence 60 fps » (AUD-07 :
+   *  physique indépendante du FPS). Défaut 1 = ancien comportement. */
+  update(now, k = 1) {
+    this.x += this.vx * k;
+    this.y += this.vy * k;
+    this.vy += 0.02 * k;
+    this.vx *= Math.pow(0.98, k);
+    this.rotation += this.rotationSpeed * k;
 
     const age = now - this.born;
     const progress = age / this.lifetime;
@@ -98,12 +186,11 @@ class MagicParticle {
   }
 }
 
-/** Callout de geste : texte animé (pop-in, flottement, fade) ancré sur le squelette. */
 /** Poussière magique fluide : cercle coloré lumineux, ondulant (sin), très
  *  léger à rendre — import prototype AI Studio (FluidDustParticle). Se lit
  *  comme de la poussière magique, contrairement aux emojis miniatures. */
 class FluidDustParticle {
-  constructor(x, y, color = '#00FF41', vx, vy) {
+  constructor(x, y, color = MOANA.lagoon, vx, vy) {
     this.x = x;
     this.y = y;
     this.vx = vx ?? (Math.random() - 0.5) * 4;
@@ -117,28 +204,33 @@ class FluidDustParticle {
     this.waveFreq = 0.008 + Math.random() * 0.004;
   }
 
-  update(now) {
+  update(now, k = 1) {
     // Note : le cycle de vie est géré par isDead() dans loop() (comme
     // MagicParticle) — update ne renvoie rien.
     const age = now - this.born;
-    this.x += this.vx + Math.sin(age * this.waveFreq) * this.waveAmp;
-    this.y += this.vy;
-    this.vx *= 0.96;
-    this.vy *= 0.96;
+    this.x += (this.vx + Math.sin(age * this.waveFreq) * this.waveAmp) * k;
+    this.y += this.vy * k;
+    const damp = Math.pow(0.96, k);
+    this.vx *= damp;
+    this.vy *= damp;
     const progress = age / this.lifetime;
     this.alpha = progress < 0.15 ? progress / 0.15 : 1 - (progress - 0.15) / 0.85;
   }
 
   draw(ctx) {
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, this.alpha);
-    ctx.fillStyle = this.color;
-    ctx.shadowColor = this.color;
-    ctx.shadowBlur = 8;
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    const a = Math.max(0, this.alpha);
+    if (a <= 0) return;
+    ctx.globalAlpha = a;
+    const sprite = dustSprite(this.color, this.radius);
+    if (sprite) {
+      // Halo pré-rendu (AUD-07) : un drawImage, aucun shadowBlur.
+      ctx.drawImage(sprite, this.x - sprite.width / 2, this.y - sprite.height / 2);
+    } else {
+      ctx.fillStyle = this.color;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   isDead(now) {
@@ -146,25 +238,28 @@ class FluidDustParticle {
   }
 }
 
+/** Callout de geste : texte animé (pop-in, flottement, fade) ancré sur le squelette.
+ *  `still` (mouvement réduit) : ni pop-in ni flottement, seulement le fondu. */
 class MagicCallout {
-  constructor(x, y, text, color) {
+  constructor(x, y, text, color, { still = false } = {}) {
     this.x = x;
     this.y = y;
     this.text = text;
     this.color = color;
+    this.still = still;
     this.alpha = 1;
-    this.scale = 0.5;
+    this.scale = still ? 1 : 0.5;
     this.lifetime = CALLOUT_MS;
     this.born = performance.now();
   }
 
-  update(now) {
-    this.y -= 0.8; // flottement vers le haut
+  update(now, k = 1) {
     const progress = (now - this.born) / this.lifetime;
-    if (progress < 0.2) {
-      this.scale = 0.5 + progress * 2.5; // pop-in
+    if (this.still) {
+      this.scale = 1;
     } else {
-      this.scale = 1.0;
+      this.y -= 0.8 * k; // flottement vers le haut
+      this.scale = progress < 0.2 ? 0.5 + progress * 2.5 : 1.0; // pop-in
     }
     if (progress > 0.6) {
       this.alpha = 1 - (progress - 0.6) / 0.4; // fade out
@@ -179,9 +274,12 @@ class MagicCallout {
     ctx.font = '900 16px Archivo, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
+    // Contour sombre (lisibilité sur la vidéo) au lieu d'un shadowBlur.
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(7, 20, 28, 0.85)';
+    ctx.strokeText(this.text, 0, 0);
     ctx.fillStyle = this.color;
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-    ctx.shadowBlur = 8;
     ctx.fillText(this.text, 0, 0);
     ctx.restore();
   }
@@ -202,12 +300,29 @@ class MagicSystem {
     this.enabled = false;
     this.funBoost = false; // mode Fun : effets 2× (CDC §13.6)
     this.raf = null;
-    this._lastPx = 0;
-    this._lastPy = 0;
     this._dpr = 1;
     this._transform = null; // transform de surface (source unique de vérité)
-    // P1 : suivi inter-frame des joints (processLandmarks) — vitesses
-    // normalisées par dt réel → indépendantes du FPS.
+    this._boxWidth = 0;     // largeur CSS de la surface (axe du miroir)
+    this._ambientCount = 0; // particules ambiantes vivantes (budget AUD-08)
+    this._lastCrownT = -1e9; // dernier halo couronne (cooldown AUD-08)
+    this._lastFrameT = 0;   // horodatage de la frame précédente (physique en dt)
+    this._rmMql = null;     // MediaQueryList prefers-reduced-motion (paresseux)
+    this._intSmooth = {};   // intensité lissée par geste (EMA adaptative, anti-clignotement)
+    this._ro = null;        // ResizeObserver (P1-5 : orientation / barre d'adresse)
+    // AUD-15 : gestionnaires stables → posés une seule fois par canvas et
+    // retirables quand le système change de canvas.
+    this._onCtxLost = (e) => {
+      e?.preventDefault?.();
+      this._handleContextLost();
+    };
+    this._onCtxRestored = () => this._handleContextRestored();
+    this._resetTracking();
+  }
+
+  /** AUD-14 : remet à zéro TOUT le suivi inter-frame de processLandmarks
+   *  (positions précédentes, horloge, debounces, hystérésis, lissage). */
+  _resetTracking() {
+    // P1 : suivi inter-frame des joints — vitesses normalisées par dt réel.
     this._prev = {};        // joint index → { x, y } (frame précédente)
     this._procT = 0;        // dernier timestamp de processLandmarks
     this._prevHipX = undefined;
@@ -222,34 +337,44 @@ class MagicSystem {
     // Tronc — inclinaison du buste : centre des épaules suivi + debounce 800 ms
     this._prevTorsoCx = undefined;
     this._lastTorsoT = -1e9;
-    this._intSmooth = {};   // intensité lissée par geste (EMA 0.4, anti-clignotement)
-    this._ro = null;        // ResizeObserver (P1-5 : orientation / barre d'adresse)
+    this._lastCrownT = -1e9;
+    this._intSmooth = {};
+  }
+
+  /** I6 : le canvas magique n'est pas retourné par CSS — miroir des
+   *  coordonnées quand le conteneur (#run-stage) porte la classe `mirrored`,
+   *  ou quand setSurface a reçu `mirrored: true`. */
+  _isMirrored() {
+    if (this._mirror) return true;
+    try {
+      return !!this.canvas?.parentElement?.classList?.contains('mirrored');
+    } catch {
+      return false;
+    }
   }
 
   /**
    * Projette un landmark normalisé en coordonnées CANVAS PHYSIQUES, aligné avec
    * la vidéo. Si une surface active est connue (via setSurface), utilise le
-   * transform ; sinon repli sur la multiplication directe (dégradation propre).
+   * transform ; sinon repli sur la surface du canvas (dégradation propre).
+   * Le miroir est appliqué ICI et une seule fois (x → largeur − x).
    */
   _anchor(lmPoint) {
     const cx = lmPoint?.x ?? 0.5, cy = lmPoint?.y ?? 0.5;
-    if (this.canvas) {
-      const cssW = this.canvas.width / this._dpr;
-      const cssH = this.canvas.height / this._dpr;
-      const tf = this._transform || computeVideoTransform({
-        sourceWidth: video.videoWidth || 1,
-        sourceHeight: video.videoHeight || 1,
-        boxWidth: cssW,
-        boxHeight: cssH,
-        fit: this._fit || FIT.CONTAIN,
-        mirrored: this._mirror || false
-      });
-      const p = mapLandmark({ x: cx, y: cy }, {
-        ...tf, transformMargin: 0, _dpr: this._dpr
-      });
-      return { x: p.x * this._dpr, y: p.y * this._dpr };
-    }
-    return { x: cx * (this.canvas?.width || 1), y: cy * (this.canvas?.height || 1) };
+    if (!this.canvas) return { x: cx, y: cy };
+    const cssW = this.canvas.width / this._dpr;
+    const cssH = this.canvas.height / this._dpr;
+    const tf = this._transform || computeVideoTransform({
+      sourceWidth: video.videoWidth || 1,
+      sourceHeight: video.videoHeight || 1,
+      boxWidth: cssW,
+      boxHeight: cssH,
+      fit: this._fit || FIT.CONTAIN
+    });
+    const p = mapLandmark({ x: cx, y: cy }, { ...tf, mirrored: false });
+    const boxW = this._transform && this._boxWidth > 0 ? this._boxWidth : cssW;
+    const x = this._isMirrored() ? boxW - p.x : p.x;
+    return { x: x * this._dpr, y: p.y * this._dpr };
   }
 
   /** Définit la surface (vidéo source + box CSS) pour ancrer les émojis sur le corps. */
@@ -258,6 +383,7 @@ class MagicSystem {
     this._transform = computeVideoTransform({
       sourceWidth, sourceHeight, boxWidth: width, boxHeight: height, fit, mirrored
     });
+    this._boxWidth = width;
     this._fit = fit;
     this._mirror = mirrored;
   }
@@ -314,20 +440,60 @@ class MagicSystem {
     this.funBoost = !!on;
   }
 
-  /** Remet à zéro l'état de lissage des intensités (EMA) — utilisé au début de run. — P0-03 : unique resetSmooth conservé (331) */
+  /** Remet à zéro le lissage des intensités ET tout le suivi inter-frame
+   *  (positions, horloge, debounces) — appelé au début de run (AUD-14). */
   resetSmooth() {
-    this._intSmooth = {};
-    // Reset des timestamps de debounce pour éviter les faux déclenchements
-    this._lastClapT = -1e9;
-    this._lastHipJetT = -1e9;
-    this._lastArmSpreadT = -1e9;
-    this._lastArmContractT = -1e9;
-    this._lastTorsoT = -1e9;
-    this._prevClapDistN = undefined;
-    this._prevHipX = undefined;
-    this._prevHipVx = undefined;
-    this._prevTorsoCx = undefined;
-    this._wasArmSpread = false;
+    this._resetTracking();
+  }
+
+  /** AUD-09 : mouvement réduit = réglage de l'app (data-motion="reduced")
+   *  OU préférence système prefers-reduced-motion. */
+  _reducedMotion() {
+    try {
+      if (typeof document !== 'undefined' && document.documentElement?.dataset?.motion === 'reduced') {
+        return true;
+      }
+      if (!this._rmMql && typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        this._rmMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+      }
+      return !!this._rmMql?.matches;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Nombre de particules effectif (≤ 20 % en mouvement réduit, au moins 1). */
+  _n(n) {
+    return this._reducedMotion() ? Math.max(1, Math.round(n * REDUCED_MOTION_FACTOR)) : n;
+  }
+
+  /** AUD-08 : ajoute une particule si le budget le permet. `cat` = 'ambient'
+   *  (traînées/poussière, bornées à AMBIENT_MAX) ou 'signature' ; `reserve`
+   *  garde des places pour l'émoji final d'un geste. */
+  _push(p, cat = 'signature', reserve = 0) {
+    if (this.particles.length >= MAX_PARTICLES - reserve) return false;
+    if (cat === 'ambient') {
+      if (this._ambientCount >= AMBIENT_MAX) return false;
+      this._ambientCount++;
+    }
+    p.cat = cat;
+    this.particles.push(p);
+    return true;
+  }
+
+  /** Couleur d'un callout : variable CSS calculée sur le canvas (suit la
+   *  palette et le scope « sur caméra »), repli Moana & Nacre. */
+  _calloutColor(kind) {
+    const [cssVar, fallback] = CALLOUT_COLORS[kind] || CALLOUT_COLORS.default;
+    if (!cssVar) return fallback;
+    try {
+      if (typeof getComputedStyle === 'function') {
+        const el = this.canvas || document.documentElement;
+        const v = getComputedStyle(el).getPropertyValue(cssVar).trim();
+        if (v) return v;
+      }
+    } catch { /* style indisponible : repli */ }
+    return fallback;
   }
 
   /** Écoute la perte/restauration du contexte Canvas (ex: purge mémoire navigateur). */
@@ -348,14 +514,21 @@ class MagicSystem {
   }
 
   attach(canvas) {
+    const isNew = this.canvas !== canvas;
+    if (isNew && this.canvas) {
+      // AUD-15 : l'ancien canvas ne garde pas d'écouteurs orphelins.
+      try {
+        this.canvas.removeEventListener?.('contextlost', this._onCtxLost);
+        this.canvas.removeEventListener?.('contextrestored', this._onCtxRestored);
+      } catch { /* ignore */ }
+    }
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
-    // Gestion perte/restauration contexte (Canvas 2D ou WebGL)
-    canvas.addEventListener('contextlost', (e) => {
-      e.preventDefault();
-      this._handleContextLost();
-    });
-    canvas.addEventListener('contextrestored', () => this._handleContextRestored());
+    if (isNew) {
+      // Gestion perte/restauration contexte — une seule fois par canvas.
+      canvas.addEventListener('contextlost', this._onCtxLost);
+      canvas.addEventListener('contextrestored', this._onCtxRestored);
+    }
     this.resize();
     this._observeHost();
     if (this.enabled && !this.raf) this.loop();
@@ -363,10 +536,10 @@ class MagicSystem {
 
   _spawn(x, y, count) {
     const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    for (let i = 0; i < count; i++) {
-      if (this.particles.length >= MAX_PARTICLES) break;
+    const n = this._n(count);
+    for (let i = 0; i < n; i++) {
       const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
-      this.particles.push(new MagicParticle(x, y, emoji));
+      if (!this._push(new MagicParticle(x, y, emoji))) break;
     }
   }
 
@@ -459,17 +632,16 @@ class MagicSystem {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
     const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    const n = this.funBoost
+    const n = this._n(this.funBoost
       ? this._sigCount(intensity, 6, 14)
-      : this._sigCount(intensity, 3, 7);
+      : this._sigCount(intensity, 3, 7));
     for (let i = 0; i < n; i++) {
-      if (this.particles.length >= MAX_PARTICLES) break;
       const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
       const p = new MagicParticle(x, y, emoji, { scale: 1.1 });
       p.vx = (Math.random() - 0.5) * 10;
       p.vy = -Math.random() * 8 - 4; // giclée dynamique vers le haut
       p.lifetime = 750 + Math.random() * 350;
-      this.particles.push(p);
+      if (!this._push(p)) break;
     }
   }
 
@@ -486,11 +658,10 @@ class MagicSystem {
   explosion(x, y, count = 12, intensity = 1) {
     if (!this.enabled || !this.canvas) return;
     const pack = PACKS[this.currentPack] || PACKS.etoiles;
-    const n = this.funBoost
+    const n = this._n(this.funBoost
       ? this._sigCount(intensity, count, count * 2)
-      : this._sigCount(intensity, Math.ceil(count / 2), count);
+      : this._sigCount(intensity, Math.ceil(count / 2), count));
     for (let i = 0; i < n; i++) {
-      if (this.particles.length >= MAX_PARTICLES) break;
       const emoji = pack.emojis[Math.floor(Math.random() * pack.emojis.length)];
       const p = new MagicParticle(x, y, emoji, { scale: 1.25 });
       const angle = (i / n) * Math.PI * 2;
@@ -498,7 +669,7 @@ class MagicSystem {
       p.vx = Math.cos(angle) * speed;
       p.vy = Math.sin(angle) * speed - 1;
       p.lifetime = 650 + Math.random() * 300;
-      this.particles.push(p);
+      if (!this._push(p)) break;
     }
   }
 
@@ -509,11 +680,10 @@ class MagicSystem {
     if (!this.enabled || !this.canvas) return;
     const { x, y } = this._anchor(lmPoint);
     const palette = DUST_PALETTES.gold;
-    const n = this.funBoost
+    const n = this._n(this.funBoost
       ? this._sigCount(intensity, 8, 20)  // Fun : 2× (CDC §13.6)
-      : this._sigCount(intensity, 6, 16);
+      : this._sigCount(intensity, 6, 16));
     for (let i = 0; i < n; i++) {
-      if (this.particles.length >= MAX_PARTICLES - 1) break; // réserve pour 👏
       const color = palette[i % palette.length];
       const p = new FluidDustParticle(x, y, color);
       const angle = (i / n) * Math.PI * 2;
@@ -521,47 +691,46 @@ class MagicSystem {
       p.vx = Math.cos(angle) * speed;
       p.vy = Math.sin(angle) * speed;
       p.lifetime = 600 + Math.random() * 300;
-      this.particles.push(p);
+      if (!this._push(p, 'signature', 1)) break; // réserve pour 👏
     }
-    if (this.particles.length < MAX_PARTICLES) {
-      this.particles.push(new MagicParticle(x, y, '👏', { scale: 1.25 }));
-    }
+    this._push(new MagicParticle(x, y, '👏', { scale: 1.25 }));
   }
 
   /** Halo de couronne autour de la tête (geste tête) — fusion prototype :
-   *  1 👑 + 4..10 cercles dorés orbitaux selon l'intensité. */
+   *  1 👑 + 4..10 cercles dorés orbitaux selon l'intensité. Cooldown
+   *  CROWN_CD_MS (AUD-08) : un nez en mouvement continu ne déclenche plus un
+   *  halo à chaque frame. */
   crownHalo(lmPoint, intensity = 1) {
     if (!this.enabled || !this.canvas || !lmPoint) return;
+    const now = performance.now();
+    if (now - this._lastCrownT < CROWN_CD_MS) return;
+    this._lastCrownT = now;
     const { x, y } = this._anchor(lmPoint);
     const palette = DUST_PALETTES.gold;
-    const n = this._sigCount(intensity, 4, 10);
+    const n = this._n(this._sigCount(intensity, 4, 10));
     for (let i = 0; i < n; i++) {
-      if (this.particles.length >= MAX_PARTICLES - 1) break;
       const color = palette[i % palette.length];
       const p = new FluidDustParticle(x, y - 10, color);
       const angle = (i / n) * Math.PI * 2;
       p.vx = Math.cos(angle) * 2.5;
       p.vy = Math.sin(angle) * 2.5 - 1.5;
       p.lifetime = 550 + Math.random() * 250;
-      this.particles.push(p);
+      if (!this._push(p, 'signature', 1)) break;
     }
-    if (this.particles.length < MAX_PARTICLES) {
-      this.particles.push(new MagicParticle(x, y - 20, '👑', { scale: 1 }));
-    }
+    this._push(new MagicParticle(x, y - 20, '👑', { scale: 1 }));
   }
 
   /** Étincelles bilatérales aux GENOUX (geste genoux) — fusion prototype :
-   *  ⚡ gauche + ✨ droite + bursts vert/cyan, 2..5 cercles par genou selon
+   *  ⚡ gauche + ✨ droite + bursts lagon, 2..5 cercles par genou selon
    *  l'intensité. */
   kneeSparks(lmLeft, lmRight, intensity = 1) {
     if (!this.enabled || !this.canvas || !lmLeft || !lmRight) return;
     const { x: lx, y: ly } = this._anchor(lmLeft);
     const { x: rx, y: ry } = this._anchor(lmRight);
     const palette = DUST_PALETTES.leg;
-    const per = this._sigCount(intensity, 2, 5);
+    const per = this._n(this._sigCount(intensity, 2, 5));
     for (const [px, py, emoji] of [[lx, ly, '⚡'], [rx, ry, '✨']]) {
       for (let i = 0; i < per; i++) {
-        if (this.particles.length >= MAX_PARTICLES - 2) break;
         const color = palette[(i + (px === lx ? 0 : 2)) % palette.length];
         const p = new FluidDustParticle(px, py, color);
         const angle = (i / per) * Math.PI * 2;
@@ -569,102 +738,96 @@ class MagicSystem {
         p.vx = Math.cos(angle) * speed;
         p.vy = Math.sin(angle) * speed;
         p.lifetime = 500 + Math.random() * 250;
-        this.particles.push(p);
+        if (!this._push(p, 'signature', 2)) break;
       }
-      if (this.particles.length < MAX_PARTICLES) {
-        this.particles.push(new MagicParticle(px, py, emoji, { scale: 1 }));
-      }
+      this._push(new MagicParticle(px, py, emoji, { scale: 1 }));
     }
   }
 
-  /** Ligne néon le long des bras écartés (geste bras écartés) — fusion
-   *  prototype : 7 cercles cyan/rose le long du segment + 👐 au milieu. */
+  /** Sillage lumineux le long des bras écartés (geste bras écartés) — fusion
+   *  prototype : 7 cercles lagon/corail le long du segment + 👐 au milieu. */
   armLine(lmLeft, lmRight) {
     if (!this.enabled || !this.canvas || !lmLeft || !lmRight) return;
     const { x: x1, y: y1 } = this._anchor(lmLeft);
     const { x: x2, y: y2 } = this._anchor(lmRight);
     const palette = DUST_PALETTES.arm;
-    for (let i = 0; i <= 6; i++) {
-      if (this.particles.length >= MAX_PARTICLES - 1) break;
-      const t = i / 6;
+    const pts = this._n(7);
+    for (let i = 0; i < pts; i++) {
+      const t = pts > 1 ? i / (pts - 1) : 0.5;
       const color = palette[i % palette.length];
       const p = new FluidDustParticle(
         x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, color);
       p.vx = (Math.random() - 0.5) * 2;
       p.vy = (Math.random() - 0.5) * 2;
       p.lifetime = 550 + Math.random() * 250;
-      this.particles.push(p);
+      if (!this._push(p, 'signature', 1)) break;
     }
-    if (this.particles.length < MAX_PARTICLES) {
-      this.particles.push(new MagicParticle(
-        (x1 + x2) / 2, (y1 + y2) / 2, '👐', { scale: 1 }));
-    }
+    this._push(new MagicParticle((x1 + x2) / 2, (y1 + y2) / 2, '👐', { scale: 1 }));
   }
 
-  /** Implosion violette (geste bras resserrés) — fusion prototype : cercles
-   *  qui convergent vers le point médian + 🤲. */
+  /** Implosion corail & lagon (geste bras resserrés) — fusion prototype :
+   *  cercles qui convergent vers le point médian + 🤲. */
   armImplosion(lmPoint) {
     if (!this.enabled || !this.canvas || !lmPoint) return;
     const { x, y } = this._anchor(lmPoint);
     const palette = DUST_PALETTES.implode;
-    for (let i = 0; i < 6; i++) {
-      if (this.particles.length >= MAX_PARTICLES - 1) break;
+    const n = this._n(6);
+    for (let i = 0; i < n; i++) {
       const color = palette[i % palette.length];
       const p = new FluidDustParticle(x, y, color);
-      const angle = (i / 6) * Math.PI * 2;
+      const angle = (i / n) * Math.PI * 2;
       p.vx = -Math.cos(angle) * 3;
       p.vy = -Math.sin(angle) * 3;
       p.lifetime = 500 + Math.random() * 200;
-      this.particles.push(p);
+      if (!this._push(p, 'signature', 1)) break;
     }
-    if (this.particles.length < MAX_PARTICLES) {
-      this.particles.push(new MagicParticle(x, y, '🤲', { scale: 1 }));
-    }
+    this._push(new MagicParticle(x, y, '🤲', { scale: 1 }));
   }
 
   /** Aura pulsante depuis le buste (geste tronc) — fusion prototype AI Studio
-   *  (spawnTorsoGesture) : 4..10 cercles vert/rouge/bleu qui s'échappent du
+   *  (spawnTorsoGesture) : 4..10 cercles lagon/corail qui s'échappent du
    *  torse, selon l'intensité de l'inclinaison. */
   torsoAura(lmPoint, intensity = 1) {
     if (!this.enabled || !this.canvas || !lmPoint) return;
     const { x, y } = this._anchor(lmPoint);
     const palette = DUST_PALETTES.torso;
-    const n = this._sigCount(intensity, 4, 10);
+    const n = this._n(this._sigCount(intensity, 4, 10));
     for (let i = 0; i < n; i++) {
-      if (this.particles.length >= MAX_PARTICLES) break;
       const color = palette[i % palette.length];
       const p = new FluidDustParticle(x, y, color);
       p.vx = (Math.random() - 0.5) * 6;
       p.vy = (Math.random() - 0.5) * 4;
       p.lifetime = 550 + Math.random() * 250;
-      this.particles.push(p);
+      if (!this._push(p)) break;
     }
   }
 
   /** Traînée de POUSSIÈRE COLORÉE (FluidDust) qui suit les bras et mains en
    *  mouvement — import prototype AI Studio. `count` = cercles par point
-   *  (1-2), doublé en mode Fun. `zone` = palette (arm/leg/gold/default). */
+   *  (1-2), doublé en mode Fun. `zone` = palette (arm/leg/gold/default).
+   *  Particules AMBIANTES (budget borné) ; aucune en mouvement réduit. */
   trail(lmPoint, count = 1, zone = 'default') {
-    if (!this.enabled || !this.canvas) return;
+    if (!this.enabled || !this.canvas || this._reducedMotion()) return;
     const { x, y } = this._anchor(lmPoint);
     const palette = DUST_PALETTES[zone] || DUST_PALETTES.default;
     const n = Math.max(1, Math.round(count)) * (this.funBoost ? 2 : 1);
     for (let i = 0; i < n; i++) {
-      if (this.particles.length >= MAX_PARTICLES) break;
       const color = palette[Math.floor(Math.random() * palette.length)];
       const p = new FluidDustParticle(x, y, color);
       p.vx = (Math.random() - 0.5) * 3;
       p.vy = (Math.random() - 0.5) * 3 - 1;
       p.lifetime = 400 + Math.random() * 250;
-      this.particles.push(p);
+      if (!this._push(p, 'ambient')) break;
     }
   }
 
   /**
    * Callout texte ancré sur un landmark (import prototype AI Studio).
    * Debounce par geste (CALLOUT_CD_MS) : pas de spam en mouvement continu.
+   * `color` absent → couleur du geste (palette Moana & Nacre, variables CSS).
+   * Texte toujours dessiné à l'endroit (le canvas n'est jamais retourné).
    */
-  callout(lmPoint, text, color = '#FB7185', kind = 'default') {
+  callout(lmPoint, text, color, kind = 'default') {
     if (!this.enabled || !this.canvas || !lmPoint) return;
     const now = performance.now();
     // Sentinelle : un timestamp stocké à 0 (performance.now() démarre à 0) est un
@@ -675,31 +838,33 @@ class MagicSystem {
     this._lastCalloutT[kind] = now;
     const { x, y } = this._anchor(lmPoint);
     if (this.callouts.length >= MAX_CALLOUTS) this.callouts.shift();
-    this.callouts.push(new MagicCallout(x, y - 20, text, color));
+    this.callouts.push(new MagicCallout(x, y - 20, text, color || this._calloutColor(kind), {
+      still: this._reducedMotion()
+    }));
   }
 
   /**
    * Poussière magique COLORÉE le long des BRAS et des JAMBES (demande §3.3 +
    * fusion prototype) : spawn de cercles FluidDust sur plusieurs joints en
    * mouvement en une seule frame (coudes/poignets pour les bras, chevilles
-   * pour les jambes). `zone` = palette ('arm' néon / 'leg' cyan / défaut).
+   * pour les jambes). `zone` = palette ('arm' sillage / 'leg' écume / défaut).
    * `intensity` 0..1 → 1..2 cercles par point (2..4 en Fun boosté).
+   * Particules AMBIANTES (budget borné) ; aucune en mouvement réduit.
    * @param {Array<{x,y}>} points landmarks normalisés (projection _anchor).
    */
   dust(points, zone = 'default', intensity = 1) {
-    if (!this.enabled || !this.canvas || !points?.length) return;
+    if (!this.enabled || !this.canvas || !points?.length || this._reducedMotion()) return;
     const palette = DUST_PALETTES[zone] || DUST_PALETTES.default;
     const per = this._sigCount(intensity, 1, 2) * (this.funBoost ? 2 : 1);
     for (const pt of points) {
       const { x, y } = this._anchor(pt);
       for (let i = 0; i < per; i++) {
-        if (this.particles.length >= MAX_PARTICLES) break;
         const color = palette[Math.floor(Math.random() * palette.length)];
         const p = new FluidDustParticle(x, y, color);
         p.vx = (Math.random() - 0.5) * 4;
         p.vy = (Math.random() - 0.5) * 3 - 0.5; // flottement léger
         p.lifetime = 450 + Math.random() * 250;
-        this.particles.push(p);
+        if (!this._push(p, 'ambient')) return;
       }
     }
   }
@@ -743,7 +908,7 @@ class MagicSystem {
             const turnInt = this.smooth('hipDir', turnRaw);
             if (turn) {
               this.hipJet({ x: midHipX, y: midHipY }, turnInt);
-              this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', '#FB7185', 'hip');
+              this.callout({ x: midHipX, y: midHipY }, 'FA’ARAPU !', null, 'hip');
             }
           }
           this._prevHipVx = vx;
@@ -769,10 +934,10 @@ class MagicSystem {
     const headInt = this.smooth('head', headRaw);
     if (headRaw > 0) {
       this.crownHalo({ x: nose.x, y: nose.y }, headInt);
-      this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', '#FBBF24', 'head');
+      this.callout({ x: nose.x, y: nose.y }, 'TÊTE ! 👑', null, 'head');
     }
 
-    // 3. Épaules — trail léger (poussière néon). Densité proportionnelle à la
+    // 3. Épaules — trail léger (sillage lagon). Densité proportionnelle à la
     //    vitesse : épaule rapide (0.8..2 u/s → 0..1) → 1..3 cercles par point
     //    (hi=2 : l'épaississement doit être visible dès ~1,1 u/s, pas seulement
     //    sur les flicks violents).
@@ -805,7 +970,7 @@ class MagicSystem {
       if (torsoRaw > 0 && (now - this._lastTorsoT) > 800) {
         this._lastTorsoT = now;
         this.torsoAura({ x: cx, y: (sL.y + sR.y) / 2 }, torsoInt);
-        this.callout({ x: cx, y: (sL.y + sR.y) / 2 }, 'TRONC & POSTURE ! 🔥', '#00FF41', 'torso');
+        this.callout({ x: cx, y: (sL.y + sR.y) / 2 }, 'TRONC & POSTURE ! 🔥', null, 'torso');
       }
       this._prevTorsoCx = cx;
     } else {
@@ -814,7 +979,7 @@ class MagicSystem {
     }
 
     // 4. Poussière magique COLORÉE par zone : BRAS (coudes 13/14 + poignets
-    //    15/16 → néon) et JAMBES (chevilles 27/28 → cyan). Les GENOUX ont leur
+    //    15/16 → sillage) et JAMBES (chevilles 27/28 → écume). Les GENOUX ont leur
     //    signature dédiée kneeSparks (⚡/✨) quand ils bougent vite.
     //    Intensité par zone = vitesse max des joints actifs (0.45..2.5 u/s → 0..1)
     //    → 1..2 cercles par point (mouvement rapide = poussière plus dense).
@@ -855,11 +1020,11 @@ class MagicSystem {
     const kneeInt = this.smooth('knee', kneeRaw);
     if (kneeRaw > 0) {
       this.kneeSparks(lk, rk, kneeInt);
-      this.callout({ x: (lk.x + rk.x) / 2, y: (lk.y + rk.y) / 2 }, 'GENOUX ! ⚡', '#00FF41', 'knee');
+      this.callout({ x: (lk.x + rk.x) / 2, y: (lk.y + rk.y) / 2 }, 'GENOUX ! ⚡', null, 'knee');
     }
     const legSpeedSum = la && ra ? speedOf(27) + speedOf(28) : 0;
     if (la && ra && legSpeedSum > 1.5) {
-      this.callout({ x: (la.x + ra.x) / 2, y: (la.y + ra.y) / 2 }, 'JAMBES ! 💫', '#38BDF8', 'leg');
+      this.callout({ x: (la.x + ra.x) / 2, y: (la.y + ra.y) / 2 }, 'JAMBES ! 💫', null, 'leg');
     }
 
     // 5. Claquement de mains robuste : distance normalisée par la largeur des
@@ -893,7 +1058,7 @@ class MagicSystem {
           // Max 12 (et non 3) : dt clampé à 1/8 + traversée ≥ 0,4 u → la
           // vitesse réelle dépasse presque toujours 3 u/s (saturation sinon).
           this.clapExplosion({ x: midX, y: midY }, clapInt);
-          this.callout({ x: midX, y: midY }, 'CLAQUEMENT ! 👏', '#F59E0B', 'clap');
+          this.callout({ x: midX, y: midY }, 'CLAQUEMENT ! 👏', null, 'clap');
           this._lastClapT = now;
         }
       }
@@ -916,13 +1081,13 @@ class MagicSystem {
         this._wasArmSpread = true;
         this._lastArmSpreadT = now;
         this.armLine(handL, handR);
-        this.callout({ x: midX, y: midY }, 'BRAS ÉCARTÉS ! 👐', '#38BDF8', 'spread');
+        this.callout({ x: midX, y: midY }, 'BRAS ÉCARTÉS ! 👐', null, 'spread');
       } else if (this._wasArmSpread && closing && distN > 0.45 && distN < 0.85
                  && (now - this._lastArmContractT) > 750) {
         this._wasArmSpread = false;
         this._lastArmContractT = now;
         this.armImplosion({ x: midX, y: midY });
-        this.callout({ x: midX, y: midY }, 'BRAS RESSERRÉS ! 🤲', '#A855F7', 'contract');
+        this.callout({ x: midX, y: midY }, 'BRAS RESSERRÉS ! 🤲', null, 'contract');
       }
     } else {
       // Mains perdues → on oublie la distance précédente : pas de faux clap
@@ -945,16 +1110,19 @@ class MagicSystem {
     this.explosion(x, y, count, intensity);
   }
 
+  /** Vide particules et callouts, remet tout le suivi à zéro (AUD-14) et
+   *  efface réellement le canvas (AUD-06 : sinon la dernière frame restait
+   *  figée à l'écran une fois la boucle arrêtée). */
   clear() {
     this.particles = [];
     this.callouts = [];
     this._lastCalloutT = {};
-    this._wasArmSpread = false;
-    this._lastArmSpreadT = -1e9;
-    this._lastArmContractT = -1e9;
-    this._prevTorsoCx = undefined;
-    this._lastTorsoT = -1e9;
-    this._intSmooth = {};  // intensités lissées remises à zéro
+    this._ambientCount = 0;
+    this._lastFrameT = 0;
+    this._resetTracking();
+    if (this.ctx && this.canvas) {
+      try { this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height); } catch { /* ignore */ }
+    }
   }
 
   loop() {
@@ -962,23 +1130,37 @@ class MagicSystem {
     // P2 audit : onglet caché → on garde le RAF vivant (reprise) mais on ne
     // dessine pas (zéro coût GPU/batterie hors écran).
     if (typeof document !== 'undefined' && document.hidden) {
+      this._lastFrameT = 0; // pas de saut de physique à la reprise
       this.raf = requestAnimationFrame(() => this.loop());
       return;
     }
     const now = performance.now();
+    // AUD-07 : physique intégrée en dt — k = durée de frame en frames 60 fps
+    // (1 à 60 fps, 2 à 30 fps), plafonnée après une saccade.
+    const k = this._lastFrameT
+      ? Math.min(Math.max(now - this._lastFrameT, 0) / 1000, MAX_FRAME_DT_S) * REF_FPS
+      : 1;
+    this._lastFrameT = now;
     const ctx = this.ctx;
     if (ctx) {
       ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+      let ambient = 0;
       for (let i = this.particles.length - 1; i >= 0; i--) {
         const p = this.particles[i];
-        p.update(now);
-        if (p.isDead(now)) this.particles.splice(i, 1);
-        else p.draw(ctx);
+        p.update(now, k);
+        if (p.isDead(now)) {
+          this.particles.splice(i, 1);
+        } else {
+          if (p.cat === 'ambient') ambient++;
+          p.draw(ctx);
+        }
       }
+      this._ambientCount = ambient; // recompté à chaque frame (auto-correctif)
+      ctx.globalAlpha = 1;
       // Callouts de gestes (import prototype AI Studio) — par-dessus les particules
       for (let i = this.callouts.length - 1; i >= 0; i--) {
         const c = this.callouts[i];
-        c.update(now);
+        c.update(now, k);
         if (c.isDead(now)) this.callouts.splice(i, 1);
         else c.draw(ctx);
       }

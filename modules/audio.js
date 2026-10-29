@@ -2,20 +2,47 @@
    ORI-CHALLENGE — AUDIO (Feature 3)
    Source : ROADMAP Feature 3, PLAN-REFONTE §6.3/§6.6
    AudioContext lazy, 3 pistes synthétisées (Pahu 120 / Ukulélé
-   100 / Ambiance 80), import utilisateur, mapping cadence→BPM
-   (piecewise linear, 0.7×–1.5×), fade out, earcons.
+   100 / Ambiance 80) bouclant sur un nombre entier de mesures,
+   import utilisateur (plafond mémoire de décodage), mapping
+   cadence→BPM (piecewise linear, 0.7×–1.5×), fade out, earcons.
    ============================================================ */
 
 import { getSettings } from './storage.js';
 
+const DEFAULT_MUSIC_VOLUME = 0.9;
+const DEFAULT_EFFECTS_VOLUME = 1;
+
 let ctx = null;
 let masterGain = null;
-let musicVolume = 0.9;
-let effectsVolume = 1;
+let musicVolume = DEFAULT_MUSIC_VOLUME;
+let effectsVolume = DEFAULT_EFFECTS_VOLUME;
+
+/** Volume 0..1 ; valeur non numérique (null, '', 'abc', objet…) → `fallback`
+ *  (AUD-21 : un réglage corrompu ne doit jamais produire un gain NaN). */
+function toVolume(value, fallback) {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return fallback;
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(0, Math.min(1, n));
+}
 
 function soundEnabled() {
   if (typeof localStorage === 'undefined') return true;
   try { return getSettings().sound !== false; } catch { return true; }
+}
+
+/** AUD-04 : reprend le contexte dans tout état autre que running/closed
+ *  (`suspended`, `interrupted` iOS…). Rejet de resume() toujours capturé.
+ *  Renvoie la promesse de reprise (ou null). */
+function resumeIfNeeded(c) {
+  if (!c || c.state === 'running' || c.state === 'closed') return null;
+  try {
+    const p = c.resume();
+    if (p && typeof p.then === 'function') {
+      return p.catch(() => { /* reprise refusée (hors geste) : on réessaiera */ });
+    }
+  } catch { /* resume indisponible */ }
+  return null;
 }
 
 /* ---------- Context (lazy, user gesture requis) ---------- */
@@ -27,14 +54,14 @@ function ensureCtx() {
     ctx = new AC();
     try {
       const saved = JSON.parse(localStorage.getItem('ori-settings') || '{}');
-      musicVolume = Math.max(0, Math.min(1, Number(saved.musicVolume ?? musicVolume)));
-      effectsVolume = Math.max(0, Math.min(1, Number(saved.effectsVolume ?? effectsVolume)));
+      musicVolume = toVolume(saved.musicVolume, DEFAULT_MUSIC_VOLUME);
+      effectsVolume = toVolume(saved.effectsVolume, DEFAULT_EFFECTS_VOLUME);
     } catch { /* réglages absents ou corrompus : valeurs sûres */ }
     masterGain = ctx.createGain();
-  masterGain.gain.value = 1;
+    masterGain.gain.value = 1;
     masterGain.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  resumeIfNeeded(ctx);
   return ctx;
 }
 
@@ -42,14 +69,18 @@ function ensureCtx() {
 // le premier appel audio ayant lieu après la chaîne de countdown setTimeout
 // (hors geste), sans unlock la session démarre muette et playTrack se tait
 // sans lever de garde-fou. Idempotent, sans frais une fois le contexte running.
+// AUD-04 : l'état « déverrouillé » est constaté APRÈS résolution de resume()
+// (resume est asynchrone : lire c.state juste après l'appel lisait l'ancien état).
 let _audioUnlocked = false;
 function unlockAudio() {
   if (_audioUnlocked) return;
   const c = ensureCtx();
   if (!c) return;
   const unlock = () => {
-    try { c.resume(); } catch { /* ignore */ }
+    if (_audioUnlocked) return;
+    const pending = resumeIfNeeded(c);
     _audioUnlocked = c.state === 'running';
+    if (pending) pending.then(() => { _audioUnlocked = c.state === 'running'; });
   };
   unlock();
   // Au cas où resume() est asynchrone et pas immédiat, on retente au prochain
@@ -99,99 +130,62 @@ function synthNote(dest, t0, freq, dur, { type = 'sine', vol = 0.25, attack = 0.
   o.stop(t0 + dur + 0.05);
 }
 
-function synthKick(dest, t0, vol = 0.6) {
-  const o = ctx.createOscillator();
-  const g = ctx.createGain();
-  o.type = 'sine';
-  o.frequency.setValueAtTime(150, t0);
-  o.frequency.exponentialRampToValueAtTime(45, t0 + 0.12);
-  g.gain.setValueAtTime(vol, t0);
-  g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
-  o.connect(g).connect(dest);
-  o.start(t0);
-  o.stop(t0 + 0.2);
+/* AUD-12 : chaque boucle synthétique dure un nombre ENTIER de mesures 4/4
+   (LOOP_BARS mesures) → le raccord de boucle tombe sur un temps fort, sans
+   décalage rythmique. Pahu 120 BPM → 16 s ; Ukulélé 100 BPM → 19,2 s (deux
+   tours de la grille C–Am–F–G) ; Ambiance 80 BPM → 24 s. */
+const BEATS_PER_BAR = 4;
+const LOOP_BARS = 8;
+const TRACK_BPM = { pahu: 120, ukulele: 100, ambiance: 80 };
+
+/** Durée (s) d'une boucle de LOOP_BARS mesures 4/4 au tempo donné. */
+function loopSecondsFor(bpm) {
+  return (LOOP_BARS * BEATS_PER_BAR * 60) / bpm;
 }
 
-function synthShaker(dest, t0, vol = 0.12) {
-  const dur = 0.06;
-  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  const g = ctx.createGain();
-  g.gain.value = vol;
-  const hp = ctx.createBiquadFilter();
-  hp.type = 'highpass';
-  hp.frequency.value = 4000;
-  src.connect(hp).connect(g).connect(dest);
-  src.start(t0);
+function makeLoopBuffer(seconds) {
+  return ctx.createBuffer(1, Math.round(seconds * ctx.sampleRate), ctx.sampleRate);
 }
 
-function synthWave(dest, t0, dur, vol = 0.15) {
-  // bruit basse fréquence filtré (vagues)
-  const buf = ctx.createBuffer(1, ctx.sampleRate * dur, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) {
-    data[i] = (Math.random() * 2 - 1) * Math.sin(i / 220) * 0.5;
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = buf;
-  src.loop = true;
-  const lp = ctx.createBiquadFilter();
-  lp.type = 'lowpass';
-  lp.frequency.value = 400;
-  const g = ctx.createGain();
-  g.gain.value = vol;
-  src.connect(lp).connect(g).connect(dest);
-  src.start(t0);
-  return src;
-}
-
-// Pahu : tambour traditionnel (kick pattern 4/4, 120 BPM)
+// Pahu : tambour traditionnel (kick pattern 4/4, 120 BPM). Les échantillons
+// sont générés directement dans le buffer ; la queue d'une frappe qui dépasse
+// la fin reprend au début (indice modulo) → raccord de boucle sans coupure.
 function buildPahu(seconds) {
-  const bpm = 120;
-  const beat = 60 / bpm;
-  const total = seconds * ctx.sampleRate;
-  const buf = ctx.createBuffer(1, total, ctx.sampleRate);
-  const bus = ctx.createGain();
-  bus.gain.value = 1;
-  // On "rend" dans le buffer via un offline-like : on joue dans un gain
-  // branché sur un BufferDestination simulé — plus simple : pattern temps réel.
-  // Pour un buffer réutilisable, on génère les échantillons directement.
+  const sr = ctx.sampleRate;
+  const beat = 60 / TRACK_BPM.pahu;
+  const buf = makeLoopBuffer(seconds);
   const data = buf.getChannelData(0);
-  const t0 = ctx.currentTime; // repère fictif — on génère en mémoire
-  // kick sur les temps 1 et 3, tom léger sur 2 et 4
-  for (let t = 0; t < seconds; t += beat) {
-    const idx = Math.round(t * ctx.sampleRate);
-    const isMain = Math.round((t / beat) % 2) === 0;
+  const len = data.length;
+  const beats = Math.round(seconds / beat);
+  const kickLen = Math.round(0.18 * sr);
+  const shakerLen = Math.round(0.04 * sr);
+  for (let b = 0; b < beats; b++) {
+    // kick sur les temps 1 et 3, tom léger sur 2 et 4
+    const idx = Math.round(b * beat * sr);
+    const isMain = b % 2 === 0;
     const amp = isMain ? 0.55 : 0.3;
     const f0 = isMain ? 150 : 110;
-    for (let i = 0; i < 0.18 * ctx.sampleRate && idx + i < data.length; i++) {
-      const env = Math.exp(-i / (0.06 * ctx.sampleRate));
-      const f = f0 * Math.exp(-i / (0.05 * ctx.sampleRate)) + 40;
-      data[idx + i] += amp * env * Math.sin(2 * Math.PI * f * (i / ctx.sampleRate));
+    for (let i = 0; i < kickLen; i++) {
+      const env = Math.exp(-i / (0.06 * sr));
+      const f = f0 * Math.exp(-i / (0.05 * sr)) + 40;
+      data[(idx + i) % len] += amp * env * Math.sin(2 * Math.PI * f * (i / sr));
     }
     // shaker sur les contretemps
-    const off = t + beat / 2;
-    if (off < seconds) {
-      const oidx = Math.round(off * ctx.sampleRate);
-      for (let i = 0; i < 0.04 * ctx.sampleRate && oidx + i < data.length; i++) {
-        data[oidx + i] += 0.06 * (Math.random() * 2 - 1) * (1 - i / (0.04 * ctx.sampleRate));
-      }
+    const oidx = Math.round((b + 0.5) * beat * sr);
+    for (let i = 0; i < shakerLen; i++) {
+      data[(oidx + i) % len] += 0.06 * (Math.random() * 2 - 1) * (1 - i / shakerLen);
     }
   }
-  void t0;
-  void bus;
   return buf;
 }
 
 // Ukulélé : arpège doux (100 BPM), progression I–V–vi–IV simplifiée
 function buildUkulele(seconds) {
-  const bpm = 100;
-  const beat = 60 / bpm;
-  const buf = ctx.createBuffer(1, seconds * ctx.sampleRate, ctx.sampleRate);
+  const sr = ctx.sampleRate;
+  const beat = 60 / TRACK_BPM.ukulele;
+  const buf = makeLoopBuffer(seconds);
   const data = buf.getChannelData(0);
+  const len = data.length;
   // notes (fréquences) — C Am F G en arpège
   const chords = [
     [261.63, 329.63, 392.0],   // C
@@ -199,23 +193,17 @@ function buildUkulele(seconds) {
     [174.61, 220.0, 261.63],   // F
     [196.0, 246.94, 293.66]    // G
   ];
-  let chordIdx = 0;
-  const beatsPerChord = 4;
-  let beatCount = 0;
-  for (let t = 0; t < seconds; t += beat / 2) {
-    // note toutes les croches
-    const chord = chords[chordIdx];
-    const note = chord[Math.floor(beatCount % 4) % chord.length];
-    const idx = Math.round(t * ctx.sampleRate);
-    const dur = 0.35 * ctx.sampleRate;
-    for (let i = 0; i < dur && idx + i < data.length; i++) {
-      const env = Math.exp(-i / (0.08 * ctx.sampleRate));
-      data[idx + i] += 0.12 * env * Math.sin(2 * Math.PI * note * (i / ctx.sampleRate));
-    }
-    beatCount++;
-    if (beatCount >= beatsPerChord * 2) {
-      beatCount = 0;
-      chordIdx = (chordIdx + 1) % chords.length;
+  const eighthsPerChord = BEATS_PER_BAR * 2; // un accord par mesure, note à chaque croche
+  const eighths = Math.round((seconds / beat) * 2);
+  const noteLen = Math.round(0.35 * sr);
+  for (let e = 0; e < eighths; e++) {
+    const chord = chords[Math.floor(e / eighthsPerChord) % chords.length];
+    const step = e % eighthsPerChord;
+    const note = chord[(step % 4) % chord.length];
+    const idx = Math.round(e * (beat / 2) * sr);
+    for (let i = 0; i < noteLen; i++) {
+      const env = Math.exp(-i / (0.08 * sr));
+      data[(idx + i) % len] += 0.12 * env * Math.sin(2 * Math.PI * note * (i / sr));
     }
   }
   return buf;
@@ -223,19 +211,25 @@ function buildUkulele(seconds) {
 
 // Ambiance : vagues + percussions douces (80 BPM)
 function buildAmbiance(seconds) {
-  const bpm = 80;
-  const beat = 60 / bpm;
-  const buf = ctx.createBuffer(1, seconds * ctx.sampleRate, ctx.sampleRate);
+  const sr = ctx.sampleRate;
+  const beat = 60 / TRACK_BPM.ambiance;
+  const buf = makeLoopBuffer(seconds);
   const data = buf.getChannelData(0);
-  // vagues continues
-  for (let i = 0; i < data.length; i++) {
-    data[i] += 0.1 * (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i / (0.8 * ctx.sampleRate)));
+  const len = data.length;
+  // vagues continues : nombre entier de houles dans la boucle (période ≈ 5 s)
+  const swellPeriodS = 2 * Math.PI * 0.8;
+  const swells = Math.max(1, Math.round(seconds / swellPeriodS));
+  const swellStep = (2 * Math.PI * swells) / len;
+  for (let i = 0; i < len; i++) {
+    data[i] += 0.1 * (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i * swellStep));
   }
   // percussions douces (tous les 2 temps)
-  for (let t = 0; t < seconds; t += beat * 2) {
-    const idx = Math.round(t * ctx.sampleRate);
-    for (let i = 0; i < 0.08 * ctx.sampleRate && idx + i < data.length; i++) {
-      data[idx + i] += 0.1 * (Math.random() * 2 - 1) * (1 - i / (0.08 * ctx.sampleRate));
+  const hits = Math.round(seconds / (beat * 2));
+  const hitLen = Math.round(0.08 * sr);
+  for (let h = 0; h < hits; h++) {
+    const idx = Math.round(h * beat * 2 * sr);
+    for (let i = 0; i < hitLen; i++) {
+      data[(idx + i) % len] += 0.1 * (Math.random() * 2 - 1) * (1 - i / hitLen);
     }
   }
   return buf;
@@ -244,9 +238,9 @@ function buildAmbiance(seconds) {
 /* ---------- Piste manager ---------- */
 
 const TRACKS = {
-  pahu: { id: 'pahu', label: 'Pahu', bpm: 120, build: buildPahu },
-  ukulele: { id: 'ukulele', label: 'Ukulélé', bpm: 100, build: buildUkulele },
-  ambiance: { id: 'ambiance', label: 'Ambiance', bpm: 80, build: buildAmbiance }
+  pahu: { id: 'pahu', label: 'Pahu', bpm: TRACK_BPM.pahu, build: buildPahu },
+  ukulele: { id: 'ukulele', label: 'Ukulélé', bpm: TRACK_BPM.ukulele, build: buildUkulele },
+  ambiance: { id: 'ambiance', label: 'Ambiance', bpm: TRACK_BPM.ambiance, build: buildAmbiance }
 };
 
 const playback = {
@@ -267,7 +261,7 @@ const playback = {
 function getBufferForTrack(trackId) {
   const tr = TRACKS[trackId];
   if (!tr) return null;
-  return tr.build(16); // boucle de 16s
+  return tr.build(loopSecondsFor(tr.bpm)); // nombre entier de mesures (AUD-12)
 }
 
 function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
@@ -340,12 +334,27 @@ function playTrack(trackId, { start = 0, end = 0, rate = 1 } = {}) {
   return true;
 }
 
+/** Variation de vitesse en deçà de laquelle setRate n'émet aucune automation. */
+const RATE_EPSILON = 0.01;
+
+/** AUD-21 : appelé à chaque frame par le mode Rythmé — n'empile plus
+ *  d'automations : variation négligeable ignorée, automations en attente
+ *  annulées (valeur courante figée) avant la nouvelle cible. */
 function setRate(rate, { smooth = 0.15 } = {}) {
+  if (!Number.isFinite(rate)) return;
+  const next = Math.max(0.7, Math.min(1.5, rate));
   const c = ensureCtx();
-  playback.rate = Math.max(0.7, Math.min(1.5, rate));
   if (playback.source && c) {
-    playback.source.playbackRate.setTargetAtTime(playback.rate, c.currentTime, smooth);
+    if (Math.abs(next - playback.rate) < RATE_EPSILON) return;
+    const pr = playback.source.playbackRate;
+    const t = c.currentTime;
+    try {
+      pr.cancelScheduledValues(t);
+      pr.setValueAtTime(pr.value, t);
+    } catch { /* automation non supportée : la cible suffit */ }
+    pr.setTargetAtTime(next, t, smooth);
   }
+  playback.rate = next;
 }
 
 function fadeOut(dur = 1.5) {
@@ -378,7 +387,7 @@ function pauseAudio() {
 }
 
 function resumeAudio() {
-  try { if (ctx?.state === 'suspended') void ctx.resume(); } catch { /* ignore */ }
+  resumeIfNeeded(ctx); // AUD-04 : suspended ET interrupted (iOS)
 }
 
 /* ---------- Fade de silence (P0 audit §9 / mode Rythmé) ---------- */
@@ -418,7 +427,7 @@ function resumeAudioFromMovement() {
 }
 
 function setMusicVolume(value) {
-  musicVolume = Math.max(0, Math.min(1, Number(value) || 0));
+  musicVolume = toVolume(value, DEFAULT_MUSIC_VOLUME);
   if (playback.gain && ctx) {
     playback.gain.gain.setTargetAtTime(0.8 * musicVolume, ctx.currentTime, 0.04);
   }
@@ -426,7 +435,7 @@ function setMusicVolume(value) {
 }
 
 function setEffectsVolume(value) {
-  effectsVolume = Math.max(0, Math.min(1, Number(value) || 0));
+  effectsVolume = toVolume(value, DEFAULT_EFFECTS_VOLUME);
   return effectsVolume;
 }
 
@@ -434,7 +443,13 @@ function setEffectsVolume(value) {
 
 /** Taille max d'un import audio : 50 Mo (P0 audit §13 / §18-9). */
 const MAX_AUDIO_BYTES = 50 * 1024 * 1024;
-const MAX_AUDIO_DURATION_SECONDS = 10 * 60;
+/** AUD-13 / SEC-11 : durée max (6 min) et plafond de la mémoire de décodage
+ *  (PCM float32 : durée × sampleRate × canaux × 4 octets). Un fichier
+ *  compressé de 50 Mo peut sinon décoder en plusieurs centaines de Mo. */
+const MAX_AUDIO_DURATION_SECONDS = 6 * 60;
+const MAX_DECODED_BYTES = 120 * 1024 * 1024;
+const BYTES_PER_SAMPLE = 4;
+const ASSUMED_CHANNELS = 2; // estimation avant décodage (canaux encore inconnus)
 
 /** Types MIME audio acceptés (P0 audit §13). */
 const ALLOWED_AUDIO_MIME = new Set([
@@ -494,15 +509,26 @@ async function probeAudioDuration(file) {
 
 function validateAudioDuration(duration) {
   if (Number.isFinite(duration) && duration > MAX_AUDIO_DURATION_SECONDS) {
-    throw new Error('La musique est trop longue (maximum 10 minutes)');
+    throw new Error('La musique est trop longue (maximum 6 minutes)');
+  }
+}
+
+/** Refuse une piste dont le PCM décodé dépasserait MAX_DECODED_BYTES. */
+function validateDecodedSize(duration, sampleRate, channels) {
+  if (!Number.isFinite(duration) || !(sampleRate > 0) || !(channels > 0)) return;
+  if (duration * sampleRate * channels * BYTES_PER_SAMPLE > MAX_DECODED_BYTES) {
+    throw new Error('La musique est trop lourde à décoder sur cet appareil (120 Mo en mémoire au maximum) : choisis un extrait plus court.');
   }
 }
 
 async function importUserTrack(file) {
   validateAudioFile(file);
-  validateAudioDuration(await probeAudioDuration(file));
+  const probed = await probeAudioDuration(file);
+  validateAudioDuration(probed);
   const c = ensureCtx();
   if (!c) return null;
+  // Estimation AVANT décodage quand la durée est connue (stéréo supposée).
+  validateDecodedSize(probed, c.sampleRate, ASSUMED_CHANNELS);
   const arrayBuffer = await file.arrayBuffer();
   let buffer;
   try {
@@ -513,13 +539,20 @@ async function importUserTrack(file) {
     error.cause = cause;
     throw error;
   }
+  // Vérification APRÈS décodage (durée inconnue avant, ou estimation fausse) :
+  // en cas de refus, le buffer décodé n'est référencé nulle part → libéré.
   validateAudioDuration(buffer.duration);
+  validateDecodedSize(buffer.duration, buffer.sampleRate || c.sampleRate,
+    buffer.numberOfChannels || ASSUMED_CHANNELS);
+  const previous = playback.userTrack;
   playback.userTrack = {
     name: file.name.replace(/\.(mp3|wav|ogg|m4a|webm|mp4|aac|flac)$/i, ''),
     buffer,
     bpm: 100, // §8 : étiquette honnête « BPM estimé » — pas d'analyse réelle en v1
     bpmEstimated: true
   };
+  // Piste remplacée : plus aucune référence interne (hors lecture en cours).
+  if (previous && playback.buffer === previous.buffer && !playback.playing) playback.buffer = null;
   return playback.userTrack;
 }
 

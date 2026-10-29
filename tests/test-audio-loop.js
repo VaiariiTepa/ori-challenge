@@ -69,8 +69,9 @@ const {
 
 console.log('Test audio — boucle sur passage (P0 §5.8) et mapping cadence');
 
-assert('durée audio de 10 min acceptée', (() => { try { validateAudioDuration(600); return true; } catch { return false; } })());
-assert('durée audio de plus de 10 min rejetée', (() => { try { validateAudioDuration(601); return false; } catch { return true; } })());
+// AUD-13 / SEC-11 (lot F) : plafond abaissé volontairement de 10 à 6 minutes.
+assert('durée audio de 6 min acceptée', (() => { try { validateAudioDuration(360); return true; } catch { return false; } })());
+assert('durée audio de plus de 6 min rejetée', (() => { try { validateAudioDuration(361); return false; } catch { return true; } })());
 
 {
   const ok = playTrack('pahu', { start: 2, end: 6, rate: 1 });
