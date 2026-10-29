@@ -1,12 +1,52 @@
-# Types MIME nécessaires à MediaPipe et aux modules ES.
+# ============================================================
+# ORI-CHALLENGE — configuration Apache (déploiement + XAMPP local)
 # À placer à la racine du déploiement (public_html/ ou son sous-dossier).
+# Prérequis : « AllowOverride All » (ou au minimum FileInfo Options Indexes
+# AuthConfig Limit) sur ce dossier. Les blocs qui dépendent d'un module sont
+# dans <IfModule> : un module absent désactive le bloc sans erreur 500.
+# ============================================================
+
+# --- Types MIME nécessaires à MediaPipe et aux modules ES (SEC-13) ----------
 AddType text/javascript .mjs
 AddType application/javascript .js
 AddType application/wasm .wasm
 AddType application/json .json
+AddType application/octet-stream .task
 
 # Évite qu'une négociation de contenu Apache réécrive les chemins statiques.
 Options -MultiViews
+# Pas de listing de dossier (SEC-08). Nécessite AllowOverride Options.
+<IfModule mod_autoindex.c>
+  Options -Indexes
+</IfModule>
+
+# --- Contenu non public (SEC-08 / QUA-04) -----------------------------------
+# Dossiers de dev/outillage/dépôt : 404 (on ne confirme pas leur existence).
+# mod_rewrite : motif relatif au dossier de ce .htaccess (indépendant du
+# sous-chemin de déploiement). Repli mod_alias si mod_rewrite est absent :
+# RedirectMatch voit le chemin complet, d'où un motif non ancré.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteRule "^(\.git|\.github|\.kilo|\.superpowers|docs|tests|tools|temp|output|node_modules|promo-video)(/|$)" - [R=404,L]
+</IfModule>
+<IfModule !mod_rewrite.c>
+  <IfModule mod_alias.c>
+    RedirectMatch 404 "/(\.git|\.github|\.kilo|\.superpowers|docs|tests|tools|temp|output|node_modules|promo-video)(/|$)"
+  </IfModule>
+</IfModule>
+
+# Archives, scripts, notes et sources de build : jamais servis au runtime
+# (vendor/README.md inclus : documentation, non chargée par l'app).
+<FilesMatch "\.(zip|py|pyc|md|txt|bak|log|patch)$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
+<FilesMatch "^(package(-lock)?\.json|build\.js|requirements-dev\.txt|.*\.template\.(html|js)|\.git(ignore|attributes|modules))$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+</FilesMatch>
 
 # --- Headers de sécurité (2026-08-15) ---------------------------------------
 # La CSP principale reste dans <meta> (index.template.html) MAIS frame-ancestors
@@ -24,8 +64,46 @@ Options -MultiViews
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   # Caméra réservée à l'app elle-même ; micro/géoloc/paiement inutilisés.
   Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
-  # HTTPS pour 1 an (inert sur du HTTP local/développement, actif dès le HTTPS).
-  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"
   # Isole le contexte d'ouverture (popups/relance window.opener).
   Header always set Cross-Origin-Opener-Policy "same-origin"
+
+  # HTTPS pour 1 an, jamais sur localhost/127.0.0.1 (SEC-12) : un HSTS posé
+  # sur localhost « colle » à tous les ports et casse les autres projets HTTP
+  # locaux. Pas d'includeSubDomains par défaut (sous-domaines hors périmètre).
+  <If "%{HTTP_HOST} !~ /^(localhost|127\.0\.0\.1)(:\d+)?$/">
+    Header always set Strict-Transport-Security "max-age=31536000"
+  </If>
+
+  # CSP propre au Worker MediaPipe (SEC-01) : la CSP <meta> de la page ne
+  # s'applique pas aux Workers ; un Worker servi en HTTP(S) prend la CSP de SA
+  # réponse. Besoins vérifiés (pose-worker.js, vision_bundle.mjs,
+  # wasm/vision_wasm_internal.js) : import() du glue même origine, fetch du
+  # .wasm et du modèle .task même origine, WebAssembly.instantiateStreaming
+  # (→ 'wasm-unsafe-eval'). Aucun blob:, eval ni sous-Worker sur ce chemin.
+  # Le client de télémétrie MediaPipe (fetch vers odml.pa.googleapis.com) est
+  # bloqué par connect-src 'self'.
+  <Files "pose-worker.js">
+    Header always set Content-Security-Policy "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; frame-ancestors 'none'"
+  </Files>
+
+  # Cache HTTP : chemins versionnés immuables (vendor/mediapipe/<version>/,
+  # polices vendored) ; tout le code applicatif est revalidé à chaque requête
+  # (no-cache = réutilisable après revalidation ETag) pour que sw.js et le
+  # shell ne restent jamais périmés. Le précache SW contourne ce cache
+  # (cache: 'reload').
+  <If "%{REQUEST_URI} =~ m#/(vendor/mediapipe/[0-9][^/]*|assets/fonts)/#">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
+  <ElseIf "%{REQUEST_URI} =~ m#(/|\.(html|js|mjs|css|json|webmanifest))$#">
+    Header set Cache-Control "no-cache"
+  </ElseIf>
+</IfModule>
+
+# --- Compression (si mod_deflate + mod_filter sont chargés) -----------------
+# AddOutputFilterByType appartient à mod_filter depuis Apache 2.4 : double
+# garde pour éviter une erreur 500 si seul mod_deflate est présent.
+<IfModule mod_deflate.c>
+  <IfModule mod_filter.c>
+    AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json application/manifest+json image/svg+xml
+  </IfModule>
 </IfModule>
