@@ -23,6 +23,7 @@ seuls detect/loadModel sont court-circuités. Toute erreur console/pageerror
 Usage : python tests/test-fun-rythme-e2e.py   (exit 0 = aucune régression)
 Caméra : Chromium --use-fake-device-for-media-stream (flux synthétique).
 """
+import os
 import sys
 import time
 
@@ -31,7 +32,8 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 from playwright.sync_api import sync_playwright
 from playwright._impl._errors import TimeoutError as PWTimeout
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
 
 # Hooks injectés dans le module modes.js (seam de test, code réel intact ailleurs).

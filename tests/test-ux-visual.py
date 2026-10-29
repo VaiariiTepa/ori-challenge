@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Parcours UX ciblés : intro caméra, confirmation d'abandon et responsive visuel."""
 
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -8,7 +9,8 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 from playwright.sync_api import sync_playwright  # noqa: E402
 
-APP_URL = 'http://localhost/ori-challenge/index.html'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+APP_URL = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/index.html'
 
 
 def main():

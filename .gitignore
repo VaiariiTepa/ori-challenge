@@ -8,3 +8,10 @@ __pycache__/
 .hermes/
 *.zip
 temp/
+promo-video/
+.kilo/
+.superpowers/
+*.bak
+.env*
+*.pem
+*.key

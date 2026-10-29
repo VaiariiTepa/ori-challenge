@@ -15,6 +15,7 @@ Le worker est un stub (latence 20 ms) — le modèle MediaPipe réel n'est pas
 chargé : seul le contrat de cadence est testé.
 """
 
+import os
 import sys
 import time
 
@@ -22,7 +23,8 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 from playwright.sync_api import sync_playwright
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
 
 # Worker stub : ACK ready, répond aux frames après une latence simulée.

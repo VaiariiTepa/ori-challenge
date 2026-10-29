@@ -1,8 +1,10 @@
 """Audit des exports morts dans modules/*.js — garde-fou de régression.
 
 Usage : python tests/audit-exports.py  (aucun export mort = propre)
-- Les imports CDN/globaux (ex. FilesetResolver, PoseLandmarker) apparaissent
-  sous « IMPORTS QUI NE CORRESPONDENT À AUCUN EXPORT » : faux positifs attendus.
+- Code de sortie 1 si un import ne correspond à aucun export (import cassé) ;
+  les exports morts sont affichés à titre informatif (exit 0).
+- Les imports du bundle MediaPipe vendored (FilesetResolver, PoseLandmarker)
+  sont exonérés (CDN_EXONERATED).
 """
 import re
 import sys
@@ -110,13 +112,23 @@ print('=== IMPORTS QUI NE CORRESPONDENT À AUCUN EXPORT ===')
 all_exports = set()
 for mod in MODS:
     all_exports |= exports[mod.name]
+broken = []
 for mod in MODS:
-    for n in imports[mod.name]:
+    for n in sorted(imports[mod.name]):
         if n not in all_exports and n not in CDN_EXONERATED:
+            broken.append(f'{mod.name}: {n}')
             print(f'{mod.name}: {n}')
+if not broken:
+    print('(aucun)')
 
-# Namespace imports (utilisés ?)
+# Namespace imports (utilisés ?) — clés = noms de fichiers (str).
 print()
 print('=== NAMESPACE IMPORTS ===')
-for mod, ns in ns_imports.items():
-    print(f'{mod.name}: {sorted(ns)}')
+for mod_name, ns in ns_imports.items():
+    print(f'{mod_name}: {sorted(ns)}')
+
+# QUA-03 : un import cassé fait échouer l'audit (les exports morts restent
+# informatifs : ils ne cassent rien à l'exécution).
+print()
+print(f'Imports cassés : {len(broken)}')
+sys.exit(1 if broken else 0)

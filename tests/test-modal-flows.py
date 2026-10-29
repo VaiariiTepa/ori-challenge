@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Parcours modaux : focus, Escape et retour matériel."""
 
+import os
 import sys
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 
 
 def inside(page, selector):

@@ -5,9 +5,14 @@ on:
     branches: [main, master]
   pull_request:
 
+# Moindre privilège : la CI ne fait que lire le dépôt.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       # Aucune dépendance npm (vanilla JS + MediaPipe vendored) : pas de
@@ -15,13 +20,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm run test:ci
-      # Audits statiques Python (stdlib uniquement, sans navigateur) :
-      # exports morts dans modules/*.js + classes CSS mortes. Les E2E
-      # navigateur (Playwright) restent locaux — ils exigent un vrai
-      # Chromium + Apache et ne sont pas encore portés en CI.
+      # Python est requis par test:ci : audits statiques (stdlib uniquement,
+      # sans navigateur) et tests Node des outils Python. Les E2E navigateur
+      # (Playwright, `npm run test:e2e`) restent locaux : ils exigent un vrai
+      # Chromium + Apache.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python3 tests/audit-exports.py
-      - run: python3 tests/audit-css.py
+      # build:check + lint de tous les modules + tests unitaires découverts
+      # automatiquement + audits Python statiques.
+      - run: npm run test:ci

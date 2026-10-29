@@ -17,8 +17,11 @@
      n'ont aucun sens en texte et pèsent des dizaines de Mo ;
      ils sont listés dans l'index avec la mention [binaire] ;
    - .git, node_modules, temp, output (brouillons et artefacts) ;
+   - les dossiers non versionnés (.gitignore) : promo-video, .kilo,
+     .superpowers, .hermes ;
    - tests/vendor (axe-core minifié, ~600 Ko sans intérêt) et les
-     caches Python.
+     caches Python ;
+   - les fichiers sensibles ou de sauvegarde (.env*, *.pem, *.key, *.bak).
 
    Le fichier généré n'est PAS versionné : temp/ est dans
    .gitignore. Seul ce script l'est, pour que la régénération
@@ -35,11 +38,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const DEFAULT_OUT = 'temp/ORI-CHALLENGE-ALL-FILES.txt';
 
-// Dossiers jamais parcourus.
+// Dossiers jamais parcourus : nom simple (n'importe où) ou chemin relatif
+// depuis la racine en '/' (ex. 'tests/vendor').
 const SKIP_DIRS = new Set([
   '.git', 'node_modules', 'temp', 'output', '__pycache__',
-  'tests/vendor', '.github'
+  'tests/vendor', '.github', 'promo-video', '.kilo', '.superpowers', '.hermes'
 ]);
+
+// Fichiers jamais lus (secrets potentiels, sauvegardes).
+const SKIP_FILE = /^\.env|\.(pem|key|bak)$/i;
 
 // Extensions binaires : listées dans l'index, jamais concaténées.
 const BINARY_EXT = new Set([
@@ -62,11 +69,12 @@ const SEP = '='.repeat(80);
 function walk(dir, acc = []) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
-      if (SKIP_DIRS.has(entry.name)) continue;
+      const relDir = join(dir, entry.name).slice(ROOT.length + 1).replace(/\\/g, '/');
+      if (SKIP_DIRS.has(entry.name) || SKIP_DIRS.has(relDir)) continue;
       walk(join(dir, entry.name), acc);
       continue;
     }
-    if (!entry.isFile()) continue;
+    if (!entry.isFile() || SKIP_FILE.test(entry.name)) continue;
     const full = join(dir, entry.name);
     const rel = full.slice(ROOT.length + 1);
     const ext = rel.slice(rel.lastIndexOf('.')).toLowerCase();

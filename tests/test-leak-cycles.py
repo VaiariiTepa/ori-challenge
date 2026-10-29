@@ -20,6 +20,7 @@ créées et jamais stoppées le sont (le vrai « source audio orpheline »).
 
 Usage : python tests/test-leak-cycles.py   (exit 0 = aucune fuite)
 """
+import os
 import sys
 import time
 
@@ -27,7 +28,8 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 from playwright.sync_api import sync_playwright
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
 
 # Hooks de détection synthétique (mêmes seams que test-fun-rythme-e2e.py)

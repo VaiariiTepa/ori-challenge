@@ -29,14 +29,23 @@ WCAG exécutables, AX tree = exposition au lecteur d'écran).
 Usage : python tests/audit-a11y.py          (statique seul)
         python tests/audit-a11y.py --browser (statique + runtime)
 """
+# Classement pour tests/run_py.py : volet statique en CI, volet navigateur en E2E.
+# ori-test: static
+# ori-test: e2e args=--browser
+import os
 import re
 import sys
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-CSS_FILES = sorted(Path('styles').glob('*.css'))
-HTML = Path('index.html').read_text(encoding='utf-8')
+# Feuilles SOURCES uniquement : styles/app.css est le bundle généré (une copie
+# périmée fausserait les tokens lus). Gabarit HTML source (index.html généré
+# en repli) : l'audit reflète les sources même avant reconstruction.
+CSS_FILES = [p for p in sorted(Path('styles').glob('*.css')) if p.name != 'app.css']
+DESIGN_SYSTEM = Path('styles/design-system.css').read_text(encoding='utf-8')
+HTML_SOURCE = 'index.template.html' if Path('index.template.html').exists() else 'index.html'
+HTML = Path(HTML_SOURCE).read_text(encoding='utf-8')
 
 results = []
 
@@ -121,10 +130,14 @@ def tokens_of(block):
 
 
 all_css = '\n'.join(f.read_text(encoding='utf-8') for f in CSS_FILES)
-root_block = re.search(r':root\s*\{([^}]*)\}', all_css).group(1)
-light_block = re.search(r'\[data-theme="light"\]\s*\{([^}]*)\}', all_css).group(1)
+# Tokens de référence lus dans design-system.css (source de vérité des thèmes).
+root_block = re.search(r':root\s*\{([^}]*)\}', DESIGN_SYSTEM).group(1)
+light_block = re.search(r'\[data-theme="light"\]\s*\{([^}]*)\}', DESIGN_SYSTEM).group(1)
 dark = tokens_of(root_block)
 light = tokens_of(light_block)
+# UI-04 : fonds réels des thèmes (plus de #0A0A0A / #FAFAFA codés en dur).
+BG_DARK = dark.get('--bg')
+BG_LIGHT = light.get('--bg')
 
 # Paires texte/fond exigées : AA = 4.5:1 texte normal, 3:1 grand texte.
 # --primary est un token de FOND/bord (boutons, contours) : le texte accent
@@ -150,8 +163,10 @@ step('A5 : contrastes des tokens ≥ 4.5:1 (AA) dans les 2 thèmes',
 #     [data-theme=light][data-palette=…]). Vérifié pour chaque palette :
 #     - texte blanc (boutons) sur --primary (les dégradés CTA partent de
 #       --primary vers une borne plus sombre : si le clair passe, tout passe) ;
-#     - --accent-text sur le fond sombre #0A0A0A ;
-#     - --accent-text clair sur #FAFAFA ;
+#     - --accent-text sur le fond sombre de la palette (son --bg, sinon le
+#       --bg de :root) ;
+#     - --accent-text clair sur le fond clair de la palette (son --bg clair,
+#       sinon le --bg de [data-theme="light"]) ;
 #     - --carve-text sur la borne SOMBRE de --carve-grad (worst case).
 palette_fail = []
 for pal in ['moana', 'afi', 'fetia']:
@@ -168,10 +183,12 @@ for pal in ['moana', 'afi', 'fetia']:
         g = re.search(r'--carve-grad:\s*linear-gradient\(180deg,\s*(#[0-9a-fA-F]{6})[^#]*(#[0-9a-fA-F]{6})', block)
         return g.group(2) if g else None
 
+    bg_dark = toks.get('--bg', BG_DARK)
+    bg_light = toks_light.get('--bg', BG_LIGHT)
     checks = [
         ('FFFFFF', toks.get('--primary'), f'{pal}: blanc/--primary'),
-        (toks.get('--accent-text'), '0A0A0A', f'{pal}: accent-text/sombre'),
-        (toks_light.get('--accent-text'), 'FAFAFA', f'{pal}: accent-text clair/#FAFAFA'),
+        (toks.get('--accent-text'), bg_dark, f'{pal}: accent-text/--bg sombre {bg_dark}'),
+        (toks_light.get('--accent-text'), bg_light, f'{pal}: accent-text clair/--bg clair {bg_light}'),
         (toks.get('--carve-text'), carve_dark_stop(m.group(1)), f'{pal}: carve-text/carve-sombre'),
     ]
     for fg, bg, label in checks:
@@ -197,7 +214,8 @@ if '--browser' not in sys.argv:
 print('\n=== B. Audit runtime (Playwright) ===')
 from playwright.sync_api import sync_playwright
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 
 SCREENS = [
     ('home', 'home'),

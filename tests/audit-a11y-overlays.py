@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Audit WCAG des overlays et de l'état vide statistiques."""
 
+import os
 import sys
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 AXE_SRC = Path('tests/vendor/axe-core/axe.min.js').read_text(encoding='utf-8')
 AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
 

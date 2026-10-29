@@ -14,6 +14,7 @@ Usage (serveur XAMPP actif) :
 Exit code 0 = cohérent, 1 = incohérence/erreur console.
 """
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -22,7 +23,8 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 from playwright.sync_api import sync_playwright  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-APP_URL = 'http://localhost/ori-challenge/index.html'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+APP_URL = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/index.html'
 
 
 def expected_version():

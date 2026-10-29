@@ -3,12 +3,14 @@
 Parcours : splash → home → settings → back → stats → back → history → back → home.
 Échoue (exit 1) si un écran ne s'active pas ou si une erreur console survient.
 """
+import os
 import sys
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 from playwright.sync_api import sync_playwright
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 
 def active_screen(page):
     return page.evaluate('''() => {

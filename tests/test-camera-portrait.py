@@ -1,5 +1,6 @@
 """Vérifie que l'ouverture caméra demande le plein écran portrait."""
 
+import os
 import sys
 
 from playwright.sync_api import sync_playwright
@@ -7,7 +8,8 @@ from playwright.sync_api import sync_playwright
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 
-BASE = 'http://localhost/ori-challenge/'
+# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
+BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
 
 
