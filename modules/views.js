@@ -11,11 +11,13 @@ import {
 import { renderHistory, renderFilters } from './history.js';
 import { getHistory } from './storage.js';
 import { state } from './state.js';
+import { renderConfig } from './challenge.js';
 
 const $ = (s) => document.querySelector(s);
 
 let currentRange = 7;
-let chartEl = null;
+const CHART_HEIGHT = 140;          // hauteur CSS du graphique de progression
+const CHART_FALLBACK_WIDTH = 300;  // largeur si le conteneur n'est pas encore mesurable
 
 /** Lit une variable CSS du design system — les canvas n'acceptent pas var(). */
 function cssVar(name) {
@@ -60,7 +62,7 @@ function renderOverview() {
   el.innerHTML = `
     <div class="stats-card highlight">
       <div class="stats-card-label">Série</div>
-      <div class="stats-card-value">${str} <span class="stats-card-unit">jours</span></div>
+      <div class="stats-card-value">${str} <span class="stats-card-unit">${str > 1 ? 'jours' : 'jour'}</span></div>
     </div>
     <div class="stats-card level">
       <div class="stats-card-label">Maîtrise</div>
@@ -95,8 +97,12 @@ function renderRange() {
   if (!wrap) return;
   wrap.innerHTML = '';
   for (const r of [7, 30, 90]) {
+    const selected = currentRange === r;
     const b = document.createElement('button');
-    b.className = 'pill' + (currentRange === r ? ' selected' : '');
+    b.type = 'button';
+    b.className = 'pill' + (selected ? ' selected' : '');
+    b.setAttribute('aria-pressed', String(selected)); // UI-08
+    b.setAttribute('aria-label', `${r} jours`);
     b.textContent = `${r}j`;
     b.addEventListener('click', () => {
       currentRange = r;
@@ -113,12 +119,17 @@ function renderChart() {
   const data = progression(currentRange);
   const ctx = canvas.getContext('2d');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const rect = canvas.parentElement.getBoundingClientRect();
-  const W = Math.max(300, rect.width);
-  const H = 140;
-  canvas.width = W * dpr;
-  canvas.height = H * dpr;
-  canvas.style.width = '100%';
+  // UI-09 : largeur de CONTENU réelle du parent (clientWidth − padding). Avant,
+  // un minimum forcé de 300 px + `width: 100%` étirait/écrasait le dessin dès
+  // que le conteneur ne faisait pas exactement cette largeur.
+  const parent = canvas.parentElement;
+  const cs = getComputedStyle(parent);
+  const inner = parent.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  const W = inner > 0 ? Math.floor(inner) : CHART_FALLBACK_WIDTH; // écran encore masqué
+  const H = CHART_HEIGHT;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  canvas.style.width = W + 'px';
   canvas.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -206,9 +217,10 @@ function renderAchievements() {
 function openStats(origin = null) {
   renderOverview();
   renderRange();
-  renderChart();
   renderAchievements();
   router.show('stats', { transition: 'morph', origin });
+  // UI-09 : mesuré APRÈS affichage de l'écran (largeur de contenu réelle).
+  renderChart();
 }
 
 function openHistory(origin = null) {
@@ -223,6 +235,7 @@ function initViews() {
   $('#stats-export')?.addEventListener('click', () => downloadCSV());
   $('#stats-empty-start')?.addEventListener('click', () => {
     state.selectMode('challenge');
+    renderConfig(); // MOD-14 : même préparation que history.js (CTA, record, pills)
     router.show('config', { transition: 'forward' });
   });
 }

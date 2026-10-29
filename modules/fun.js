@@ -10,15 +10,15 @@ import { router } from './router.js';
 import { state } from './state.js';
 import {
   getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord, getSettings,
-  get, set, saveVideo, trimVideos, metricKeyOf, KEYS
+  getHistory, get, set, saveVideo, trimVideos, metricKeyOf, KEYS
 } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
-  animateScore, renderArcadeRank, renderCoach, resetLiveCombo, updateLiveCombo, triggerHaptic
+  animateScore, renderArcadeRank, renderCoach, resetLiveCombo, triggerHaptic
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError, currentVisibleView, estimateLightLevel,
-  startRec, paintRec, stopRec, releaseRecordingBlob,
+  startRec, pauseRec, resumeRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
@@ -43,6 +43,13 @@ import {
   startWatchdog, fpsFrom
 } from './session-core.js';
 import { setPwaSessionActive } from './pwa.js';
+import { CAL, RUN } from './cal-constants.js';
+import {
+  finalizeSession, shareFeedback, epochFromPerf, centuryBonus,
+  createPartialBodyTracker, renderPartialBody
+} from './session-logic.js';
+
+const MODE = 'fun';
 
 /* ---------- Défis surprises (CDC §5.3) — machine d'état P0 §7 ----------
    Chaque défi a une condition MESURABLE (compteur) indépendante du FPS.
@@ -62,6 +69,12 @@ const BOOSTS = [
   { mult: 1.5, at: 2000 },
   { mult: 2, at: 6000 }
 ];
+
+const CHALLENGE_BONUS = 50;          // points d'un défi réussi
+const CHALLENGE_DURATION_MS = 8000;  // durée d'un défi
+const FIRST_CHALLENGE_AFTER_MS = 2000; // ≥1 défi par session, après 2 s
+const CHALLENGE_SPAWN_P = 0.03;      // probabilité des défis suivants par événement
+const MOVE_SLOT_MS = 150;            // créneau du gate d'événements (FPS-indépendant)
 
 /* Machine d'état d'un défi actif */
 function challengeProgress(ch, types) {
@@ -83,7 +96,8 @@ const fun = {
   points: 0,
   displayPoints: 0,
   totalCumul: 0,        // points Fun cumulés (toutes sessions)
-  startAt: 0,
+  startAt: 0,           // MOD-18 : horloge monotone (performance.now)
+  heldAt: null,         // MOD-13 : gel pendant la confirmation d'abandon
   raf: null,
   vfc: null,
   fpsWindow: [],
@@ -96,6 +110,7 @@ const fun = {
   challengeUntil: 0,
   challengeDone: false,
   challengeCount: 0,
+  challengesWon: 0,      // MOD-08 : nombre cumulé de défis réussis dans la session
   lastMovementT: 0,
   lastMoveSlot: -1,  // P1.C bis : créneau 150 ms du gate d'événements (FPS-indépendant)
   prevT: null,        // P1.C : timestamp précédent (ms) pour vélocités/s (sentinelle null)
@@ -106,12 +121,18 @@ const fun = {
 };
 
 const $ = (s) => document.querySelector(s);
+const isActiveMode = () => state.get().selectedMode === MODE;
+const KEYS_FUN_TOTAL = KEYS.funTotal || 'fun_total_points';
 
 /* ---------- Config Fun ---------- */
 
-function renderFunConfig() {
+function resetLaunchButton() {
   const launchButton = $('#fun-cta');
   if (launchButton) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
+}
+
+function renderFunConfig() {
+  resetLaunchButton();
   const total = get(KEYS_FUN_TOTAL, 0);
   fun.totalCumul = total;
   const boost = currentBoost(total);
@@ -126,8 +147,11 @@ function renderFunDuration() {
   if (!wrap) return;
   wrap.innerHTML = '';
   for (const d of [15, 30, 60]) {
+    const selected = fun.duration === d * 1000;
     const b = document.createElement('button');
-    b.className = 'pill' + (fun.duration === d * 1000 ? ' selected' : '');
+    b.type = 'button';
+    b.className = 'pill' + (selected ? ' selected' : '');
+    b.setAttribute('aria-pressed', String(selected)); // UI-08
     b.textContent = `${d}s`;
     b.addEventListener('click', () => {
       fun.duration = d * 1000;
@@ -147,114 +171,181 @@ function currentBoost(total) {
 
 /* ---------- Flux (calibration + countdown partagés) ---------- */
 
+// null | 'learning' | 'retrying' | 'done' | 'failed'
 let calPhase = null;
 const calHandles = { vfc: null, raf: null }; // handles rVFC/RAF (session-core)
 let calStart = 0;
-let calSessionToken = 0; // cause P0.B : ignore les callbacks/anciens de session précédente
-let calValidFrames = 0;  // cause P0.C : fenêtre stable de frames valides avant d'envoyer au counter (legacy)
+let calSessionToken = 0; // P0.B / MOD-04 : ignore les callbacks de session précédente
 let calReady = false;     // pose stable initiale obligatoire
-let calReadySince = null; // P1-03 : fenêtre valide 10 frames → ~400ms
-let calCenter = null;    // P2-1 : centre du corps (check « still »)
-let stillSince = null; // P1-03 : remplace calStillFrames 15 → 600ms
-let calStillFrames = 0;  // P2-1 : frames consécutives stables (legacy)
-let lastLightSample = -Infinity; // P1-03 : remplace funLightSampleCounter 30 → 500ms
-// P1-10 : mêmes garanties que Challenge (taille, lumière, cadrage)
-let funLightSampleCounter = 0; // legacy
+let calReadySince = null;
+let calCenter = null;    // centre du corps (check « still »)
+let stillSince = null;
+let lastLightSample = -Infinity;
 let funLowLightSince = null;
-let funFullBodyOkStreak = 0;
-let funFullBodyMissStreak = 0;
-let funFullBodyOkSince = null; // P1-03 : 7 frames → 300ms stable
-let funFullBodyMissSince = null; // P1-03 : miss 3 → 125ms
-const CAL_VALID_MS = 400;
-const STILL_MS = 600;
-const LIGHT_SAMPLE_MS = 500;
-const FULLBODY_STABLE_MS = 300;
-const FULLBODY_MISS_MS = 125;
+let funFullBodyOkSince = null;
+let funFullBodyMissSince = null;
+let retryPinned = false; // MOD-01 : « Réessayer » reste visible après un échec
 let launching = false; // anti double-trigger du départ direct
 let funRunning = false;   // P1.D : la boucle run tourne
 let funFinishing = false; // P1.D : la finalisation est en cours / a eu lieu
 let funFinishPromise = null;
 const funCountdownTok = { value: 0 }; // P0 5.2 : annulation du countdown Fun (session-core)
 const funWatchdogRef = { id: null };  // P2-3 : watchdog de fin de run (session-core)
+const partialBody = createPartialBodyTracker(RUN.PARTIAL_BODY_MS); // MOD-11
+
+const isCalibrating = () => router.current === 'calibration'
+  && (calPhase === 'learning' || calPhase === 'retrying');
+
+function resetCalibrationTracking() {
+  calReady = false;
+  calReadySince = null;
+  calCenter = null;
+  stillSince = null;
+  lastLightSample = -Infinity;
+  funLowLightSince = null;
+  funFullBodyOkSince = null;
+  funFullBodyMissSince = null;
+  fun.prevLm = null;
+}
+
+/**
+ * MOD-02 / AUD-02 : abandon unique du mode Fun (Back calibration/countdown/run,
+ * changement de caméra en run, abandon de visibilité). MOD-04 : jeton incrémenté.
+ */
+function abandonFun({ closeCam = true } = {}) {
+  calSessionToken++;
+  funCountdownTok.value++;
+  stopCalLoop();
+  if (funRunning) void stopRec().catch(() => {});
+  funRunning = false;
+  fun.heldAt = null;
+  stopFunLoop();
+  calPhase = null;
+  retryPinned = false;
+  launching = false;
+  setVisibilityActive(false);
+  setPwaSessionActive(false);
+  resetLiveCombo();
+  partialBody.reset();
+  renderPartialBody(false);
+  magic.setEnabled(false);
+  magic.resetSmooth();
+  clearSharedLm();
+  if (closeCam) closeCamera();
+}
 
 document.addEventListener('ori-visibility-resumed', (event) => {
+  if (!isActiveMode()) return;
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
-  if (!funRunning) {
+  if (funRunning) {
+    if (fun.heldAt !== null) return;
+    shiftRunClock(delta);
+    coreStopRunLoop(fun);
+    startFunLoop();
+  } else if (isCalibrating()) {
+    calStart += delta;
+    counter.shiftClock?.(delta); // MOD-09 (I1)
     if (calPhase === 'learning') {
-      calStart += delta;
+      stopCalLoop();
       startCalLoop();
-    } else if (router.current === 'countdown') {
-      funCountdownTok.value++;
-      startFunCountdown();
     }
-    return;
+  } else if (router.current === 'countdown') {
+    funCountdownTok.value++;
+    startFunCountdown();
   }
-  fun.startAt += delta;
-  fun.varietySince += delta;
-  fun.challengeUntil += delta;
-  startFunLoop();
 });
 document.addEventListener('ori-visibility-abort', () => {
-  if (funRunning) finishFun({ interrupted: true });
-  else if (calPhase === 'learning' || router.current === 'countdown') {
-    stopCalLoop();
-    funCountdownTok.value++;
-    setVisibilityActive(false);
-    closeCamera();
+  if (!isActiveMode()) return;
+  if (funRunning) {
+    finishFun({ interrupted: true });
+  } else if (router.current === 'calibration' || router.current === 'countdown') {
+    abandonFun();
     router.show('home', { transition: 'back', replace: true });
     showToast('Session interrompue. Aucun score n’a été enregistré.');
   }
 });
 document.addEventListener('ori-analysis-error', () => {
+  if (!isActiveMode()) return;
   if (funRunning) {
     finishFun({ interrupted: true });
     return;
   }
-  if (calPhase) {
+  if (isCalibrating()) {
     stopCalLoop();
     calPhase = 'failed';
     setCalStatus('Analyse momentanément indisponible. Réessaie.', true);
   }
 });
+// MOD-13 : la confirmation d'abandon gèle la session (timer, watchdog, enregistrement).
+document.addEventListener('ori-session-hold', (event) => {
+  if (!isActiveMode()) return;
+  if (event.detail?.held) {
+    if (funRunning && fun.heldAt === null) {
+      fun.heldAt = performance.now();
+      coreStopRunLoop(fun, funWatchdogRef);
+      pauseRec();
+    } else if (router.current === 'countdown') {
+      funCountdownTok.value++;
+    }
+    return;
+  }
+  if (funRunning && fun.heldAt !== null) {
+    const delta = Math.max(0, performance.now() - fun.heldAt);
+    fun.heldAt = null;
+    shiftRunClock(delta);
+    resumeRec();
+    startFunWatchdog();
+    startFunLoop();
+  } else if (router.current === 'countdown') {
+    startFunCountdown();
+  }
+});
+// MOD-03 : le CTA redevient actif à chaque retour sur l'écran de config Fun.
+document.addEventListener('ori-route-changed', (event) => {
+  if (event.detail?.screen === 'fun-config' && isActiveMode() && !launching) resetLaunchButton();
+});
+
+/** Décale les références temporelles du run après une pause (visibilité / confirmation). */
+function shiftRunClock(delta) {
+  fun.startAt += delta;
+  fun.varietySince += delta;
+  fun.challengeUntil += delta;
+  fun.prevT = null;   // pas de vélocité calculée sur l'intervalle de pause
+  fun.prevLm = null;
+  counter.shiftClock?.(delta); // MOD-09 (I1)
+}
 
 function enterFunCalibration(replace = false) {
   // --- Réinitialisation complète de l'état de calibration (P0.B) ---
   stopCalLoop();                 // coupe l'ancienne boucle + ses callbacks
-  calHandles.vfc = calHandles.raf = null;
   counter.reset();               // zéro cycle, filtres remis à neuf
   counter.speed = 'standard';    // profil neutre pour la calibration
   calStart = 0;
-  calValidFrames = 0;
-  calReadySince = null;
-  calCenter = null;
-  stillSince = null;
-  calStillFrames = 0;
-  calReady = false;
-  funLightSampleCounter = 0;
-  lastLightSample = -Infinity;
-  funLowLightSince = null;
-  funFullBodyOkStreak = 0;
-  funFullBodyMissStreak = 0;
-  funFullBodyOkSince = null;
-  funFullBodyMissSince = null;
-  fun.prevLm = null;
-  calSessionToken++;             // toute callback async/detection d'avant est ignorée
-  const token = calSessionToken;
+  resetCalibrationTracking();
+  retryPinned = false;
+  const token = ++calSessionToken; // toute callback async/detection d'avant est ignorée
 
   router.show('calibration', { transition: 'forward', replace });
   setVisibilityActive(true);
   calPhase = 'learning';
   setCalStatus('Préparation…');
   updateCalSkip();
+  $('#light-warning')?.classList.add('hidden');
   const progress = $('#cal-progress');
-  if (progress) progress.textContent = '0/5';
-  ['pose','angle','frame','light','still','size'].forEach((k) => {
+  if (progress) progress.textContent = `0/${CAL.TARGET_CYCLES}`;
+  ['pose', 'angle', 'frame', 'light', 'still', 'size'].forEach((k) => {
     const el = document.querySelector(`[data-check="${k}"]`);
     if (el) el.classList.remove('ok');
   });
 
-  startCamera().then(() => {
-    if (token !== calSessionToken || calPhase === 'failed') return; // session périmée
+  startCamera(token).then((res) => {
+    if (token !== calSessionToken || router.current !== 'calibration') return; // session périmée
+    if (res.error) return;
+    if (res.cancelled) { // I2 : ouverture supplantée
+      calPhase = 'failed';
+      setCalStatus('Caméra interrompue. Réessaie.', true);
+      return;
+    }
     setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
     updateCalSkip();
     calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
@@ -262,20 +353,26 @@ function enterFunCalibration(replace = false) {
   });
 }
 
-/** Ouvre caméra + modèle. Retourne null si OK, sinon le message d'erreur. */
-async function startCamera() {
+/** Ouvre caméra + modèle. Retourne { ok } | { cancelled } (I2) | { error }. */
+async function startCamera(token) {
+  const current = () => token === calSessionToken;
   try {
-    await openCamera();
+    const res = await openCamera();
+    if (res?.cancelled || !current()) return { cancelled: true };
     attachVideo();
-    await loadModel((msg) => setCalStatus(msg));
-    return null;
+    await loadModel((msg) => { if (current()) setCalStatus(msg); });
+    if (!current()) return { cancelled: true };
+    return { ok: true };
   } catch (e) {
     const err = cameraError(e);
-    setVisibilityActive(false);
-    closeCamera();
-    setCalStatus(`${err.title} — ${err.text}`, true);
-    calPhase = 'failed';
-    return `${err.title} — ${err.text}`;
+    const msg = `${err.title} — ${err.text}`;
+    if (current()) {
+      setVisibilityActive(false);
+      closeCamera();
+      setCalStatus(msg, true);
+      calPhase = 'failed';
+    }
+    return { error: msg };
   }
 }
 
@@ -293,7 +390,7 @@ function updateMagicSurface() {
   coreUpdateMagicSurface();
 }
 
-/** Dessine le squelette néon sur l'overlay canvas (calibration uniquement)
+/** Dessine le squelette sur l'overlay canvas (calibration uniquement)
  *  NE PAS appeler pendant le run : paintRec() gère déjà le squelette sur recording.canvas */
 function drawOverlay(isCalibrating = false) {
   const lm = getSharedLm();
@@ -312,8 +409,7 @@ function drawOverlay(isCalibrating = false) {
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.clearRect(0, 0, r.width, r.height);
   if (!lm) return;
-  // Box en coordonnées CSS (la vidéo est en object-fit:cover → alignée au conteneur);
-  // le miroir front est déjà appliqué via CSS scaleX sur vidéo + canvas → pas de double inversion.
+  // Le miroir front est déjà appliqué via CSS scaleX sur vidéo + canvas → pas de double inversion.
   drawSkeleton(ctx, lm, {
     sourceWidth: video.videoWidth,
     sourceHeight: video.videoHeight,
@@ -329,14 +425,18 @@ function setCalStatus(msg, isErr = false) {
   if (!el) return;
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
-  $('#cal-retry')?.classList.toggle('hidden', !isErr);
+  $('#cal-retry')?.classList.toggle('hidden', !(isErr || retryPinned));
+}
+
+function hasValidCalibration() {
+  const cal = getCalibrationForCamera(getCameraState());
+  return Boolean(cal && !needsRecalibration(cal, getCameraState()));
 }
 
 function updateCalSkip() {
   const button = $('#cal-skip');
   if (!button) return;
-  const cal = getCalibrationForCamera(getCameraState());
-  const valid = Boolean(cal && !needsRecalibration(cal, getCameraState()));
+  const valid = hasValidCalibration();
   button.disabled = !valid;
   button.setAttribute('aria-disabled', String(!valid));
   button.classList.toggle('hidden', !valid);
@@ -350,11 +450,6 @@ function stopCalLoop() {
   coreStopCalLoop(calHandles);
 }
 
-// Réutilise le counter du mode Challenge pour la calibration (médiane 3 cycles)
-const CAL_REQUIRED_VALID = 10; // frames stables requises avant d'accepter un échantillon (P0.C) legacy
-// P1-03 : fenêtres temporelles
-const CAL_VALID_MS_ALIAS = CAL_VALID_MS;
-
 function tickCal(t) {
   const res = detect(t);
   const lm = res?.landmarks;
@@ -362,11 +457,9 @@ function tickCal(t) {
   drawOverlay(true);
   if (!lm) {
     if (calPhase !== 'learning') return;
-    calValidFrames = 0;
     calReady = false;
     calReadySince = null;
     stillSince = null;
-    calStillFrames = 0;
     calCenter = null;
     setCalStatus('Recule un peu pour voir tout ton corps.');
     return;
@@ -374,17 +467,16 @@ function tickCal(t) {
   const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
   if (!sig) {
     if (calPhase !== 'learning') return;
-    calValidFrames = 0;
     calReady = false;
     calReadySince = null;
     return;
   }
-  const { signalA, signalB, visMin, visAvg, inFrame, deg, bodyPx, fullBodyFramed } = sig;
+  const { signalA, signalB, visMin, visAvg, inFrame, deg, fullBodyFramed } = sig;
 
   // --- Validation de pose (P0.C + P1-10) : mêmes seuils que Challenge ---
   const base = baseCalibrationChecks(sig) || { pose: visMin > 0.5, angle: deg <= 35, frame: inFrame, size: (sig.bodyPx || 0) >= CAL_MIN_BODY_PX };
-  // P1-03 : échantillonnage lumière FPS-indépendant (30 frames → 500ms)
-  if (t - lastLightSample >= LIGHT_SAMPLE_MS) {
+  // Échantillonnage lumière FPS-indépendant (2 Hz)
+  if (t - lastLightSample >= CAL.LIGHT_SAMPLE_MS) {
     lastLightSample = t;
     const lightInfo = estimateLightLevel(currentVisibleView());
     if (lightInfo) {
@@ -394,27 +486,25 @@ function tickCal(t) {
       else funLowLightSince = null;
     } else {
       base.light = true;
+      funLowLightSince = null;
     }
   } else {
     base.light = funLowLightSince === null;
   }
-  // P1-03 : cadrage complet temporel (7 frames → 300ms, miss 3 → 125ms)
+  // Avertissement « lumière faible » après 2 s continues (#light-warning, I5)
+  $('#light-warning')?.classList.toggle('hidden',
+    !(funLowLightSince !== null && t - funLowLightSince > CAL.LOW_LIGHT_WARNING_MS));
+  // Cadrage complet temporel
   if (fullBodyFramed) {
     if (funFullBodyOkSince === null) funFullBodyOkSince = t;
     funFullBodyMissSince = null;
-    funFullBodyOkStreak = 7;
-    funFullBodyMissStreak = 0;
   } else {
     if (funFullBodyMissSince === null) funFullBodyMissSince = t;
-    if (t - funFullBodyMissSince >= FULLBODY_MISS_MS) {
-      funFullBodyOkSince = null;
-      funFullBodyOkStreak = 0;
-    }
-    funFullBodyMissStreak = 1;
+    if (t - funFullBodyMissSince >= CAL.FULLBODY_MISS_MS) funFullBodyOkSince = null;
   }
-  const bodyFramedStable = funFullBodyOkSince !== null && t - funFullBodyOkSince >= FULLBODY_STABLE_MS;
+  const bodyFramedStable = funFullBodyOkSince !== null && t - funFullBodyOkSince >= CAL.FULLBODY_STABLE_MS;
 
-  // P1-03 : « still » FPS-indépendant — remplace calStillFrames 15 → 600ms
+  // « still » FPS-indépendant
   const sc = lm[11] && lm[12] && lm[23] && lm[24]
     ? {
         x: (lm[11].x + lm[12].x + lm[23].x + lm[24].x) / 4,
@@ -424,12 +514,10 @@ function tickCal(t) {
   if (sc) {
     if (calCenter) {
       const jump = Math.hypot(sc.x - calCenter.x, sc.y - calCenter.y);
-      if (jump < 0.04) {
+      if (jump < CAL.STILL_JUMP_MAX) {
         if (stillSince === null) stillSince = t;
-        calStillFrames = 15;
       } else {
         stillSince = null;
-        calStillFrames = 0;
       }
     } else if (stillSince === null) {
       stillSince = t;
@@ -443,7 +531,7 @@ function tickCal(t) {
     angle: base.angle,
     frame: base.frame,
     light: base.light !== false,
-    still: stillSince !== null && t - stillSince >= STILL_MS,
+    still: stillSince !== null && t - stillSince >= CAL.STILL_MS,
     size: base.size
   };
   ['pose', 'angle', 'frame', 'light', 'still', 'size'].forEach((k) => {
@@ -455,11 +543,9 @@ function tickCal(t) {
   // mouvement évite de calibrer sur une entrée en scène ou une caméra figée.
   const poseValid = checks.pose && checks.frame && checks.angle;
   if (!poseValid) {
-    calValidFrames = 0;
     calReady = false;
     calReadySince = null;
     stillSince = null;
-    calStillFrames = 0;
     calCenter = null;
     setCalStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
       : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
@@ -481,87 +567,96 @@ function tickCal(t) {
     if (!checks.still) {
       setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
       calReadySince = null;
-      calValidFrames = 0;
       return;
     }
     calReady = true;
     calReadySince = t;
+    // MOD-01 : le délai de calibration ne court qu'une fois le cadrage valide.
+    calStart = t;
     setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
   }
   if (calReadySince === null) calReadySince = t;
-  if (t - calReadySince < CAL_VALID_MS) return; // P1-03 : fenêtre stable insuffisante (10 frames → 400ms)
+  if (t - calReadySince < CAL.VALID_MS) return; // fenêtre stable insuffisante
 
   // Envoyer au counter seulement des frames valides de la session courante
   if (res.cached || calPhase !== 'learning') return;
   counter.push(t, signalA, signalB, visAvg, true);
 
-  if (calPhase === 'learning') {
-    const n = counter.cycles.length;
-    const el = $('#cal-progress');
-    if (el) el.textContent = `${Math.min(n, 5)}/5`;
-    const shouldFinalize = n >= 5 || (n >= 3 && calTimeoutElapsed(t, calStart, 9000));
-    if (shouldFinalize) {
-      calPhase = 'done';
-      const summary = summarizeCalibrationCycles(counter.cycles);
-      if (!summary.ok) {
-        // médiane invalide → on recommence proprement
-        calPhase = 'failed';
-        setCalStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
-        const failTok = calSessionToken;
-        setTimeout(() => { if (failTok === calSessionToken) enterFunCalibration(true); }, 1200);
-        return;
-      }
-      counter.setCalibration(summary.amplitude);
-      // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
-      saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
-      setCalStatus('Calibration réussie ! Lancement…');
-      const okToken = calSessionToken;
-      setTimeout(() => {
-        if (okToken !== calSessionToken) return; // session périmée
-        stopCalLoop();
-        startFunCountdown();
-      }, 600);
-    } else if (calTimeoutElapsed(t, calStart) && n < 3) {
+  const n = counter.cycles.length;
+  const el = $('#cal-progress');
+  if (el) el.textContent = `${Math.min(n, CAL.TARGET_CYCLES)}/${CAL.TARGET_CYCLES}`;
+  const shouldFinalize = n >= CAL.TARGET_CYCLES
+    || (n >= CAL.MIN_CYCLES && calTimeoutElapsed(t, calStart, CAL.EARLY_FINALIZE_MS));
+  if (shouldFinalize) {
+    calPhase = 'done';
+    const summary = summarizeCalibrationCycles(counter.cycles);
+    if (!summary.ok) {
+      // médiane invalide → on recommence proprement
       calPhase = 'failed';
-      setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
-      const failToken = calSessionToken;
+      setCalStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
+      const failTok = calSessionToken;
       setTimeout(() => {
-        if (failToken !== calSessionToken) return;
-        calPhase = 'learning';
-        counter.reset();
-        calStart = performance.now(); // P0-1 : même horloge que le tick
-        calValidFrames = 0;
-        calReady = false;
-        calReadySince = null;
-        stillSince = null;
-        calStillFrames = 0;
-        calCenter = null;
-        funLightSampleCounter = 0;
-        lastLightSample = -Infinity;
-        funLowLightSince = null;
-        funFullBodyOkStreak = 0;
-        funFullBodyMissStreak = 0;
-        funFullBodyOkSince = null;
-        funFullBodyMissSince = null;
-      }, 1500);
+        if (failTok === calSessionToken && router.current === 'calibration') enterFunCalibration(true);
+      }, CAL.IRREGULAR_RETRY_MS);
+      return;
     }
+    counter.setCalibration(summary.amplitude);
+    // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
+    saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
+    setCalStatus('Calibration réussie ! Lancement…');
+    const okToken = calSessionToken;
+    setTimeout(() => {
+      if (okToken !== calSessionToken || router.current !== 'calibration') return; // session périmée
+      startFunCountdown();
+    }, CAL.SUCCESS_DELAY_MS);
+  } else if (calTimeoutElapsed(t, calStart) && n < CAL.MIN_CYCLES) {
+    // MOD-01 : boucle relancée après le délai ; « Réessayer » reste visible.
+    calPhase = 'retrying';
+    retryPinned = true;
+    setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+    const failToken = calSessionToken;
+    setTimeout(() => {
+      if (failToken !== calSessionToken || router.current !== 'calibration' || calPhase !== 'retrying') return;
+      calPhase = 'learning';
+      counter.reset();
+      resetCalibrationTracking();
+      calStart = performance.now(); // réarmé de nouveau quand le cadrage redevient valide
+      setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+      stopCalLoop();
+      startCalLoop();
+    }, CAL.NO_MOVE_RETRY_MS);
   }
 }
 
 function startFunCountdown() {
   stopCalLoop();
+  calPhase = 'done';
   router.show('countdown', { transition: 'forward', replace: true });
-  coreStartCountdown({ mode: 'fun', onGo: startFunRun, tokenRef: funCountdownTok });
+  coreStartCountdown({ mode: MODE, onGo: startFunRun, tokenRef: funCountdownTok });
 }
 
 /* ---------- Run Fun ---------- */
 
+function startFunWatchdog() {
+  // P2-3 : le timer ne doit PAS dépendre des frames vidéo (si le flux se fige,
+  // la session se termine quand même). MOD-18 : départ monotone converti.
+  startWatchdog({
+    startAt: () => epochFromPerf(fun.startAt),
+    duration: () => fun.duration,
+    isRunning: () => funRunning && fun.heldAt === null,
+    onFinish: () => finishFun(),
+    ref: funWatchdogRef
+  });
+}
+
 function startFunRun() {
   router.show('run', { transition: 'forward', replace: true });
   attachVideoToStage();
+  calPhase = null;
   fun.points = 0;
   fun.displayPoints = 0;
-  fun.startAt = Date.now();
+  fun.startAt = performance.now();
+  fun.heldAt = null;
   fun.fpsWindow = [];
   fun.activeTypes = new Set();
   fun.typeEvents = [];
@@ -572,6 +667,7 @@ function startFunRun() {
   fun.challengeUntil = 0;
   fun.challengeDone = false;
   fun.challengeCount = 0;
+  fun.challengesWon = 0;
   fun.prevLm = null;
   fun.prevT = null;      // P1.C : repart de zéro (pas de dt abusif au 1er tick)
   fun.lastMovementT = 0; // P1.C bis : reset du gate entre deux runs
@@ -579,6 +675,8 @@ function startFunRun() {
   magic.resetSmooth();   // lissage effort remis à zéro (pas de densité héritée d'un run précédent)
   fun.typeActiveUntil = {}; // P1-1 : fenêtre de types actifs remise à neuf
   funSmooth = null;       // P2-4 : filtres OneEuro neufs par run
+  partialBody.reset();
+  renderPartialBody(false);
   funRunning = true;      // P1.D : cycle de vie de la boucle
   setPwaSessionActive(true);
   funFinishing = false;
@@ -596,21 +694,13 @@ function startFunRun() {
   startRec();
   fun.audioIncluded = false;
   startFunLoop();
-  // P2-3 : watchdog de fin de run — le timer ne doit PAS dépendre des frames
-  // vidéo (si le flux se fige, la session se termine quand même).
-  startWatchdog({
-    startAt: () => fun.startAt,
-    duration: () => fun.duration,
-    isRunning: () => funRunning,
-    onFinish: () => finishFun(),
-    ref: funWatchdogRef
-  });
+  startFunWatchdog();
   showToast('🎉 Danse libre ! Accumule des points Fun !', 2500);
   earcon('go');
 }
 
 function startFunLoop() {
-  coreStartRunLoop({ tick: tickFun, isRunning: () => funRunning, handles: fun });
+  coreStartRunLoop({ tick: tickFun, isRunning: () => funRunning && fun.heldAt === null, handles: fun });
 }
 
 function stopFunLoop() {
@@ -689,133 +779,135 @@ function scoreEvent(types, now) {
   return { points, base, riff, cadMult, varMult, challMult, boostMult, isCombine };
 }
 
+const FUN_REQUIRED_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
+
 function tickFun(t) {
   const fps = funFps(t);
   const res = detect(t);
   const lm = res?.landmarks;
   setLastLandmarks(lm);
   setSharedLm(lm);
+  const nowPerf = performance.now();
+  let visOk = false;
   if (lm && !res.cached) {
-    const funRequired = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
-    if (funRequired.some((i) => !lm[i] || !Number.isFinite(lm[i].x) || !Number.isFinite(lm[i].y))) {
+    if (FUN_REQUIRED_JOINTS.some((i) => !lm[i] || !Number.isFinite(lm[i].x) || !Number.isFinite(lm[i].y))) {
       fun.prevLm = null;
       fun.prevT = null;
     } else {
       // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
       const slm = smoothForDetection(lm, t);
       const sig = buildSignal(slm, res.worldLandmarks, currentVisibleView());
+      visOk = Boolean(sig && sig.visMin >= RUN.MIN_VIS);
       // P1-06 : garde visibilité minimale en run sans bloquer timer/paintRec
-      if (sig && sig.visMin >= 0.35) {
-        // torso approximatif pour normaliser les vélocités
-        const torso = Math.hypot(
-          (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,
-          (slm[11].y + slm[12].y) / 2 - (slm[23].y + slm[24].y) / 2
-        ) || 1e-3;
-        // Détection étendue (P1-2) : tête, bassin, bras, mains, genoux, jambes.
-        // Retourne aussi `speeds` (vélocité par joint) pour ancrer les effets.
-        const { types, speeds } = detectMoveTypes(slm, torso, t, fun);
-
-        // Déclencheurs gestuels magiques avancés (hanches, mains, clap, poussière bras+jambes)
-        magic.processLandmarks(lm);
-
-        // P1-1 : fenêtre glissante 500 ms des types encore actifs (activeTypes était mort)
-        const nowActive = Date.now();
-        for (const ty of types) fun.typeActiveUntil[ty] = nowActive + 500;
-        fun.activeTypes = new Set(Object.keys(fun.typeActiveUntil).filter((k) => fun.typeActiveUntil[k] >= nowActive));
-
-        // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
-        if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
-
-        // P1.C bis : gate d'événements par CRÉNEAU de temps de trajectoire (150 ms),
-        // indépendant de la grille de frames. L'ancien seuil `t - lastMovementT > 150`
-        // était quantifié par la frame : à 15 fps l'écart réel entre événements
-        // passait à ~200 ms (vs ~150 ms à 60 fps) → score dépendant du FPS (prouvé
-        // par tests/test-fun-fps-e2e.py : écart 15,2 % avant correction).
-        if (types.size > 0 && Math.floor(t / 150) > fun.lastMoveSlot) {
-          fun.lastMoveSlot = Math.floor(t / 150);
-          fun.lastMovementT = t;
-          // P1.C bis : les fenêtres de score (cadence 3 s, riff, défi) doivent être
-          // chronométrées sur le DÉBUT du créneau, pas sur le timestamp de frame :
-          // la frame tombe à 133 ms (15 fps) vs 33 ms (60 fps) dans le même créneau
-          // → cadMult/riff variaient avec le FPS. `now` = Date.now() recentré sur le
-          // début du créneau : mêmes horloges pour les 3 FPS, même époque Date.now.
-          const slotStart = fun.lastMoveSlot * 150;
-          const now = Date.now() - (t - slotStart);
-          const score = scoreEvent(types, now);
-          fun.points += score.points;
-
-          // P0 §7 : progression du défi actif (condition mesurable)
-          advanceChallenge(types, now);
-
-          // Mode Magique : spawn depuis le JOINT LE PLUS RAPIDE (P1-3).
-          // Effort = vitesse max du joint (u/s, 0.5..3 → 0..1) — cohérent avec la
-          // densité des signatures magiques : mouvement violent → plus d'emojis.
-          let anchorIdx = 23;
-          let best = 0;
-          for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
-          const anchor = lm[anchorIdx] || lm[23];
-          const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
-          // Lissage temporel ADAPTATIF (magic.smooth, même règle que les signatures
-          // magiques) : un geste irrégulier fait osciller `best` d'une frame à
-          // l'autre — l'effort lissé évite que la densité du spawn de score clignote.
-          const effort = magic.smooth('effort', effortRaw);
-          // countForIntensity : entrée 1..5 → 3..5 emojis (6..8 en Fun boosté) —
-          // un geste léger reste visible, un geste violent double presque.
-          magic.trigger(anchor, 1 + Math.round(effort * 4));
-
-          // Dizaine Fun : +10 bonus (CDC §6.10) — célébration proportionnelle à
-          // l'effort de l'événement (explosion 50..100 % du count, ×2 en Fun).
-          const prevTens = Math.floor((fun.points - score.points) / 100);
-          const nowTens = Math.floor(fun.points / 100);
-          if (nowTens > prevTens) {
-            fun.points += 10;
-            magic.explosionAtNormalized(anchor, 12, effort);
-            triggerHaptic([20, 40, 20]);
-            earcon('dizaine');
-            showToast('🎉 +10 dizaine !', 2500);
-          }
-
-          // Défi surprise aléatoire (≥1 par session, CDC FN-04)
-          maybeSpawnChallenge(now);
-        }
-
-        // Accélération → traînée d'effets supplémentaires (P1-1 : désormais fonctionnel)
-        if (sig.deg !== undefined && sig.deg <= 35 && fun.activeTypes.size >= 2) {
-          magic.trigger(lm[23], 3);
-        }
+      if (visOk) {
+        processFunMove(lm, slm, sig, t);
       }
     }
   }
+  // MOD-11 : pas de points (visibilité insuffisante) → indicateur visible.
+  // Une pose en cache ne change pas l'état (ni preuve de perte, ni de retour).
+  if (!res?.cached) renderPartialBody(partialBody.update(nowPerf, visOk));
 
   drawOverlay();
 
-  // Squelette néon géré par paintRec() pendant le run
   // Affichage points Fun (compteur animé)
   fun.displayPoints += Math.ceil((fun.points - fun.displayPoints) * 0.15);
   const scoreEl = $('#run-score');
-  if (scoreEl) {
-    scoreEl.textContent = String(Math.floor(fun.displayPoints));
-    $('#run-label') ? ($('#run-label').textContent = 'PTS FUN') : null;
+  if (scoreEl) scoreEl.textContent = String(Math.floor(fun.displayPoints));
+  const labelEl = $('#run-label');
+  if (labelEl) labelEl.textContent = 'PTS FUN';
+
+  // Timer (MOD-18 : horloge monotone)
+  const remain = Math.max(0, fun.duration - (nowPerf - fun.startAt));
+  const timer = $('#run-timer');
+  if (timer) {
+    timer.textContent = (remain / 1000).toFixed(1) + 's';
+    timer.classList.toggle('warning', remain < RUN.TIMER_WARNING_MS && remain >= RUN.TIMER_DANGER_MS);
+    timer.classList.toggle('danger', remain < RUN.TIMER_DANGER_MS);
   }
 
-  // Timer
-  const remain = Math.max(0, fun.duration - (Date.now() - fun.startAt));
-  const timer = $('#run-timer');
-  timer.textContent = (remain / 1000).toFixed(1) + 's';
-  timer.classList.toggle('warning', remain < 5000 && remain >= 3000);
-  timer.classList.toggle('danger', remain < 3000);
-
-  paintRec({ landmarks: lm, count: Math.floor(fun.displayPoints), startAt: fun.startAt, duration: fun.duration, fps, label: 'PTS FUN' });
+  paintRec({ landmarks: lm, count: Math.floor(fun.displayPoints), startAt: epochFromPerf(fun.startAt, nowPerf), duration: fun.duration, fps, label: 'PTS FUN' });
 
   if (remain <= 0) finishFun();
+}
+
+/** Détection de mouvement, score et effets d'une frame valide. */
+function processFunMove(lm, slm, sig, t) {
+  // torso approximatif pour normaliser les vélocités
+  const torso = Math.hypot(
+    (slm[11].x + slm[12].x) / 2 - (slm[23].x + slm[24].x) / 2,
+    (slm[11].y + slm[12].y) / 2 - (slm[23].y + slm[24].y) / 2
+  ) || 1e-3;
+  // Détection étendue (P1-2) : tête, bassin, bras, mains, genoux, jambes.
+  // Retourne aussi `speeds` (vélocité par joint) pour ancrer les effets.
+  const { types, speeds } = detectMoveTypes(slm, torso, t, fun);
+
+  // Déclencheurs gestuels magiques avancés (hanches, mains, clap, poussière bras+jambes)
+  magic.processLandmarks(lm);
+
+  // P1-1 : fenêtre glissante 500 ms des types encore actifs
+  const nowActive = Date.now();
+  for (const ty of types) fun.typeActiveUntil[ty] = nowActive + 500;
+  fun.activeTypes = new Set(Object.keys(fun.typeActiveUntil).filter((k) => fun.typeActiveUntil[k] >= nowActive));
+
+  // P0-5 : surface magique réessayée tant que la vidéo n'a pas de dimensions
+  if (video.videoWidth > 0 && !magic.hasTransform) updateMagicSurface();
+
+  // P1.C bis : gate d'événements par CRÉNEAU de temps de trajectoire (150 ms),
+  // indépendant de la grille de frames (score identique à 15/30/60 fps).
+  if (types.size > 0 && Math.floor(t / MOVE_SLOT_MS) > fun.lastMoveSlot) {
+    fun.lastMoveSlot = Math.floor(t / MOVE_SLOT_MS);
+    fun.lastMovementT = t;
+    // Fenêtres de score chronométrées sur le DÉBUT du créneau (mêmes horloges
+    // pour les 3 FPS, même époque Date.now).
+    const slotStart = fun.lastMoveSlot * MOVE_SLOT_MS;
+    const now = Date.now() - (t - slotStart);
+    // MOD-08 : points AVANT l'événement (score + éventuel défi réussi), pour
+    // calculer les centaines franchies sans y inclure le bonus lui-même.
+    const pointsBefore = fun.points;
+    const score = scoreEvent(types, now);
+    fun.points += score.points;
+
+    // P0 §7 : progression du défi actif (condition mesurable)
+    advanceChallenge(types, now);
+
+    // Mode Magique : spawn depuis le JOINT LE PLUS RAPIDE (P1-3).
+    let anchorIdx = 23;
+    let best = 0;
+    for (const [i, v] of speeds) if (v > best) { best = v; anchorIdx = i; }
+    const anchor = lm[anchorIdx] || lm[23];
+    const effortRaw = Math.min(1, Math.max(0, (best - 0.5) / 2.5));
+    // Lissage temporel ADAPTATIF : la densité du spawn ne clignote pas.
+    const effort = magic.smooth('effort', effortRaw);
+    magic.trigger(anchor, 1 + Math.round(effort * 4));
+
+    // Bonus de centaine (CDC §6.10) : +10 par centaine franchie — MOD-08 :
+    // calculé avant ajout du bonus, et pour CHAQUE centaine franchie.
+    const century = centuryBonus(pointsBefore, fun.points);
+    if (century.bonus > 0) {
+      fun.points += century.bonus;
+      magic.explosionAtNormalized(anchor, 12, effort);
+      triggerHaptic([20, 40, 20]);
+      earcon('dizaine');
+      showToast(`🎉 +${century.bonus} : cap des ${Math.floor((fun.points - century.bonus) / 100) * 100} pts !`, 2500);
+    }
+
+    // Défi surprise aléatoire (≥1 par session, CDC FN-04)
+    maybeSpawnChallenge(now);
+  }
+
+  // Accélération → traînée d'effets supplémentaires
+  if (sig.deg !== undefined && sig.deg <= 35 && fun.activeTypes.size >= 2) {
+    magic.trigger(lm[23], 3);
+  }
 }
 
 function maybeSpawnChallenge(now) {
   if (fun.activeChallenge && now < fun.challengeUntil && fun.activeChallenge.state === 'active') return;
   // P1.C : garantir ≥1 défi par session ; machine d'état P0 §7.
-  const elapsed = now - fun.startAt;
-  const force = fun.challengeCount === 0 && elapsed > 2000;
-  if (!force && Math.random() > 0.03) return; // suivants : probabilistes
+  const elapsed = performance.now() - fun.startAt;
+  const force = fun.challengeCount === 0 && elapsed > FIRST_CHALLENGE_AFTER_MS;
+  if (!force && Math.random() > CHALLENGE_SPAWN_P) return; // suivants : probabilistes
   const pick = CHALLENGES[Math.floor(Math.random() * CHALLENGES.length)];
   fun.activeChallenge = {
     ...pick,
@@ -823,7 +915,7 @@ function maybeSpawnChallenge(now) {
     state: 'active',     // pending → active → succeeded | failed | expired
     startAt: now
   };
-  fun.challengeUntil = now + 8000;
+  fun.challengeUntil = now + CHALLENGE_DURATION_MS;
   fun.challengeDone = false;
   fun.challengeCount++;
   showToast(`🎯 Défi : ${pick.label} (×${pick.mult})`, 2500);
@@ -842,90 +934,143 @@ function advanceChallenge(types, now) {
   if (ch.progress >= ch.need) {
     ch.state = 'succeeded';
     fun.challengeDone = true;
-    fun.points += 50; // bonus réel de réussite (≠ "défi encore affiché")
+    fun.challengesWon++; // MOD-08 : compteur cumulatif (persisté en fin de session)
+    fun.points += CHALLENGE_BONUS; // bonus réel de réussite (≠ "défi encore affiché")
     triggerHaptic([30, 50, 30]);
     earcon('tada');
-    showToast(`🎯 Défi réussi : +50 !`, 2500);
+    showToast(`🎯 Défi réussi : +${CHALLENGE_BONUS} !`, 2500);
     return true;
   }
   return false;
 }
 
+/**
+ * Finalisation unique et idempotente (timer, Stop, Back, erreur).
+ * I4 / DAT-01 / MOD-06 / DAT-09 : stopRec → résultat → saveSession (attendu)
+ * → cumul Fun (seulement si la session est bien enregistrée) → vidéo → rendu
+ * → navigation ; setPwaSessionActive(false) en finally.
+ */
 function finishFun({ interrupted = false } = {}) {
-  // P1.D : finalisation unique et idempotente. Toutes les sources (timer, Stop,
-  // Back, erreur) convergent ici — une seule sauvegarde / vidéo / navigation.
   if (funFinishing) return funFinishPromise;
   funFinishing = true;
   funRunning = false;
+  fun.heldAt = null;
   resetLiveCombo();
   setVisibilityActive(false);
-  setPwaSessionActive(false);
   stopFunLoop();
-  funFinishPromise = (async () => {
-    const blob = await stopRec();
-    if (interrupted) {
+  partialBody.reset();
+  renderPartialBody(false);
+  const runKey = metricKeyOf({ mode: MODE, duration: fun.duration });
+  const recBefore = getRecord(MODE, runKey); // lu AVANT la sauvegarde
+
+  funFinishPromise = finalizeSession({
+    interrupted,
+    stopRecording: () => stopRec(),
+    onInterrupted: () => {
       magic.setEnabled(false);
       closeCamera();
       showToast('Session interrompue. Aucun score n’a été enregistré.');
       router.show('home', { transition: 'back' });
-      return;
-    }
-    magic.setEnabled(false);
-    earcon('fin');
-    // ID commun vidéo + session (replay vidéo dans l'Historique)
-    const sessionId = String(Date.now());
-
-    // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
-    if (blob) {
+    },
+    buildResult: (blob) => {
+      const total = fun.points;
+      fun.result = {
+        id: String(Date.now()), // ID commun vidéo + session (replay dans l'Historique)
+        mode: MODE,
+        score: total,
+        metric: 'fun',
+        count: total,
+        recordBreak: total > 0 && total > recBefore,
+        duration: fun.duration,
+        date: new Date().toISOString(),
+        metricKey: runKey,
+        challengesWon: fun.challengesWon,
+        audioIncluded: false,
+        blob
+      };
+      return fun.result;
+    },
+    persist: async (r) => {
+      await saveSession({
+        id: r.id,
+        mode: MODE,
+        score: r.score,
+        pointsFun: r.score,
+        challengesWon: r.challengesWon,
+        cadence: 0,
+        regularity: 0,
+        duration: r.duration,
+        date: r.date,
+        recordBreak: r.recordBreak,
+        metricKey: r.metricKey,
+        audioIncluded: r.audioIncluded
+      });
+      // MOD-06 : le cumul Fun (boosts) n'avance que si la session est réellement
+      // enregistrée — jamais de boost gagné sur une session perdue (quota).
+      const persisted = getHistory().some((s) => String(s.id) === String(r.id));
+      if (persisted) {
+        const newCumul = fun.totalCumul + r.score;
+        if (set(KEYS_FUN_TOTAL, newCumul)) fun.totalCumul = newCumul;
+      }
+    },
+    persistVideo: async (r, blob) => {
+      if (!blob) return;
+      // Persistance vidéo IndexedDB (5 dernières, auto-suppression — VI-04)
       try {
-        await saveVideo(sessionId, blob, { mode: 'fun' });
+        await saveVideo(r.id, blob, { mode: MODE });
         await trimVideos(5);
       } catch { showToast('Replay non sauvegardé, score conservé. Le stockage vidéo est indisponible.'); }
-    }
+    },
+    render: (r) => {
+      magic.setEnabled(false);
+      earcon('fin');
+      // P0 5.4 : fermer la caméra AVANT d'afficher Résultat (zéro track actif hors run)
+      closeCamera();
+      renderFunResult(r);
+    },
+    show: () => router.show('result', { transition: 'forward', replace: true }),
+    onError: (error, r) => {
+      magic.setEnabled(false);
+      closeCamera();
+      showToast('La session n’a pas pu être enregistrée correctement.');
+      if (r) {
+        try {
+          renderFunResult(r);
+          router.show('result', { transition: 'forward', replace: true });
+          return;
+        } catch { /* rendu impossible → accueil */ }
+      }
+      router.show('home', { transition: 'back' });
+    },
+    release: () => setPwaSessionActive(false)
+  });
+  return funFinishPromise;
+}
 
-  // P0 §7 : le bonus +50 est déjà attribué dans advanceChallenge (state → succeeded).
-  // On persiste le VRAI nombre de défis réussis ; jamais un bonus de fin de session.
-  const challengeWon = fun.activeChallenge?.state === 'succeeded';
-  const total = fun.points;
-  const newCumul = fun.totalCumul + total;
-  set(KEYS_FUN_TOTAL, newCumul);
-  fun.totalCumul = newCumul;
-
-  const rec = getRecord('fun', metricKeyOf({ mode: 'fun', duration: fun.duration }));
-  const isRecord = total > 0 && total > rec;
-  const result = {
-    id: sessionId,
-    mode: 'fun',
-    score: total,
-    metric: 'fun',
-    count: total,
-    recordBreak: isRecord,
-    duration: fun.duration,
-    date: new Date().toISOString(),
-    metricKey: metricKeyOf({ mode: 'fun', duration: fun.duration }),
-    audioIncluded: false,
-    blob
-  };
-  fun.result = result;
-
+function renderFunResult(r) {
   $('#result-score').textContent = '0';
-  animateScore(total);
-  renderArcadeRank(result);
-  renderCoach({ ...result, recordBreak: isRecord });
+  animateScore(r.score);
+  renderArcadeRank(r);
+  renderCoach({ ...r, recordBreak: r.recordBreak });
   $('#result-label').textContent = 'points Fun';
-  $('#result-record').classList.toggle('hidden', !isRecord);
-  $('#result-cadence').textContent = `${newCumul} pts cumulés`;
-  $('#result-regularite').textContent = `Boost : ×${currentBoost(newCumul)?.mult ?? 1}`;
+  $('#result-record').classList.toggle('hidden', !r.recordBreak);
+  // UI-19 : libellés cohérents avec les valeurs affichées (cumul de points, boost).
+  const cadenceLabel = $('#result-cadence')?.previousElementSibling;
+  const regLabel = $('#result-regularite')?.previousElementSibling;
+  if (cadenceLabel) cadenceLabel.textContent = 'Cumul Fun';
+  if (regLabel) regLabel.textContent = 'Boost';
+  $('#result-cadence').textContent = `${fun.totalCumul} pts`;
+  $('#result-regularite').textContent = `×${currentBoost(fun.totalCumul)?.mult ?? 1}`;
   $('#result-mode').textContent = 'Fun · Danse libre';
-  $('#result-tempo').textContent = `${Math.round(fun.duration / 1000)}s`;
-  $('#result-audio').textContent = fun.audioIncluded ? 'Inclus' : 'Vidéo seule';
+  $('#result-tempo').textContent = `${Math.round(r.duration / 1000)}s`;
+  $('#result-audio').textContent = r.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');
-  if (blob) {
+  if (r.blob) {
     const v = $('#replay-video');
     // P0 5.4 : révoquer l'ancienne Object URL avant d'en créer une nouvelle
     if (fun.lastReplayUrl) URL.revokeObjectURL(fun.lastReplayUrl);
-    fun.lastReplayUrl = URL.createObjectURL(blob);
+    fun.lastReplayUrl = URL.createObjectURL(r.blob);
     v.src = fun.lastReplayUrl;
     v.loop = getSettings().loopVideo !== false;
     wrap.classList.remove('hidden');
@@ -934,31 +1079,7 @@ function finishFun({ interrupted = false } = {}) {
     wrap.classList.add('hidden');
     $('#result-replay-empty')?.classList.remove('hidden');
   }
-
-  // P0 5.4 : fermer la caméra AVANT d'afficher Résultat (zéro track actif hors run)
-  closeCamera();
-  magic.setEnabled(false);
-
-  saveSession({
-    id: sessionId,
-    mode: 'fun',
-    score: total,
-    pointsFun: total,
-    challengesWon: challengeWon ? 1 : 0,
-    cadence: 0,
-    regularity: 0,
-    duration: fun.duration,
-    date: result.date,
-    recordBreak: isRecord,
-    audioIncluded: result.audioIncluded
-  });
-
-  router.show('result', { transition: 'forward', replace: true });
-  })();
-  return funFinishPromise;
 }
-
-const KEYS_FUN_TOTAL = KEYS.funTotal || 'fun_total_points';
 
 /* ---------- Init ---------- */
 
@@ -977,63 +1098,90 @@ function releaseFunReplay() {
   fun.result = null;
 }
 
+/** DAT-18 : `shared` uniquement pour un vrai partage système. */
+async function onShare(kind, action) {
+  if (!fun.result) return;
+  try {
+    const res = await action(fun.result);
+    const fb = shareFeedback(res, kind);
+    if (fb.shared) updateSession(fun.result.id, { shared: true });
+    if (fb.message) showToast(fb.message);
+  } catch {
+    showToast(kind === 'vs' ? 'Impossible de générer le lien de défi.'
+      : kind === 'video' ? 'Impossible de partager ce replay vidéo.'
+        : 'Impossible de préparer la carte de partage.');
+  }
+}
+
+/** MOD-04 : départ direct — jeton + écran vérifiés après chaque await ; I2. */
+async function onFunLaunch(event) {
+  const launchButton = event.currentTarget;
+  if (launching) return;
+  launchButton.disabled = true;
+  launchButton.setAttribute('aria-busy', 'true');
+  // P0-3 : calibration absente OU invalide pour la caméra courante → calibrer
+  const cal = getCalibrationForCamera(getCameraState());
+  if (needsRecalibration(cal, getCameraState())) {
+    if (cal) showToast('Caméra changée — recalibration nécessaire.');
+    enterFunCalibration(); // MOD-03 : le CTA sera réactivé au retour sur la config
+    return;
+  }
+  // Départ direct : on ouvre quand même caméra + modèle avant le countdown
+  launching = true;
+  const token = ++calSessionToken;
+  try {
+    const res = await startCamera(token);
+    if (token !== calSessionToken) return;
+    if (router.current !== 'fun-config' || !isActiveMode()) {
+      setVisibilityActive(false);
+      closeCamera();
+      return;
+    }
+    if (res.cancelled) return;
+    if (res.error) {
+      showToast(res.error);
+      return;
+    }
+    setVisibilityActive(true); // I3 : le compte à rebours se suspend en arrière-plan
+    startFunCountdown();
+  } finally {
+    launching = false;
+    if (router.current === 'fun-config') resetLaunchButton();
+  }
+}
+
+async function onFlipCamera() {
+  let res;
+  try {
+    res = await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
+  } catch (e) {
+    const err = cameraError(e);
+    if (router.current === 'calibration') {
+      calPhase = 'failed';
+      stopCalLoop();
+    }
+    setCalStatus(`${err.title} — ${err.text}`, true);
+    return;
+  }
+  if (!res || res.cancelled) return; // bascule déjà en cours ou supplantée
+  if (router.current === 'run') {
+    abandonFun({ closeCam: false }); // MOD-02 : abandon commun (la nouvelle caméra reste ouverte)
+    showToast('Caméra changée — recalibration nécessaire.');
+    enterFunCalibration(true);
+  } else if (router.current === 'calibration') {
+    enterFunCalibration(true);
+  }
+}
+
 function initFun() {
   const guarded = (fn) => (...a) => {
-    if (state.get().selectedMode !== 'fun') return;
+    if (!isActiveMode()) return;
     fn(...a);
   };
 
   fun.duration = 30000;
   $('#fun-back')?.addEventListener('click', guarded(() => router.back()));
-  $('#fun-cta')?.addEventListener('click', guarded(async (event) => {
-    const launchButton = event.currentTarget;
-    if (launching) return;
-    launchButton.disabled = true;
-    launchButton.setAttribute('aria-busy', 'true');
-    // P0-3 : calibration absente OU invalide pour la caméra courante → calibrer
-    const cal = getCalibrationForCamera(getCameraState());
-    if (needsRecalibration(cal, getCameraState())) {
-      if (cal) showToast('Caméra changée — recalibration nécessaire.');
-      enterFunCalibration();
-      return;
-    }
-    // Départ direct : on ouvre quand même caméra + modèle avant le countdown
-    launching = true;
-    const errMsg = await startCamera();
-    launching = false;
-    if (errMsg) { launchButton.disabled = false; launchButton.removeAttribute('aria-busy'); }
-    if (errMsg) {
-      showToast(errMsg);
-      return;
-    }
-    startFunCountdown();
-  }));
-
-  async function onFlipCamera() {
-    try {
-      await withBusy([$('#cal-flip'), $('#run-flip')], () => nextCamera());
-    } catch (e) {
-      const err = cameraError(e);
-      if (router.current === 'calibration') {
-        calPhase = 'failed';
-        stopCalLoop();
-      }
-      setCalStatus(`${err.title} — ${err.text}`, true);
-      return;
-    }
-    if (router.current === 'run') {
-      setVisibilityActive(false);
-      stopFunLoop();
-      void stopRec().catch(() => {});
-      magic.setEnabled(false);
-      closeCamera();
-      showToast('Caméra changée — recalibration nécessaire.');
-      enterFunCalibration(true);
-    } else if (router.current === 'calibration') {
-      closeCamera();
-      enterFunCalibration(true);
-    }
-  }
+  $('#fun-cta')?.addEventListener('click', guarded(onFunLaunch));
 
   // Boutons partagés
   $('#cal-retry')?.addEventListener('click', guarded(() => {
@@ -1042,46 +1190,25 @@ function initFun() {
   }));
   $('#cal-skip')?.addEventListener('click', guarded(() => {
     // P0-3 : skip autorisé seulement si la calib est valide pour la caméra courante
-    const cal = getCalibrationForCamera(getCameraState());
-    if (cal && !needsRecalibration(cal, getCameraState())) {
-      stopCalLoop();
+    if (hasValidCalibration()) {
       startFunCountdown();
     } else {
       setCalStatus('Calibration requise au premier lancement.', true);
     }
   }));
   $('#cal-flip')?.addEventListener('click', guarded(onFlipCamera));
-  $('#cal-back')?.addEventListener('click', guarded(() => {
-    stopCalLoop();
-    closeCamera();
-    router.back();
-  }));
-  // Nettoyage quand on quitte le flux par back (bouton matériel / geste)
-  router.onBack('calibration', () => {
-    if (state.get().selectedMode !== 'fun') return;
-    stopCalLoop();
-    setVisibilityActive(false);
-    closeCamera();
-  });
-  router.onBack('countdown', () => {
-    if (state.get().selectedMode !== 'fun') return;
-    setVisibilityActive(false);
-    closeCamera();
-  });
-  router.onBack('run', () => {
-    if (state.get().selectedMode !== 'fun') return;
-    stopFunLoop();
-    setVisibilityActive(false);
-    void stopRec().catch(() => {}); // enregistrement en cours → abandonné
-    magic.setEnabled(false);
-    closeCamera();
-  });
-  router.onBack('result', () => {
-    if (state.get().selectedMode !== 'fun') return;
+  // Le nettoyage (abandon) est fait par le hook onBack('calibration').
+  $('#cal-back')?.addEventListener('click', guarded(() => router.back()));
+  // Nettoyage quand on quitte le flux par back (bouton matériel / geste / UI)
+  router.onBack('calibration', guarded(() => abandonFun()));
+  router.onBack('fun-config', guarded(() => { calSessionToken++; })); // MOD-04
+  router.onBack('countdown', guarded(() => abandonFun()));
+  router.onBack('run', guarded(() => abandonFun()));
+  router.onBack('result', guarded(() => {
     magic.setEnabled(false);
     closeCamera();
     releaseFunReplay(); // P0 §10 : révoquer l'Object URL du replay à la fermeture
-  });
+  }));
   $('#run-stop')?.addEventListener('click', guarded(() => {
     stopFunLoop();
     finishFun();
@@ -1098,33 +1225,9 @@ function initFun() {
     magic.setEnabled(false);
     router.show('home', { transition: 'back' });
   }));
-  $('#share-card')?.addEventListener('click', guarded(async () => {
-    if (!fun.result) return;
-    try {
-      const res = await shareCard(fun.result);
-      if (res?.ok) updateSession(fun.result.id, { shared: true });
-      else showToast('Partage annulé ou indisponible.');
-    } catch { showToast('Impossible de préparer la carte de partage.'); }
-  }));
-  $('#share-vs')?.addEventListener('click', guarded(async () => {
-    if (!fun.result) return;
-    try {
-      const res = await shareVsChallenge(fun.result);
-      if (res.method === 'clipboard') {
-        showToast('Lien de défi copié ! Envoie-le à tes amis ⚔️');
-      } else if (res.ok) {
-        showToast('Défi partagé avec succès ! 🔥');
-      }
-    } catch { showToast('Impossible de générer le lien de défi.'); }
-  }));
-  $('#share-video')?.addEventListener('click', guarded(async () => {
-    if (!fun.result) return;
-    try {
-      const res = await shareVideo(fun.result.blob);
-      if (res?.ok) updateSession(fun.result.id, { shared: true });
-      else showToast('Aucun replay vidéo disponible à partager.');
-    } catch { showToast('Impossible de partager ce replay vidéo.'); }
-  }));
+  $('#share-card')?.addEventListener('click', guarded(() => onShare('card', shareCard)));
+  $('#share-vs')?.addEventListener('click', guarded(() => onShare('vs', shareVsChallenge)));
+  $('#share-video')?.addEventListener('click', guarded(() => onShare('video', (r) => shareVideo(r.blob))));
   $('#replay-play')?.addEventListener('click', guarded(() => {
     const v = $('#replay-video');
     if (!v.src) return;

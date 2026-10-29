@@ -41,6 +41,13 @@ class Router {
     this._cleanups = new Map(); // id écran -> [fn, ...] (nettoyage au back)
     this._morphOrigins = new Map(); // id écran -> { x, y } (point d'origine du morphing)
     this._confirmingAbandon = false;
+    // MOD-13 : nombre d'entrées d'historique navigateur au-dessus de l'entrée
+    // absorbante. Invariant visé : sur l'accueil, exactement 1 (accueil posé
+    // au-dessus de l'entrée absorbante). Un retour UI vers l'accueil rembobine
+    // l'historique navigateur au lieu d'y laisser des entrées périmées qu'un
+    // back matériel « consommait » ensuite sans effet visible.
+    this._depth = 0;
+    this._rewinding = false;
 
     // État de base pour que le 1er back matériel soit intercepté
     try { history.replaceState({ screen: null }, ''); } catch { /* ignore */ }
@@ -54,6 +61,15 @@ class Router {
     // Sans URL : on interprète le retour navigateur comme un back d'écran.
     // NB : popstate livre l'état de l'entrée ATTEINTE (pas celle quittée).
     window.addEventListener('popstate', (e) => {
+      // 0) Fin d'un rembobinage déclenché par un retour UI vers l'accueil :
+      //    l'entrée atteinte devient l'accueil, ce n'est pas un back utilisateur.
+      if (this._rewinding) {
+        this._rewinding = false;
+        this._depth = 1;
+        this._replaceState(this._current);
+        return;
+      }
+      this._depth = Math.max(0, this._depth - 1);
       // 1) Un overlay est ouvert (onboarding, sheet packs, launch sheet) : le
       //    back le ferme au lieu de naviguer derrière. On re-pousse l'état
       //    courant pour que le prochain back matériel reste interceptable.
@@ -66,6 +82,7 @@ class Router {
       //    la page (PWA) ni ne navigue derrière l'onboarding du 1er lancement.
       if (e.state?.absorb && this._history.length === 0) {
         try { history.pushState({ screen: null, absorb: true }, ''); } catch { /* ignore */ }
+        this._depth = 1;
         return;
       }
       this.back();
@@ -104,8 +121,19 @@ class Router {
     }
   }
 
-  _pushState(id) { try { history.pushState({ screen: id }, ''); } catch { /* ignore */ } }
+  _pushState(id) {
+    try { history.pushState({ screen: id }, ''); this._depth++; } catch { /* ignore */ }
+  }
   _replaceState(id) { try { history.replaceState({ screen: id }, ''); } catch { /* ignore */ } }
+
+  /** MOD-13 : ramène l'historique navigateur à « accueil au-dessus de l'entrée
+   *  absorbante » après un retour UI (bouton, abandon, résultat → accueil). */
+  _rewindToHome() {
+    if (this._depth <= 1 || this._rewinding) return;
+    const steps = this._depth - 1;
+    this._rewinding = true;
+    try { history.go(-steps); } catch { this._rewinding = false; }
+  }
 
   show(id, { transition = 'forward', replace = false, origin = null } = {}) {
     const target = this._el(id);
@@ -142,10 +170,15 @@ class Router {
       this._pushState(id);
     } else if (goingBack && id === 'home') {
       this._history = [];
-      this._replaceState(id);
+      // Sur l'entrée absorbante elle-même (profondeur 0) : on la conserve.
+      if (this._depth > 0) this._replaceState(id);
+      this._rewindToHome();
     } else if (goingBack || replace) {
       this._replaceState(id);
     }
+    // L'accueil est toujours posé AU-DESSUS de l'entrée absorbante : un back
+    // matériel sur l'accueil retombe sur elle et reste dans l'app.
+    if (id === 'home' && this._depth === 0) this._pushState(id);
 
     this._current = id;
     state.set({ currentScreen: id });
@@ -225,23 +258,40 @@ class Router {
         this._pushState(this._current);
       }
     } catch { /* ignore */ }
-    const leave = await confirmDialog({
-      title: 'Abandonner la session ?',
-      text: 'Ta session en cours et son replay ne seront pas conservés.',
-      confirmLabel: 'Abandonner'
-    });
-    this._confirmingAbandon = false;
-    if (!leave || !ACTIVE_SESSION.has(this._current)) {
-      // P1-05 fallback : si le push pré-confirm n'a pas pu resync (ou history toujours désync), tente forward
-      try {
-        if (typeof history !== 'undefined' && history.state?.screen !== this._current) {
-          try { history.forward(); } catch { this._pushState(this._current); }
-        }
-      } catch { /* ignore */ }
+    // MOD-13 : la session est gelée pendant la confirmation (timer, watchdog,
+    // enregistrement, compte à rebours) — chaque mode écoute `ori-session-hold`.
+    // Sans ce gel, le run continuait sous la boîte de dialogue et pouvait se
+    // terminer (ou le compte à rebours lancer le run) avant la réponse.
+    const hold = (held) => {
+      try { document.dispatchEvent(new CustomEvent('ori-session-hold', { detail: { held } })); } catch { /* ignore */ }
+    };
+    hold(true);
+    let leave = false;
+    try {
+      leave = await confirmDialog({
+        title: 'Abandonner la session ?',
+        text: 'Ta session en cours et son replay ne seront pas conservés.',
+        confirmLabel: 'Abandonner'
+      });
+    } finally {
+      this._confirmingAbandon = false;
+    }
+    // « Abandonner » est honoré tant que la session est active, même si l'écran
+    // a changé entre-temps (ex. countdown → run) : les hooks onBack de l'écran
+    // courant remettent l'état à neuf (et lèvent le gel).
+    if (leave && ACTIVE_SESSION.has(this._current)) {
+      this._cleanup(this._current);
+      this.show('home', { transition: 'back' });
       return;
     }
-    this._cleanup(this._current);
-    this.show('home', { transition: 'back' });
+    // Annulé (ou session déjà terminée entre-temps) : la session reprend.
+    hold(false);
+    // P1-05 fallback : si le push pré-confirm n'a pas pu resync (ou history toujours désync), tente forward
+    try {
+      if (typeof history !== 'undefined' && history.state?.screen !== this._current) {
+        try { history.forward(); } catch { this._pushState(this._current); }
+      }
+    } catch { /* ignore */ }
   }
 
   back() {

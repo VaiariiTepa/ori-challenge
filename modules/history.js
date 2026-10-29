@@ -194,8 +194,11 @@ function renderFilters() {
   if (!wrap) return;
   wrap.innerHTML = '';
   for (const f of ['all', 'challenge', 'fun', 'rythme']) {
+    const selected = currentFilter === f;
     const b = document.createElement('button');
-    b.className = 'pill' + (currentFilter === f ? ' selected' : '');
+    b.type = 'button';
+    b.className = 'pill' + (selected ? ' selected' : '');
+    b.setAttribute('aria-pressed', String(selected)); // UI-08
     b.textContent = f === 'all' ? 'Tous' : MODE_LABELS[f];
     b.addEventListener('click', () => {
       currentFilter = f;

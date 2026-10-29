@@ -6,8 +6,8 @@
 
 import { state, MODES } from './state.js';
 import { router } from './router.js';
-import { getSettings, getRecord, getHistory, getName, defaultMetricKey, requestPersistentStorage } from './storage.js';
-import { initChallenge, renderConfig } from './challenge.js';
+import { getSettings, getRecord, getHistory, getName, defaultMetricKey, metricKeyOf, requestPersistentStorage } from './storage.js';
+import { initChallenge, renderConfig, setChallengeConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig } from './fun.js';
 import { initViews, openStats, openHistory } from './views.js';
@@ -20,8 +20,12 @@ import { registerSW, listenInstallPrompt } from './pwa.js';
 import { streak, dayKeyTahiti, dancerPassport } from './stats.js';
 import { unlockAudio } from './audio.js';
 import { maybeEnableCameraDebug } from './camera-debug.js';
+import { DAILY_CONFIG, dailyTarget, isDailyDone, recommendModeId } from './session-logic.js';
 
 const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
+const VS_NAME_MAX = 24;        // SEC-14 : nom du challenger tronqué
+const VS_SCORE_MAX = 9999;     // borne d'un score de défi reçu par URL
+const VS_DURATIONS = [15, 30, 60];
 
 /* ---------- Rendu Home ---------- */
 
@@ -41,31 +45,39 @@ function renderPassport() {
   if (fillEl) fillEl.style.width = `${p.progressPct}%`;
 }
 
+/* MOD-15 : la bannière VS n'est affichée qu'UNE fois par chargement (renderHome
+   est rappelé à chaque retour à l'accueil) ; un `mode` inconnu invalide le
+   défi (on reste sur l'accueil) ; le nom est tronqué (SEC-14). */
+let _vsChecked = false;
 function checkVsUrlParams() {
+  if (_vsChecked) return;
+  _vsChecked = true;
   try {
     const params = new URLSearchParams(window.location.search);
-    const vsScore = Number(params.get('vs'));
-    if (vsScore > 0) {
-      const challengerName = params.get('name') || 'Un ami';
-      const mode = params.get('mode') || 'challenge';
-      const dur = Number(params.get('dur')) || 15;
+    const vsScore = Math.min(VS_SCORE_MAX, Math.round(Number(params.get('vs'))));
+    if (!(vsScore > 0)) return;
+    const mode = params.get('mode') || 'challenge';
+    if (!MODES[mode]) return; // mode inconnu → paramètre ignoré, accueil
+    const challengerName = (params.get('name') || 'Un ami').trim().slice(0, VS_NAME_MAX) || 'Un ami';
+    const durParam = Number(params.get('dur'));
+    const dur = VS_DURATIONS.includes(durParam) ? durParam : 15;
+    const unit = mode === 'fun' ? 'pts' : 'fa\'arapu';
 
-      const banner = document.getElementById('home-vs-banner');
-      const title = document.getElementById('vs-banner-title');
-      const sub = document.getElementById('vs-banner-sub');
-      const btn = document.getElementById('vs-banner-accept');
+    const banner = document.getElementById('home-vs-banner');
+    const title = document.getElementById('vs-banner-title');
+    const sub = document.getElementById('vs-banner-sub');
+    const btn = document.getElementById('vs-banner-accept');
 
-      if (banner && title && sub && btn) {
-        banner.classList.remove('hidden');
-        title.textContent = `⚔️ Défi de ${challengerName}`;
-        sub.textContent = `Objectif : ${vsScore} fa'arapu en ${dur}s !`;
+    if (banner && title && sub && btn) {
+      banner.classList.remove('hidden');
+      title.textContent = `⚔️ Défi de ${challengerName}`;
+      sub.textContent = `Objectif : ${vsScore} ${unit} en ${dur}s !`;
 
-        btn.onclick = () => {
-          banner.classList.add('hidden');
-          onSelectMode(mode);
-          showToast(`Défi lancé : bats les ${vsScore} fa'arapu de ${challengerName} ! 🔥`);
-        };
-      }
+      btn.onclick = () => {
+        banner.classList.add('hidden');
+        onSelectMode(mode);
+        showToast(`Défi lancé : bats les ${vsScore} ${unit} de ${challengerName} ! 🔥`);
+      };
     }
   } catch { /* URLSearchParams indisponible */ }
 }
@@ -114,29 +126,21 @@ function renderHome() {
   }
 }
 
-/* Seed déterministe par date (UTC) : le même défi toute la journée, stable
-   entre sessions/rechargements — pas un random re-généré à chaque rendu. */
-function dailySeed() {
-  const now = new Date();
-  const ymd = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}`;
-  let h = 0;
-  for (const ch of ymd) h = (h * 31 + ch.charCodeAt(0)) | 0;
-  return Math.abs(h);
-}
-
+/* MOD-07 : objectif déterministe calé sur le MÊME jour que la validation
+   (jour Tahiti, dayKeyTahiti) — avant, la cible changeait à minuit UTC
+   (14 h à Tahiti) alors que la réussite était comptée par jour Tahiti. */
 function renderDaily() {
   const title = document.getElementById('daily-title');
   const hint = document.getElementById('daily-hint');
   const badge = document.getElementById('daily-badge');
   if (!title || !hint) return;
 
-  const n = 20 + (dailySeed() % 41); // 20-60, stable par jour
+  const todayKey = dayKeyTahiti(new Date());
+  const n = dailyTarget(todayKey); // 20-60, stable par jour Tahiti
   title.textContent = `${n} en 15s`;
 
-  // Vérifie si le défi a été validé aujourd'hui
-  const todayKey = dayKeyTahiti(new Date());
-  const todaySessions = getHistory().filter((s) => s.date && dayKeyTahiti(s.date) === todayKey);
-  const isDoneToday = todaySessions.some((s) => (s.score || s.count || 0) >= n);
+  // Réussi seulement par un Challenge Sprint 15 s du jour (jamais des points Fun).
+  const isDoneToday = isDailyDone(getHistory(), { todayKey, target: n, dayKeyOf: dayKeyTahiti });
 
   if (isDoneToday) {
     if (badge) {
@@ -155,38 +159,10 @@ function renderDaily() {
 
 /* ---------- Mode "Pour toi" (DE-08) ---------- */
 
+/* MOD-18 : plus de comparaison d'unités hétérogènes (points Fun vs tours) —
+   chaque session est rapportée au record de SA métrique (session-logic). */
 function recommendedMode() {
-  const h = getHistory();
-  if (h.length === 0) return MODES.challenge;
-  const counts = { challenge: 0, fun: 0, rythme: 0 };
-  const records = { challenge: 0, fun: 0, rythme: 0 };
-  for (const s of h) {
-    if (counts[s.mode] !== undefined) counts[s.mode]++;
-    if (typeof s.score === 'number' && s.score > (records[s.mode] || 0)) records[s.mode] = s.score;
-  }
-  // Mode le plus utilisé
-  const mostUsed = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-  const ratioOf = (m) => (counts[m] > 0 ? records[m] / counts[m] : 0);
-  // Mode le plus faible (ratio record/sessions le plus bas)
-  let weakest = 'challenge';
-  let weakestRatio = Infinity;
-  // Mode le plus fort (ratio record/sessions le plus élevé)
-  let strongest = 'challenge';
-  let strongestRatio = -Infinity;
-  for (const m of ['challenge', 'fun', 'rythme']) {
-    const ratio = ratioOf(m);
-    if (counts[m] > 0 && ratio < weakestRatio) {
-      weakestRatio = ratio;
-      weakest = m;
-    }
-    if (counts[m] > 0 && ratio > strongestRatio) {
-      strongestRatio = ratio;
-      strongest = m;
-    }
-  }
-  // Coach : si ton mode préféré est déjà ton plus fort → pousse vers le plus faible.
-  // Sinon, recommande ton mode préféré.
-  return MODES[mostUsed === strongest ? weakest : mostUsed];
+  return MODES[recommendModeId(getHistory(), metricKeyOf)] || MODES.challenge;
 }
 
 let _forYouBound = false;
@@ -250,11 +226,12 @@ function bindActions() {
           break;
         }
         case 'daily':
-          // Défi du jour lançable : le CTA lance réellement le mode Challenge
-          // (config par défaut sprint/15s, cohérente avec « N en 15s ») au
-          // lieu de se contenter de re-randomiser un label + toast.
+          // Défi du jour lançable — MOD-07 : la config Sprint 15 s est imposée
+          // (cohérente avec « N en 15s » et avec la validation du défi), même si
+          // l'utilisateur avait choisi un autre tempo/une autre durée avant.
           renderDaily();
-          onSelectMode('challenge');
+          setChallengeConfig({ tempo: DAILY_CONFIG.tempo, duration: DAILY_CONFIG.duration });
+          onSelectMode(DAILY_CONFIG.mode);
           break;
         case 'start':
           onSelectMode('challenge');
@@ -329,7 +306,13 @@ function init() {
   }, { passive: true });
 
   document.addEventListener('ori-storage-error', (event) => {
-    if (event.detail?.kind === 'history') showToast('Score non sauvegardé : stockage local indisponible.');
+    const kind = event.detail?.kind;
+    // DAT-04 (I7) : quota localStorage atteint → message explicite et actionnable.
+    if (kind === 'history-quota') {
+      showToast('Stockage plein : la session n’a pas pu être enregistrée. Libère de l’espace (vidéos) dans les réglages.', 5000);
+    } else if (kind === 'history') {
+      showToast('Score non sauvegardé : stockage local indisponible.');
+    }
   });
 
   document.addEventListener('ori-route-changed', (event) => {

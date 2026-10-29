@@ -170,6 +170,7 @@ function selectPack(packId, clickRect = null) {
     grid.querySelectorAll('.pack-item').forEach((item) => {
       const isSelected = item.dataset.pack === packId;
       item.classList.toggle('selected', isSelected);
+      item.setAttribute('aria-pressed', String(isSelected)); // UI-08
       if (isSelected && clickRect) {
         item.style.transform = 'scale(1.12)';
         setTimeout(() => { item.style.transform = ''; }, 250);
@@ -194,9 +195,11 @@ function renderPackGrid() {
   for (const id of Object.keys(PACKS)) {
     const p = PACKS[id];
     const b = document.createElement('button');
+    b.type = 'button';
     b.className = 'pack-item' + (id === current ? ' selected' : '');
     b.dataset.pack = id;
     b.setAttribute('aria-label', p.label);
+    b.setAttribute('aria-pressed', String(id === current)); // UI-08
     b.innerHTML = `
       <span class="pack-preview" aria-hidden="true">${p.emojis.map((e, i) => `<span class="pack-pe${i === 0 ? ' lead' : ''}">${e}</span>`).join('')}</span>
       <span class="pack-label">${p.label}</span>

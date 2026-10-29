@@ -1,4 +1,8 @@
-/* Gestionnaire léger des dialogues et bottom sheets de l'application. */
+/* Gestionnaire léger des dialogues et bottom sheets de l'application.
+   MOD-16 : pile de modales. Ouvrir B au-dessus de A conserve A ; fermer B
+   restaure le piège de focus et le focus de A. Un seul écouteur clavier est
+   posé tant que la pile est non vide. Le focus de retour ne tombe jamais sur
+   un élément désactivé ou masqué (repli : conteneur d'écran, puis body). */
 
 const FOCUSABLE = [
   'a[href]', 'area[href]', 'button:not([disabled])', 'input:not([disabled])',
@@ -6,7 +10,12 @@ const FOCUSABLE = [
   '[contenteditable="true"]', '[tabindex]:not([tabindex="-1"])'
 ].join(',');
 
-let activeModal = null;
+/** Pile des modales ouvertes : { root, previous, onEscape } — sommet = dernier. */
+const stack = [];
+
+function top() {
+  return stack.length ? stack[stack.length - 1] : null;
+}
 
 function focusable(root) {
   return [...(root?.querySelectorAll(FOCUSABLE) || [])]
@@ -22,8 +31,25 @@ function focusInitial(root, initialFocus) {
   targetOrFirst.focus({ preventScroll: true });
 }
 
+/** Un élément peut-il recevoir le focus de retour ? (connecté, visible, actif) */
+function canRestoreFocus(el) {
+  if (!el || !el.isConnected || typeof el.focus !== 'function') return false;
+  if (el.getClientRects().length === 0) return false;
+  if (el.disabled || el.getAttribute?.('aria-disabled') === 'true') return false;
+  return true;
+}
+
+/** Repli quand l'élément d'origine n'est plus focalisable : son écran, sinon body. */
+function fallbackFocus(previous) {
+  const screen = previous?.closest?.('.screen');
+  const target = screen && screen.getClientRects().length > 0 ? screen : document.body;
+  if (!target) return;
+  if (target !== document.body && !target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1');
+  try { target.focus({ preventScroll: true }); } catch { /* ignore */ }
+}
+
 function onKeyDown(event) {
-  const modal = activeModal;
+  const modal = top();
   if (!modal) return;
   if (event.key === 'Escape') {
     event.preventDefault();
@@ -52,42 +78,58 @@ function onKeyDown(event) {
 
 function openModal(root, { initialFocus = null, onEscape = null } = {}) {
   if (!root) return;
-  if (activeModal?.root !== root) {
-    if (activeModal) closeModal(activeModal.root, { restore: false });
-    activeModal = {
-      root,
-      previous: document.activeElement,
-      onEscape
-    };
-    window.addEventListener('keydown', onKeyDown, true);
+  const index = stack.findIndex((entry) => entry.root === root);
+  if (index === stack.length - 1 && index >= 0) {
+    // Déjà au sommet : mise à jour du gestionnaire Échap seulement.
+    stack[index].onEscape = onEscape;
   } else {
-    activeModal.onEscape = onEscape;
+    let previous = document.activeElement;
+    if (index >= 0) {
+      // Déjà ouverte plus bas : on la remonte au sommet en gardant son focus d'origine.
+      previous = stack[index].previous;
+      stack.splice(index, 1);
+    }
+    if (stack.length === 0) window.addEventListener('keydown', onKeyDown, true);
+    stack.push({ root, previous, onEscape });
   }
   focusInitial(root, initialFocus);
 }
 
 function closeModal(root, { restore = true } = {}) {
-  if (!activeModal || activeModal.root !== root) return;
-  const previous = activeModal.previous;
-  activeModal = null;
-  window.removeEventListener('keydown', onKeyDown, true);
-  if (restore && previous?.isConnected && previous.getClientRects().length > 0) {
-    previous.focus({ preventScroll: true });
+  const index = stack.findIndex((entry) => entry.root === root);
+  if (index < 0) return;
+  const [entry] = stack.splice(index, 1);
+  const wasTop = index === stack.length; // après splice : l'entrée était au sommet
+  if (!wasTop) {
+    // Modale fermée SOUS une autre : la modale du dessus hérite de son focus
+    // d'origine si le sien vivait dans la modale fermée (sinon il serait perdu).
+    const above = stack[index];
+    if (above && (!above.previous || root.contains?.(above.previous))) above.previous = entry.previous;
+  }
+  if (stack.length === 0) window.removeEventListener('keydown', onKeyDown, true);
+  if (!wasTop || !restore) return;
+  if (canRestoreFocus(entry.previous)) {
+    entry.previous.focus({ preventScroll: true });
+  } else if (top()) {
+    focusInitial(top().root, null);
+  } else {
+    fallbackFocus(entry.previous);
   }
 }
 
 /** Y a-t-il un modal ouvert ? (le router l'utilise pour ne pas voler le focus) */
 function hasActiveModal() {
-  return activeModal !== null;
+  return stack.length > 0;
 }
 
-/** Ferme le modal actif s'il y en a un. Renvoie true si un modal a été fermé.
+/** Ferme le modal du sommet s'il y en a un. Renvoie true si un modal a été fermé.
  *  Utilisé par le back matériel (Android/iOS) : Back doit fermer l'overlay
  *  (onboarding, sheet packs, confirm) au lieu de naviguer derrière. */
 function closeActiveModal() {
-  if (!activeModal) return false;
-  if (activeModal.onEscape) activeModal.onEscape();
-  else closeModal(activeModal.root);
+  const modal = top();
+  if (!modal) return false;
+  if (modal.onEscape) modal.onEscape();
+  else closeModal(modal.root);
   return true;
 }
 
