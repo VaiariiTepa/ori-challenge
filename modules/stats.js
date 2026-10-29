@@ -5,7 +5,10 @@
    16 succès, export CSV.
    ============================================================ */
 
-import { getHistorySync, getRecord, defaultMetricKey } from './storage.js';
+import {
+  getHistorySync, getRecord, defaultMetricKey, metricKeyOf,
+  getProgress, mergeProgress, sessionXP
+} from './storage.js';
 
 const MODE_LABELS = {
   challenge: 'Ori Challenge',
@@ -87,8 +90,42 @@ let _now = null;
 function __setNow(isoStr) {
   _now = isoStr ? new Date(isoStr) : null;
 }
+/** DAT-16 : toujours une COPIE — les appelants peuvent la muter (setTime). */
 function now() {
-  return _now || new Date();
+  return _now ? new Date(_now.getTime()) : new Date();
+}
+
+let _tahitiTimeFmt = null;
+/** Heure HHMMSS dans le fuseau Pacific/Tahiti (repli UTC sans ICU). */
+function tahitiTimeKey(isoOrDate) {
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return '000000';
+  try {
+    if (!_tahitiTimeFmt) {
+      _tahitiTimeFmt = new Intl.DateTimeFormat('en-GB', {
+        timeZone: TAHITI_TZ, hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+      });
+    }
+    const p = {};
+    for (const part of _tahitiTimeFmt.formatToParts(d)) p[part.type] = part.value;
+    return `${p.hour}${p.minute}${p.second}`;
+  } catch {
+    return d.toISOString().slice(11, 19).replace(/:/g, '');
+  }
+}
+
+/**
+ * DAT-17 : nom de fichier d'export cohérent, daté en jour Tahiti :
+ * `ori-challenge-<type>-AAAA-MM-JJ[-HHMMSS].<ext>`.
+ */
+function exportFileName(kind, ext, { withTime = false, date = new Date() } = {}) {
+  const time = withTime ? `-${tahitiTimeKey(date)}` : '';
+  return `ori-challenge-${kind}-${dayKeyTahiti(date)}${time}.${ext}`;
+}
+
+/** Vrai si la session appartient à la clé composite (stockée ou dérivée). */
+function matchesKey(s, key) {
+  return s.metricKey === key || metricKeyOf(s) === key;
 }
 
 function records() {
@@ -108,32 +145,53 @@ function records() {
  *  Le pas est de 24 h exactes (ms) : insensible aux DST du fuseau local de l'appareil. */
 const DAY_MS = 86400000;
 function streak() {
-  const h = allSessions();
-  const days = new Set(h.map((s) => (s.date ? dayKeyTahiti(s.date) : null)).filter(Boolean));
-  if (days.size === 0) return 0;
-  let count = 0;
-  const d = now();
-  if (!days.has(dayKeyTahiti(d))) d.setTime(d.getTime() - DAY_MS);
-  while (days.has(dayKeyTahiti(d))) {
-    count++;
-    d.setTime(d.getTime() - DAY_MS);
+  const count = streakFrom(allSessions());
+  // DAT-02 : la série courante alimente la meilleure série persistée.
+  if (count > 0) {
+    try { if (count > getProgress().bestStreak) mergeProgress({ bestStreak: count }); } catch { /* lecture prioritaire */ }
   }
   return count;
 }
 
-function iso(d) {
-  return d.toISOString().slice(0, 10);
+/** Plus longue suite de jours Tahiti consécutifs présente dans l'historique. */
+function longestStreakFrom(all) {
+  const keys = [...new Set(all.map((s) => (s.date ? dayKeyTahiti(s.date) : null)).filter(Boolean))]
+    .map((k) => Date.parse(`${k}T00:00:00Z`))
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
+  let best = 0;
+  let run = 0;
+  let prev = null;
+  for (const t of keys) {
+    run = prev !== null && t - prev === DAY_MS ? run + 1 : 1;
+    if (run > best) best = run;
+    prev = t;
+  }
+  return best;
+}
+
+/** Meilleure série = max(persistée, recalculée) ; jamais de régression. */
+function bestStreak() {
+  const computed = Math.max(longestStreakFrom(allSessions()), streakFrom(allSessions()));
+  const persisted = getProgress().bestStreak;
+  if (computed > persisted) mergeProgress({ bestStreak: computed });
+  return Math.max(computed, persisted);
 }
 
 function totalTime() {
   return allSessions().reduce((s, x) => s + (x.duration || 0), 0);
 }
 
-function avgPerMode() {
+/**
+ * DAT-13 : moyenne par mode sur UNE clé composite (par défaut celle de la
+ * carte « Record » du mode) — jamais de moyenne entre unités incompatibles.
+ */
+function avgPerMode(keys = {}) {
   const h = allSessions();
   const res = {};
   for (const m of ['challenge', 'fun', 'rythme']) {
-    const list = h.filter((s) => s.mode === m);
+    const key = keys[m] || defaultMetricKey(m);
+    const list = h.filter((s) => s.mode === m && matchesKey(s, key));
     res[m] = list.length
       ? Math.round(list.reduce((s, x) => s + (x.score || 0), 0) / list.length * 10) / 10
       : 0;
@@ -141,9 +199,29 @@ function avgPerMode() {
   return res;
 }
 
-/** Courbe : score moyen par jour sur les n derniers jours (découpe Tahiti). */
-function progression(days) {
-  const h = allSessions();
+/** Clé composite la plus pratiquée (égalité : la plus récente). */
+function dominantMetricKey() {
+  const counts = new Map();
+  for (const s of allSessions()) {
+    const key = s.metricKey || metricKeyOf(s);
+    const entry = counts.get(key) || { n: 0, last: '' };
+    entry.n++;
+    if (String(s.date || '') > entry.last) entry.last = String(s.date || '');
+    counts.set(key, entry);
+  }
+  let best = null;
+  for (const [key, e] of counts) {
+    if (!best || e.n > best.n || (e.n === best.n && e.last > best.last)) best = { key, ...e };
+  }
+  return best ? best.key : null;
+}
+
+/**
+ * Courbe : score moyen par jour sur les n derniers jours (découpe Tahiti),
+ * filtré par clé composite (DAT-13) ; par défaut la clé la plus pratiquée.
+ */
+function progression(days, metricKey = dominantMetricKey()) {
+  const h = metricKey ? allSessions().filter((s) => matchesKey(s, metricKey)) : [];
   const today = now();
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
@@ -170,7 +248,7 @@ const ACHIEVEMENTS = [
   { id: 'pluie', icon: '🌧️', label: 'J’ai dansé sous la pluie', desc: 'Session un jour de pluie', mode: 'all', special: true, test: () => false /* météo — réservé à une future feature, exclu du total déblocable */ },
   { id: 'feu', icon: '🔥', label: 'Feu de camp', desc: '5 sessions en 5 jours (streak)', mode: 'all', test: (s, all) => streakFrom(all) >= 5 },
   { id: 'dimanche', icon: '☀️', label: 'Danseur du dimanche', desc: 'Session un dimanche', mode: 'all', test: (s) => s.date && tahitiWeekday(s.date) === 0 },
-  { id: 'matinal', icon: '🌙', label: 'Oiseau matinal', desc: 'Session avant 8h', mode: 'all', test: (s) => s.date && tahitiHour(s.date) < 8 },
+  { id: 'matinal', icon: '🌅', label: 'Oiseau matinal', desc: 'Session avant 8h', mode: 'all', test: (s) => s.date && tahitiHour(s.date) < 8 },
   { id: 'noceur', icon: '🌃', label: 'Noceur', desc: 'Session après minuit', mode: 'all', test: (s) => s.date && tahitiHour(s.date) < 4 },
   // NB : le champ `corrected` (correction manuelle du score) est mort — l'UI
   // « Correction ± » a été retirée (CODE-DOCUMENTATION-DELTA) et aucun code ne
@@ -178,7 +256,7 @@ const ACHIEVEMENTS = [
   // 3 sessions) : le succès est redéfini sur une métrique réelle, battre son
   // record — l'esprit « perfectionniste » (pousser sa perf) est conservé.
   { id: 'perfectionniste', icon: '✨', label: 'Perfectionniste', desc: 'Battre ton record 3 fois', mode: 'all', test: (s, all) => all.filter((x) => x.recordBreak).length >= 3 },
-  { id: 'exploreur', icon: '🗺️', label: 'Exploreur', desc: 'Essayer les 3 modes', mode: 'all', test: (s, all) => new Set(all.map((x) => x.mode)).size >= 3 },
+  { id: 'exploreur', icon: '🗺️', label: 'Explorateur', desc: 'Essayer les 3 modes', mode: 'all', test: (s, all) => new Set(all.map((x) => x.mode)).size >= 3 },
   { id: 'partageur', icon: '📤', label: 'Partageur', desc: 'Partager 3 sessions', mode: 'all', test: (s, all) => all.filter((x) => x.shared).length >= 3 },
   { id: 'roiFun', icon: '👑', label: 'Roi du Fun', desc: '500 points Fun en une session', mode: 'fun', test: (s) => s.mode === 'fun' && s.score >= 500 },
   { id: 'machineFun', icon: '🤩', label: 'Machine à Fun', desc: '1000 points Fun cumulés', mode: 'fun', test: (s, all) => all.filter((x) => x.mode === 'fun').reduce((a, b) => a + (b.pointsFun || 0), 0) >= 1000 },
@@ -196,16 +274,23 @@ function streakFrom(all) {
   return count;
 }
 
-/** Retourne les succès débloqués + progression % */
+/**
+ * Retourne les succès débloqués + progression %. DAT-03 : un succès débloqué
+ * est persisté (ids) et n'est jamais retiré, même si l'historique qui l'a
+ * prouvé est ensuite tronqué ou évincé.
+ */
 function achievements() {
   const all = allSessions();
   // Les succès « spéciaux » (ex. météo) ne comptent pas dans le total déblocable
   const real = ACHIEVEMENTS.filter((a) => !a.special);
+  const persisted = new Set(getProgress().achievements);
   const unlocked = [];
+  const fresh = [];
   for (const a of real) {
-    const ok = all.some((s) => a.test(s, all));
-    if (ok) unlocked.push(a);
+    if (persisted.has(a.id)) { unlocked.push(a); continue; }
+    if (all.some((s) => a.test(s, all))) { unlocked.push(a); fresh.push(a.id); }
   }
+  if (fresh.length) mergeProgress({ achievements: [...persisted, ...fresh] });
   return {
     unlocked,
     count: unlocked.length,
@@ -224,7 +309,8 @@ const LEVELS = [
 
 function masteryLevel() {
   const all = allSessions();
-  const sessions = all.length;
+  // DAT-02 : nombre de sessions non régressif (historique borné à 200).
+  const sessions = Math.max(all.length, getProgress().totalSessions);
   // Régularité moyenne calculée UNIQUEMENT sur les sessions qui la mesurent
   // réellement (Challenge/Rythmé). Fun stocke regularity: 0 (pas de métrique,
   // fun.js) — inclure ces sessions dans la moyenne bloquerait un joueur Fun
@@ -288,7 +374,7 @@ function downloadCSV() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `ori-challenge-stats-${iso(new Date())}.csv`;
+  a.download = exportFileName('stats', 'csv');
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -327,11 +413,9 @@ function arcadeRank(session = {}) {
 
 function dancerPassport() {
   const h = allSessions();
-  let totalXP = 0;
-  for (const s of h) {
-    const pts = s.mode === 'fun' ? Math.round((s.pointsFun || 0) / 2) : (s.score || 0);
-    totalXP += 50 + pts; // 50 XP de base par run + score
-  }
+  // 50 XP de base par run + score (sessionXP) ; DAT-02 : max(persistée, recalculée).
+  const recomputed = h.reduce((sum, s) => sum + sessionXP(s), 0);
+  const totalXP = Math.max(recomputed, getProgress().xp);
 
   let rank = 'Tāura (Initié)';
   let crown = '🥉';
@@ -363,8 +447,8 @@ function sessionsByMode(mode) {
 }
 
 export {
-  records, streak, totalTime, avgPerMode, progression,
+  records, streak, bestStreak, totalTime, avgPerMode, progression, dominantMetricKey,
   achievements, downloadCSV, sessionsByMode,
   MODE_LABELS, masteryLevel, arcadeRank, dancerPassport,
-  dayKeyTahiti, __setNow
+  dayKeyTahiti, exportFileName, __setNow
 };

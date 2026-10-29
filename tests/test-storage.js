@@ -23,62 +23,71 @@ globalThis.localStorage = {
   clear: () => { mem.clear(); }
 };
 
-/** Faux IndexedDB : open() async, transactions synchrones + microtasks. */
+/**
+ * Faux IndexedDB transactionnel : requêtes en microtâches, transaction
+ * terminée (complete) quand plus aucune requête n'est en attente — y compris
+ * en lecture seule, comme le vrai IndexedDB. Échec d'une requête → abort.
+ */
 function makeIDB({ failOpen = false, failClear = false, failPut = false } = {}) {
   const storeVideos = new Map();
   const storeHistory = new Map();
   const stores = { videos: storeVideos, history: storeHistory };
-  const makeTx = (db, storeName) => {
-    const tx = { error: null };
-    const data = stores[storeName];
-    tx.objectStore = () => ({
-      put: (rec) => {
-        if (failPut) {
-          tx.error = new Error('put failed');
-          queueMicrotask(() => tx.onerror && tx.onerror());
-        } else {
-          data.set(String(rec.id), rec);
-          queueMicrotask(() => tx.oncomplete && tx.oncomplete());
+  const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const makeTx = (names) => {
+    const list = Array.isArray(names) ? names : [names];
+    const snap = new Map(list.map((n) => [n, new Map(stores[n])]));
+    const tx = { error: null, oncomplete: null, onerror: null, onabort: null, done: false };
+    let timer = null;
+    const arm = () => { clearTimeout(timer); timer = setTimeout(() => { if (tx.done) return; tx.done = true; tx.oncomplete && tx.oncomplete(); }, 0); };
+    tx.abort = () => {
+      if (tx.done) return;
+      tx.done = true; clearTimeout(timer);
+      for (const [n, s] of snap) { stores[n].clear(); for (const [k, v] of s) stores[n].set(k, v); }
+      tx.error = tx.error || new Error('aborted');
+      queueMicrotask(() => tx.onabort && tx.onabort());
+    };
+    const req = (fn) => {
+      const r = { result: undefined, error: null, onsuccess: null, onerror: null };
+      arm();
+      queueMicrotask(() => {
+        if (tx.done) return;
+        try { r.result = fn(); r.onsuccess && r.onsuccess({ target: r }); }
+        catch (e) { r.error = e; tx.error = e; r.onerror && r.onerror({ target: r }); tx.onerror && tx.onerror(); tx.abort(); }
+        arm();
+      });
+      return r;
+    };
+    arm();
+    tx.objectStore = (name) => {
+      const data = stores[name];
+      return {
+        put: (rec) => req(() => { if (failPut) throw new Error('put failed'); data.set(String(rec.id), rec); return rec.id; }),
+        delete: (id) => req(() => { data.delete(String(id)); }),
+        clear: () => req(() => { if (failClear && name === 'videos') throw new Error('QuotaExceededError simulé'); data.clear(); }),
+        index: () => ({ getAllKeys: () => req(() => [...data.entries()].sort((a, b) => cmp(a[1].date, b[1].date)).map((e) => e[0])) }),
+        get: (id) => req(() => data.get(String(id))),
+        getAllKeys: () => req(() => [...data.keys()]),
+        getAll: () => req(() => [...data.values()]),
+        count: () => req(() => data.size),
+        openCursor: () => {
+          const entries = [...data.entries()];
+          let i = 0;
+          const r = { result: null, error: null, onsuccess: null, onerror: null };
+          const step = () => {
+            arm();
+            queueMicrotask(() => {
+              if (tx.done) return;
+              if (i < entries.length) { const [key, value] = entries[i++]; r.result = { key, value, continue: step }; }
+              else r.result = null;
+              r.onsuccess && r.onsuccess({ target: r });
+              arm();
+            });
+          };
+          step();
+          return r;
         }
-      },
-      delete: (id) => { data.delete(String(id)); queueMicrotask(() => tx.oncomplete && tx.oncomplete()); },
-      clear: () => {
-        if (failClear && storeName === 'videos') {
-          tx.error = new Error('QuotaExceededError simulé');
-          queueMicrotask(() => tx.onabort && tx.onabort());
-        } else {
-          data.clear();
-          queueMicrotask(() => tx.oncomplete && tx.oncomplete());
-        }
-      },
-      index: () => ({
-        getAllKeys: () => {
-          const req = { result: [...data.keys()], onsuccess: null, onerror: null };
-          queueMicrotask(() => req.onsuccess && req.onsuccess());
-          return req;
-        }
-      }),
-      get: (id) => {
-        const req = { result: data.get(String(id)), onsuccess: null, onerror: null };
-        queueMicrotask(() => req.onsuccess && req.onsuccess());
-        return req;
-      },
-      getAllKeys: () => {
-        const req = { result: [...data.keys()], onsuccess: null, onerror: null };
-        queueMicrotask(() => req.onsuccess && req.onsuccess());
-        return req;
-      },
-      getAll: () => {
-        const req = { result: [...data.values()], onsuccess: null };
-        queueMicrotask(() => req.onsuccess && req.onsuccess());
-        return req;
-      },
-      count: () => {
-        const req = { result: data.size, onsuccess: null, onerror: null };
-        queueMicrotask(() => req.onsuccess && req.onsuccess());
-        return req;
-      }
-    });
+      };
+    };
     return tx;
   };
   const db = {
@@ -86,10 +95,10 @@ function makeIDB({ failOpen = false, failClear = false, failPut = false } = {}) 
       contains: (name) => name === 'videos' || name === 'history'
     },
     close: () => {},
-    transaction: (name, mode) => makeTx(db, name)
+    transaction: (name) => makeTx(name)
   };
   globalThis.indexedDB = {
-    open: (name, version) => {
+    open: () => {
       const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, transaction: null };
       Promise.resolve().then(() => {
         if (failOpen) {
@@ -97,7 +106,7 @@ function makeIDB({ failOpen = false, failClear = false, failPut = false } = {}) 
           if (req.onerror) req.onerror();
         } else {
           req.result = db;
-          req.transaction = { objectStore: () => makeTx(db, 'history') };
+          req.transaction = makeTx(['history', 'videos']);
           if (req.onupgradeneeded) req.onupgradeneeded({ oldVersion: 1 });
           if (req.onsuccess) req.onsuccess();
         }
@@ -140,14 +149,15 @@ console.log('Test storage — purge globale (P0 §5.10) + IndexedDB history + du
   await saveSession({ id: 'export-1', mode: 'challenge', score: 12 });
   const payload = await exportStatsPayload();
   assert('export stats JSON versionné', payload.format === 'ori-challenge-stats' && payload.history.length === 1);
-  const res = await importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4, metricKey: 'challenge:sprint:15000:standard:count', shared: 'oui' }] });
+  // Lot E (DAT-12) : format/version et date valide désormais exigés à l'import.
+  const res = await importStatsPayload({ ...payload, history: [{ mode: 'fun', score: 4, date: '2026-08-01T10:00:00.000Z', metricKey: 'challenge:sprint:15000:standard:count', shared: 'oui' }] });
   assert('import stats valide (remplacement)', res?.ok === true && res?.replaced === 1 && (await getHistory()).length === 1);
   assert('metricKey recalculée, pas celle du fichier', (await getHistory())[0].metricKey === 'fun:30000:points');
   assert('booléen partage normalisé (string → false)', (await getHistory())[0].shared === false);
-  const mergeRes = await importStatsPayload({ history: [{ mode: 'rythme', score: 8 }] }, { merge: true });
-  assert('import stats fusion (merge) sans éviction', mergeRes === true && (await getHistory()).length === 2 && (await getHistory())[1].mode === 'rythme');
+  const mergeRes = await importStatsPayload({ format: 'ori-challenge-stats', version: 2, history: [{ mode: 'rythme', score: 8, date: '2026-08-02T10:00:00.000Z' }] }, { merge: true });
+  assert('import stats fusion (merge) sans éviction', mergeRes?.ok === true && mergeRes.merged === true && (await getHistory()).length === 2 && (await getHistory())[1].mode === 'rythme');
   let invalid = null;
-  try { await importStatsPayload({ history: [{ mode: 'unknown', score: 2 }] }); } catch (error) { invalid = error.message; }
+  try { await importStatsPayload({ format: 'ori-challenge-stats', version: 2, history: [{ mode: 'unknown', score: 2, date: '2026-08-01T10:00:00.000Z' }] }); } catch (error) { invalid = error.message; }
   assert('import stats invalide rejeté', !!invalid);
   await clearHistory();
   _resetDBForTests();
@@ -160,8 +170,9 @@ console.log('Test storage — purge globale (P0 §5.10) + IndexedDB history + du
   for (let i = 1; i <= 6; i++) await saveVideo(`v${i}`, new Blob(), { mode: 'challenge' });
   let all = await listVideos();
   const usage = await getVideoStorageUsage();
-  assert('usage vidéo comptabilisé', usage.count === 6 && usage.bytes >= 0, JSON.stringify(usage));
-  assert('6 vidéos sauvegardées', all.length === 6, `len=${all.length}`);
+  // Lot E (DAT-14) : la borne de 5 vidéos est appliquée dès l'écriture.
+  assert('usage vidéo comptabilisé', usage.count === 5 && usage.bytes >= 0, JSON.stringify(usage));
+  assert('6e vidéo : borne de 5 appliquée à l\'écriture (v1 retirée)', all.length === 5 && !all.some((v) => v.id === 'v1'), `len=${all.length}`);
   await trimVideos(5);
   all = await listVideos();
   assert('trimVideos(5) garde 5', all.length === 5, `len=${all.length}`);
@@ -253,6 +264,9 @@ console.log('Test storage — purge globale (P0 §5.10) + IndexedDB history + du
   const e1 = await getStorageEstimate();
   assert('persist sans navigator.storage → false', p1 === false);
   assert('estimate sans navigator.storage → null', e1 === null);
+  // Lot E (DAT-22) : la demande est idempotente (mise en cache par page) —
+  // chaque scénario simule donc un nouveau chargement de page.
+  _resetDBForTests();
   setStorage({
     persist: async () => true,
     estimate: async () => ({ usage: 12345, quota: 1000000 })
@@ -261,6 +275,7 @@ console.log('Test storage — purge globale (P0 §5.10) + IndexedDB history + du
   const e2 = await getStorageEstimate();
   assert('persist accepté → true', p2 === true);
   assert('estimate → usage/quota', e2.usage === 12345 && e2.quota === 1000000, JSON.stringify(e2));
+  _resetDBForTests();
   setStorage({
     persist: async () => { throw new Error('denied'); },
     estimate: async () => null

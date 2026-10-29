@@ -9,14 +9,16 @@
 import { router } from './router.js';
 import { state } from './state.js';
 import {
-  getSettings, saveSettings,
+  getSettings, trySaveSettings,
   getCalibration, clearCalibration,
   getName, setName,
   getHistory,
   clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
   getStorageEstimate,
-  exportStatsPayload, importStatsPayload, purgeAllData
+  exportStatsPayload, importStatsPayload, readStatsFile, purgeAllData, KEYS
 } from './storage.js';
+import { exportFileName } from './stats.js';
+import { copyText } from './share.js';
 import { updatePackTriggers } from './packs.js';
 import { showOnboarding } from './onboarding.js';
 import { showToast } from './toast.js';
@@ -33,6 +35,19 @@ const PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
 
 // Source de vérité : package.json (build.js l'injecte aussi dans index.html via __APP_VERSION__).
 const VERSION = '0.3.0';
+
+const NAME_MAX_LENGTH = 24; // DAT-23 : même borne que storage.setName
+const EXPORT_URL_REVOKE_MS = 15000;
+
+/**
+ * DAT-10 : persiste un réglage et signale l'échec (stockage plein ou
+ * indisponible) au lieu de l'ignorer. Renvoie les réglages fusionnés.
+ */
+function saveSettings(patch) {
+  const { ok, settings } = trySaveSettings(patch);
+  if (!ok) showToast('Réglage appliqué mais non enregistré : stockage indisponible.');
+  return settings;
+}
 
 /* ---------- Rendu ---------- */
 
@@ -156,9 +171,9 @@ async function downloadStats() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `ori-challenge-stats-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = exportFileName('stats', 'json');
   a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_REVOKE_MS);
 }
 
 function bindToggle(id, apply) {
@@ -185,10 +200,30 @@ function renderHttpsGuide() {
     el.innerHTML = `
       <span class="https-warn">⚠️ Caméra et audio nécessitent HTTPS</span>
       <button class="btn-secondary https-copy" id="set-https-copy">Copier le lien</button>`;
-    $('#set-https-copy')?.addEventListener('click', () => {
-      navigator.clipboard?.writeText(location.href).catch(() => {});
+    $('#set-https-copy')?.addEventListener('click', async () => {
+      // SEC-09 : Clipboard API → repli execCommand → lien affiché sélectionnable.
+      const res = await copyText(location.href);
+      if (res.ok) { showToast('Lien copié'); return; }
+      showSelectableLink(el, location.href);
+      showToast('Copie impossible : sélectionne le lien affiché pour le copier.');
     });
   }
+}
+
+/** Affiche le lien dans un champ en lecture seule, déjà sélectionné. */
+function showSelectableLink(container, href) {
+  let input = container.querySelector('.https-link');
+  if (!input) {
+    input = document.createElement('input');
+    input.type = 'text';
+    input.readOnly = true;
+    input.className = 'settings-input https-link';
+    input.setAttribute('aria-label', 'Lien de l’application');
+    container.appendChild(input);
+  }
+  input.value = href; // propriété value : aucune interprétation HTML
+  input.focus();
+  input.select();
 }
 
 /* ---------- Init ---------- */
@@ -252,10 +287,19 @@ function initSettings() {
     setRange('set-effects-volume', value);
   });
 
-  // Nom du danseur
-  $('#set-name')?.addEventListener('change', (e) => {
+  // Nom du danseur (DAT-23 : borné à 24 caractères, valeur réellement stockée réaffichée)
+  const nameInput = $('#set-name');
+  if (nameInput) nameInput.maxLength = NAME_MAX_LENGTH;
+  nameInput?.addEventListener('change', (e) => {
     const name = (e.target.value || '').trim();
-    if (name) setName(name);
+    if (name && !setName(name)) showToast('Nom non enregistré : stockage indisponible.');
+    e.target.value = getName();
+  });
+
+  // DAT-21 : réglages modifiés dans un autre onglet → thème/palette resynchronisés.
+  document.addEventListener('ori-data-changed', (event) => {
+    const key = event.detail?.key;
+    if (key === KEYS.settings || key === null) applySettingsEffects();
   });
 
   // Calibration : re-calibrer (retour au flux Challenge) + reset
@@ -353,7 +397,8 @@ function initSettings() {
     const button = $('#set-import-stats');
     if (button) button.disabled = true;
     try {
-      const payload = JSON.parse(await file.text());
+      // DAT-12 / SEC-10 : taille contrôlée avant lecture, JSON validé.
+      const payload = await readStatsFile(file);
       // Import FUSION par défaut (non destructif). On ne remplace
       // l'historique existant que sur confirmation explicite, comme pour
       // « Vider l'historique » — cohérence avec la politique destructive.
@@ -368,10 +413,10 @@ function initSettings() {
         // confirmDialog résout true (bouton « Remplacer ») ou false (annuler → fusion).
         merge = !replace;
       }
+      // Erreurs réelles (format, version, quota…) remontées telles quelles.
       const result = await importStatsPayload(payload, { merge });
-      if (!result) throw new Error('Le stockage est plein ou indisponible.');
       showToast(merge
-        ? 'Statistiques importées (fusion)'
+        ? `Statistiques importées (fusion : ${result.imported ?? 0} nouvelle(s) session(s))`
         : `Historique remplacé (${result.replaced ?? 0} session(s) évincée(s))`);
       renderSettings();
     } catch (error) {
