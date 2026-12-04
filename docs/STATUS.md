@@ -107,25 +107,43 @@ profil pour appliquer cette migration.
 
 ### Exécution du 3 décembre 2026
 
-Code vérifié : [`f83cba6`](https://github.com/VaiariiTepa/ori-challenge/commit/f83cba6746bad47ef838a171969da8d43ca86f39),
-arbre Git `c8affe1a65ce07ff4fd910fb61944015a15ce355`, identique aux sources
-locales exécutées. Environnement : Node.js **24.22.3**, Python **3.12.16**.
+Code vérifié : [`d0b7f8a`](https://github.com/VaiariiTepa/ori-challenge/commit/d0b7f8ae544b4f6746abdcf15ba9dddaa1018bf7),
+arbre Git `47ee81f6f68ff6c796e33b4b942f0a91c86144ef`, identique au snapshot
+local `9da1e5f` des scénarios navigateur. Le build applicatif est
+`ori-challenge-ve56e53564c`. Environnement de validation : Node.js **20.20.2**,
+Python **3.12.16**, Playwright **1.62.0**, Chrome for Testing headless **158.0.8127.107**
+sous Linux. Le navigateur est fourni explicitement via `ORI_CHROMIUM_EXECUTABLE` ;
+aucun cache Playwright n’a été renommé pour simuler une installation.
+La dépendance de développement est alignée sur la version Playwright exécutée.
+Le job GitHub installera son Chromium associé ; cette exécution distante reste
+à confirmer après déblocage du compte.
 
 | Contrôle exécuté | Résultat |
 |---|---|
-| `npm run test:ci` | Code de sortie 0 |
+| `npm run test:ci` sous Node 20 | Code de sortie 0 |
 | Cohérence des fichiers générés | Réussie ; 64 ressources du shell, 7 CSS regroupées |
 | Syntaxe JavaScript | 43 modules, aucune erreur |
-| Tests Node | 56 suites, 1 489 assertions réussies, aucun échec |
+| Tests Node | 56 suites, 1 502 assertions réussies, aucun échec |
 | Scripts Python statiques | 4 réussis, aucun échec, aucun scénario sauté |
+| Socle Chromium sous `/ori-challenge/` | 8 scénarios réussis, aucun échec, aucun scénario sauté |
+| Suite Chromium complète à la racine | 23 scénarios réussis, aucun échec, aucun scénario sauté |
+| Accessibilité dans Chromium | Contrôle tactile et axe A/AA réussis sur les 8 écrans du scénario ; noms accessibles et zoom vérifiés |
+| Ressources après 10 cycles complets | Aucun RAF, VFC, timer de session, URL objet, track caméra ou source audio résiduel |
 | Liens relatifs des 7 documents courants | Aucune cible manquante |
 
-Le [premier lancement GitHub Actions](https://github.com/VaiariiTepa/ori-challenge/actions/runs/47273026318)
+Les assertions navigateur portent sur le vrai DOM, les réglages effectifs, les
+imports, les modales, les replays et le stockage du navigateur. Le test hors ligne
+charge réellement les fichiers WASM et le modèle local après coupure réseau du
+contexte Chromium. Les parcours de danse et certains tests de performance utilisent
+une caméra et/ou des inférences contrôlées : ils ne mesurent pas la précision ou
+la performance physique de MediaPipe sur un téléphone.
+
+Le [lancement GitHub Actions de ce code](https://github.com/VaiariiTepa/ori-challenge/actions/runs/47275333033)
 a été refusé par l’infrastructure avant toute étape de job : blocage du compte
-signalé par GitHub. Il ne fournit donc aucune validation de Node.js 20 ou de
-Chromium. Les scénarios navigateur restent **non validés** tant qu’une exécution
-réelle réussie n’est pas attachée au code concerné. Un workflow configuré et des
-tests présents dans le dépôt ne remplacent pas leur exécution.
+signalé par GitHub. **Les résultats ci-dessus sont des exécutions locales**, pas
+des jobs GitHub annoncés réussis. Après résolution du blocage de compte, relancer
+les vérifications sur la PR ; aucune exigence de test n’a été désactivée pour
+masquer ce blocage.
 
 ### Commandes et couverture
 
