@@ -4,7 +4,7 @@ import { createDOM } from './helpers/mini-dom.js';
 import { metricKeyOf, defaultMetricKey } from '../modules/storage.js';
 import { formatScore, scoreUnit } from '../modules/vs-challenge.js';
 import { renderChoicePills, rememberControlFocus } from '../modules/ui-controls.js';
-import { COUNTING_METRIC_VERSION } from '../modules/measurement-version.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from '../modules/measurement-version.js';
 
 let passed = 0;
 const check = (label, fn) => { fn(); passed++; console.log(`  ✓ ${label}`); };
@@ -15,7 +15,8 @@ const sessions = [
   make('peak1', 3.7, { tempo: 'cadence', duration: 30000, metric: 'peak' }), make('peak2', 3.8, { tempo: 'cadence', duration: 30000, metric: 'peak' }),
   make('fun1', 200, { mode: 'fun', metric: 'fun', duration: 30000, boostMultiplier: 1, metricVersion: 1 }),
   make('fun2', 500, { mode: 'fun', metric: 'fun', duration: 30000, boostMultiplier: 2, metricVersion: 1 }),
-  make('fun-old', 800, { mode: 'fun', metric: 'fun', duration: 30000, metricVersion: 1 })
+  make('fun-old', 800, { mode: 'fun', metric: 'fun', duration: 30000, metricVersion: 1 }),
+  make('fun-v2', 300, { mode: 'fun', metric: 'fun', duration: 30000, boostMultiplier: 2, metricVersion: FUN_METRIC_VERSION })
 ];
 const progress = { totalDuration: 9990000, totalSessions: 220, achievements: [], bestStreak: 0, xp: 0 };
 const stats = moduleContext(new URL('../modules/stats.js', import.meta.url), {
@@ -27,8 +28,8 @@ const choices = stats.metricChoices();
 const count = choices.find((item) => item.version === 2 && item.metric === 'count');
 const peak = choices.find((item) => item.metric === 'peak');
 check('séries distinctes par unité, version et boost connu/inconnu', () => {
-  assert.equal(choices.length, 6);
-  assert.equal(new Set(choices.map((item) => item.id)).size, 6);
+  assert.equal(choices.length, 7);
+  assert.equal(new Set(choices.map((item) => item.id)).size, 7);
   assert.match(count.label, /Sprint.*15 s.*fa’arapu.*v2/);
   assert.match(peak.label, /Cadence max.*tours\/s.*v2/);
   assert.ok(choices.some((item) => item.label.includes('boost non enregistré')));
@@ -44,9 +45,11 @@ check('versions anciennes et tentatives écourtées exclues ; décimales conserv
   assert.equal(stats.progression(7, peak.key, 2).at(-1).score, 3.75);
 });
 check('multiplicateurs Fun non mélangés', () => {
-  const fun = choices.find((item) => item.boostMultiplier === 2);
+  const fun = choices.find((item) => item.boostMultiplier === 2 && item.version === 1);
   assert.equal(stats.progression(7, fun.key, 1, 2).at(-1).score, 500);
   assert.equal(stats.progression(7, fun.key, 1, null).at(-1).score, 800);
+  const currentFun = choices.find((item) => item.boostMultiplier === 2 && item.version === FUN_METRIC_VERSION);
+  assert.equal(stats.progression(7, currentFun.key, FUN_METRIC_VERSION, 2).at(-1).score, 300);
 });
 check('temps cumulé utilise la progression conservée au-delà de 200 sessions', () => assert.equal(stats.totalTime(), 9990000));
 check('jour Tahiti : délai exact de part et d’autre de minuit', () => {
@@ -74,7 +77,7 @@ const views = moduleContext(new URL('../modules/views.js', import.meta.url), {
   getComputedStyle: () => ({ paddingLeft: '0', paddingRight: '0', getPropertyValue: () => '' }),
   metricChoices: stats.metricChoices, progression: stats.progression, achievements: stats.achievements,
   formatScore, renderChoicePills, rememberControlFocus, router: { current: 'stats' }, getHistory: () => sessions,
-  getProgress: () => progress, COUNTING_METRIC_VERSION,
+  getProgress: () => progress, COUNTING_METRIC_VERSION, FUN_METRIC_VERSION,
   records: () => ({ challenge: 20, rythme: 0, fun: 0 }), streak: () => 1,
   totalTime: stats.totalTime, avgPerMode: () => ({ challenge: 10 }),
   masteryLevel: () => ({ level: { icon: '🌱', label: 'Découverte' }, progress: 10 })
@@ -110,6 +113,7 @@ check('profil avec détails : temps cumulé et progression restent visibles', ()
   assert.equal(screen.classList.contains('stats-is-empty'), false);
   assert.equal(emptyState.classList.contains('hidden'), true);
   assert.match(overview.innerHTML, /Temps dansé cumulé[\s\S]*166min 30s/);
+  assert.match(overview.innerHTML, /Record Fun · 30 s · v2/);
 });
 check('suppression individuelle des derniers détails conserve les cartes et le minimum connu', () => {
   sessions.length = 0;

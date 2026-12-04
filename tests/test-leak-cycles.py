@@ -4,7 +4,7 @@ Objectif : après 10 cycles complets de navigation (config → calibration →
 countdown → run → stop → result → home, pour les 3 modes), ZÉRO ressource
 orpheline :
   - RAF / VFC (requestAnimationFrame / requestVideoFrameCallback) actifs ;
-  - timers (setTimeout / setInterval) pendants ;
+  - timers (setTimeout / setInterval) de session pendants ;
   - Object URL créées non révoquées ;
   - tracks caméra 'live' (stream jamais fermé) ;
   - sources audio AudioBufferSourceNode démarrées jamais stoppées.
@@ -12,6 +12,10 @@ orpheline :
 Méthode : un init script patche ces API AVANT le chargement de l'app (sans
 modifier le code réel) et expose window.__leak.snapshot(). Après chaque retour
 home + stabilisation, on vérifie que tous les compteurs retombent à 0.
+Le socle de repos est capturé AVANT la première session : seul le timeout
+refreshDay de main.js (défi quotidien à minuit Tahiti) est admis, par identité
+de callback et provenance observées. Aucun nouveau timer ni croissance du
+socle n'est autorisé ; RAF, VFC, URL, caméra et audio restent tous à zéro.
 Toute erreur console fait échouer le test (critère 13).
 
 Note design : le singleton AudioContext est LAZY et réutilisé par design
@@ -26,6 +30,7 @@ import time
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 # URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
@@ -60,20 +65,44 @@ window.__oriFakeDetect = (t) => {
 # Instrumentation des fuites — s'exécute AVANT tout script de l'app.
 LEAK_PATCH = r'''
 (() => {
-  const raf = new Set(), timers = new Set(), urls = new Set();
+  const raf = new Set(), timers = new Map(), urls = new Set();
   const vfc = new Set(), streams = [], audioSrc = new Set();
+  const baselineTimers = new Map();
+  let baselineTimerCount = 0;
+  const extraTimers = () => {
+    let rest = 0, extra = 0;
+    for (const timer of timers.values()) {
+      if (baselineTimers.get(timer.fn) === timer.kind) rest++;
+      else extra++;
+    }
+    return extra + Math.max(0, rest - baselineTimerCount);
+  };
+  const timerDetails = () => [...timers.values()].map(({ kind, ms, fn, stack }) =>
+    ({ kind, ms, callback: fn.name || '(anonyme)', stack }));
+  const knownRest = () => timers.size === 1 && [...timers.values()].every((timer) =>
+    timer.kind === 'timeout' && timer.fn.name === 'refreshDay'
+    && timer.stack.includes('/modules/main.js:'));
   window.__leak = {
     snapshot: () => ({
       raf: raf.size,
       vfc: vfc.size,
-      timers: timers.size,
+      timers: extraTimers(),
       urls: urls.size,
       tracks: streams.reduce((n, s) => {
         try { return n + s.getTracks().filter(t => t.readyState === 'live').length; }
         catch { return n; }
       }, 0),
       audioSrc: audioSrc.size
-    })
+    }),
+    timerDetails,
+    baselineReady: () => knownRest() && Object.entries(window.__leak.snapshot())
+      .every(([key, value]) => key === 'timers' || value === 0),
+    captureBaseline: () => {
+      if (!window.__leak.baselineReady()) throw new Error('Socle de repos inattendu');
+      for (const timer of timers.values()) baselineTimers.set(timer.fn, timer.kind);
+      baselineTimerCount = timers.size;
+      return timerDetails();
+    }
   };
   const _raf = window.requestAnimationFrame.bind(window);
   const _caf = window.cancelAnimationFrame.bind(window);
@@ -88,10 +117,15 @@ LEAK_PATCH = r'''
   const _ct = window.clearTimeout.bind(window);
   const _ci = window.clearInterval.bind(window);
   window.setTimeout = (fn, ms, ...a) => {
-    const id = _st(() => { timers.delete(id); fn(); }, ms, ...a);
-    timers.add(id); return id;
+    const stack = new Error().stack || '';
+    const id = _st(() => { timers.delete(id); fn(...a); }, ms);
+    timers.set(id, { fn, ms, kind: 'timeout', stack }); return id;
   };
-  window.setInterval = (fn, ms, ...a) => { const id = _si(fn, ms, ...a); timers.add(id); return id; };
+  window.setInterval = (fn, ms, ...a) => {
+    const id = _si(fn, ms, ...a);
+    timers.set(id, { fn, ms, kind: 'interval', stack: new Error().stack || '' });
+    return id;
+  };
   window.clearTimeout = (id) => { timers.delete(id); return _ct(id); };
   window.clearInterval = (id) => { timers.delete(id); return _ci(id); };
 
@@ -206,7 +240,7 @@ def leak_snapshot(page):
 
 
 def wait_clean(page, label, timeout_s=8):
-    """Attend que TOUS les compteurs de fuite retombent à 0."""
+    """Zéro ressource de session, sans croissance du socle identifié au boot."""
     deadline = time.time() + timeout_s
     last = None
     while time.time() < deadline:
@@ -260,7 +294,7 @@ def run_cycle(page, mode, full_run):
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
+        browser = launch_chromium(p, args=FAKE_CAMERA)
         ctx = browser.new_context(viewport={'width': 390, 'height': 844})
         page = ctx.new_page()
         page.set_default_timeout(5000)
@@ -291,6 +325,25 @@ def run():
         if PATCH_FAILED:
             step('patchs modes.js appliqués', False, str(PATCH_FAILED))
 
+        page.wait_for_function('window.__leak.baselineReady()', timeout=8000)
+        baseline = page.evaluate('window.__leak.captureBaseline()')
+        step('socle identifié avant session : timer quotidien de main.js',
+             len(baseline) == 1 and baseline[0]['callback'] == 'refreshDay',
+             str(baseline))
+        # Contrôles négatifs : un timeout ou intervalle supplémentaire doit
+        # toujours être signalé même si le timer quotidien est déjà présent.
+        probe = page.evaluate('''() => {
+          const timeout = setTimeout(() => {}, 60000);
+          const withTimeout = window.__leak.snapshot().timers;
+          clearTimeout(timeout);
+          const interval = setInterval(() => {}, 60000);
+          const withInterval = window.__leak.snapshot().timers;
+          clearInterval(interval);
+          return { withTimeout, withInterval, clean: window.__leak.snapshot().timers };
+        }''')
+        step('contrôle anti-faux vert : timeout/intervalle supplémentaires détectés',
+             probe == {'withTimeout': 1, 'withInterval': 1, 'clean': 0}, str(probe))
+
         # --- 10 cycles : 3× challenge, 4× fun (dont audio), 3× rythme (audio) ---
         plan = ['challenge', 'fun', 'rythme'] * 3 + ['fun']
         all_ok = True
@@ -300,6 +353,7 @@ def run():
             if not ok:
                 # Diagnostic complet pour aider à la correction
                 print('    snapshot:', leak_snapshot(page))
+                print('    timers:', page.evaluate('window.__leak.timerDetails()'))
 
         # Un dernier tour sur home pour la stabilisation finale
         ok, snap = wait_clean(page, 'final', timeout_s=6)

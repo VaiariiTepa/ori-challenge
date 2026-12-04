@@ -1,6 +1,6 @@
 /* Défis amicaux : contrat versionné, validation et comparaison à règles égales.
    Le score est déclaré par l'expéditeur ; ce lien n'est pas une certification. */
-import { COUNTING_METRIC_VERSION } from './measurement-version.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from './measurement-version.js';
 
 export const CHALLENGE_LINK_VERSION = 1;
 const DURATIONS = [15000, 30000, 60000];
@@ -13,7 +13,7 @@ const SPEED_LABELS = { standard: 'Standard', rapide: 'Rapide', turbo: 'Très rap
 let activeChallenge = null;
 
 export function metricVersionForMode(mode) {
-  return mode === 'fun' ? 1 : COUNTING_METRIC_VERSION;
+  return mode === 'fun' ? FUN_METRIC_VERSION : COUNTING_METRIC_VERSION;
 }
 
 export function scoreUnit(metric) {

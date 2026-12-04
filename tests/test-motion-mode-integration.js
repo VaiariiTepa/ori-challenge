@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { register } from 'node:module';
 let now = 1000;
 Object.defineProperty(globalThis, 'performance', { configurable: true, value: { now: () => now } });
+Date.now = () => 1_000_000 + now;
 const listeners = {};
 globalThis.document = { createElement: () => ({}), querySelector: () => null, querySelectorAll: () => [], addEventListener(type, fn) { (listeners[type] ||= []).push(fn); } };
 globalThis.localStorage = { getItem: (key) => key === 'ori-settings' ? '{"sound":false}' : null };
@@ -131,6 +132,28 @@ for (const reason of ['missing', 'low-visibility', 'long-gap']) {
 check('timestamp du Worker : détecteur Fun utilise la frame source', () => {
   tick(fun.tickFun, 13000, pose(.25), 12920);
   assert.equal(fun.fun.prevT, 12920);
+});
+check('types Fun stabilisés : une pose fraîche sans déplacement ne rapporte rien', () => {
+  now = 14000; fun.startFunRun();
+  tick(fun.tickFun, 14000, pose());
+  tick(fun.tickFun, 14100, pose(.12));
+  assert.ok(fun.fun.points > 0 && fun.fun.activeTypes.size > 0);
+  const before = fun.fun.points;
+  // Reprendre les coordonnées filtrées donne exactement la même pose à la
+  // prochaine mesure : les types précédents restent actifs, la vitesse est 0.
+  const stationary = structuredClone(fun.fun.prevLm);
+  tick(fun.tickFun, 14300, stationary);
+  assert.ok(fun.fun.activeTypes.size > 0, 'la mémoire des types est encore active');
+  assert.equal(fun.fun.points, before);
+});
+check('types Fun stabilisés : pose en cache et disparition ne prolongent pas les points', () => {
+  const before = fun.fun.points;
+  tick(fun.tickFun, 14400, pose(.3), 14100, true);
+  assert.equal(fun.fun.points, before);
+  tick(fun.tickFun, 14450, null);
+  assert.equal(fun.fun.activeTypes.size, 0);
+  tick(fun.tickFun, 14500, pose(.3));
+  assert.equal(fun.fun.points, before);
 });
 const resumed = (delta) => (listeners['ori-visibility-resumed'] || []).forEach((listener) => listener({ detail: { delta, reason: 'confirmation' } }));
 check('reprise commune : horloge du vrai mode Rythmé et du compteur décalées ensemble', () => {

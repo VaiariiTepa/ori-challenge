@@ -74,6 +74,11 @@ hors ligne du moteur. La CI exécute le socle à la racine et sous `/ori-challen
 Sur une pull request ou un lancement manuel, un job exécute aussi la suite étendue.
 Un parcours sauté est une validation incomplète, jamais un test passé.
 
+Si Chromium est déjà disponible hors du cache Playwright, définir
+`ORI_CHROMIUM_EXECUTABLE` avec le chemin absolu du véritable exécutable. Le runner
+utilise ce chemin explicitement ; sans cette variable, il utilise le navigateur
+installé par Playwright. Consigner sa version avec les résultats de validation.
+
 Pour les scénarios navigateur étendus, notamment caméra synthétique, performance
 et cycles de ressources :
 

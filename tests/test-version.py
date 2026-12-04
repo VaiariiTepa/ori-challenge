@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright  # noqa: E402
 from _browser_support import app_url
 
@@ -49,7 +50,7 @@ def main():
         return 1
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p, headless=True)
         page = browser.new_page(viewport={'width': 390, 'height': 844})
         errors = []
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)

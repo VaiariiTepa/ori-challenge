@@ -7,6 +7,7 @@
    ============================================================ */
 
 import { router } from './router.js';
+import { FUN_METRIC_VERSION } from './measurement-version.js';
 import { renderChoicePills } from './ui-controls.js';
 import { getActiveChallenge, renderChallengeConfig, renderChallengeOutcome, formatSessionDuration } from './vs-challenge.js';
 import { state } from './state.js';
@@ -139,8 +140,8 @@ function renderFunConfig() {
   const total = get(KEYS_FUN_TOTAL, 0);
   fun.totalCumul = total;
   const boost = currentBoost(total);
-  const record = getRecord(MODE, metricKeyOf({ mode: MODE, duration: fun.duration, metricVersion: 1 }));
-  const recordText = record > 0 ? `Record : ${Math.round(record)} points Fun. ` : 'Pas encore de record. ';
+  const record = getRecord(MODE, metricKeyOf({ mode: MODE, duration: fun.duration, metricVersion: FUN_METRIC_VERSION }));
+  const recordText = record > 0 ? `Record : ${Math.round(record)} points Fun · mesure v${FUN_METRIC_VERSION}. ` : `Pas encore de record · mesure v${FUN_METRIC_VERSION}. `;
   $('#fun-record').textContent = boost
     ? `${recordText}Boost personnel : ×${boost.mult} (${total} pts cumulés)`
     : `${recordText}${total} pts cumulés — débloque ×1.25 à 500`;
@@ -850,7 +851,13 @@ function processFunMove(lm, slm, sig, t) {
     // MOD-08 : points AVANT l'événement (score + éventuel défi réussi), pour
     // calculer les centaines franchies sans y inclure le bonus lui-même.
     const pointsBefore = fun.points;
-    const score = scoreEvent(types, now);
+    // Le type d'un geste oscillant ne disparaît pas à chaque sommet où sa
+    // vitesse instantanée s'annule. Utiliser la même fenêtre de 500 ms que
+    // l'affichage évite d'alterner artificiellement « bassin » / « combiné »
+    // selon la première frame du créneau (et de créer un faux bonus de riff).
+    // La garde `types.size > 0` exige toujours du mouvement frais ; les types
+    // mémorisés seuls ne rapportent rien et resetFunTracking les efface.
+    const score = scoreEvent(fun.activeTypes, now);
     fun.points += score.points;
 
     // P0 §7 : progression du défi actif (condition mesurable)
@@ -945,7 +952,7 @@ function finishFun({ interrupted = false } = {}) {
   partialBody.reset();
   renderPartialBody(false);
   const timing = sessionTiming(fun.startAt, fun.duration);
-  const runKey = metricKeyOf({ mode: MODE, duration: fun.duration });
+  const runKey = metricKeyOf({ mode: MODE, duration: fun.duration, metricVersion: FUN_METRIC_VERSION });
   const recBefore = getRecord(MODE, runKey); // lu AVANT la sauvegarde
 
   funFinishPromise = finalizeSession({
@@ -965,7 +972,7 @@ function finishFun({ interrupted = false } = {}) {
         score: total,
         boostMultiplier: fun.runBoostMultiplier,
         metric: 'fun',
-        metricVersion: 1,
+        metricVersion: FUN_METRIC_VERSION,
         count: total,
         recordBreak: timing.completed && total > 0 && total > recBefore,
         duration: fun.duration,

@@ -5,6 +5,7 @@
    ============================================================ */
 
 import { state, MODES } from './state.js';
+import { FUN_METRIC_VERSION } from './measurement-version.js';
 import { router } from './router.js';
 import { getSettings, getRecord, getHistory, getName, defaultMetricKey, metricKeyOf, requestPersistentStorage } from './storage.js';
 import { initChallenge, renderConfig, setChallengeConfig } from './challenge.js';
@@ -113,7 +114,7 @@ function renderHome() {
         <span class="mode-card-title">${m.name}</span>
         <span class="mode-card-sub">${m.tagline}</span>
       </div>
-      ${record > 0 ? `<span class="mode-card-record">Record ${record}</span>` : ''}
+      ${record > 0 ? `<span class="mode-card-record">Record ${record}${id === 'fun' ? ` · v${FUN_METRIC_VERSION}` : ''}</span>` : ''}
     `;
     card.addEventListener('click', () => onSelectMode(m.id));
     strip.appendChild(card);

@@ -73,8 +73,11 @@ function makeStream() {
   return { getVideoTracks: () => [track], getTracks: () => [track] };
 }
 
-// Node 22 expose un `navigator` global en lecture seule : on ne peut pas le
-// remplacer, seulement y greffer mediaDevices.
+// Certaines versions de Node exposent navigator en lecture seule. Le créer
+// seulement quand il est absent, puis ajouter la fausse caméra.
+if (!globalThis.navigator) {
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+}
 Object.defineProperty(globalThis.navigator, 'mediaDevices', {
   configurable: true,
   value: {

@@ -11,7 +11,7 @@
    ============================================================ */
 
 import { normalizeCalibration } from './calibration.js';
-import { COUNTING_METRIC_VERSION } from './measurement-version.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from './measurement-version.js';
 
 /* ---------- localStorage ---------- */
 
@@ -653,8 +653,8 @@ async function updateSession(id, patch) {
 /* ---------- Clés composites de records (§9.1) ---------- */
 
 function normalizedMetricVersion(s) {
-  if (s?.mode === 'fun') return 1;
-  return Number(s?.metricVersion) === COUNTING_METRIC_VERSION ? COUNTING_METRIC_VERSION : 1;
+  const currentVersion = s?.mode === 'fun' ? FUN_METRIC_VERSION : COUNTING_METRIC_VERSION;
+  return Number(s?.metricVersion) === currentVersion ? currentVersion : 1;
 }
 function metricKeyOf(s) {
   const dur = s.duration || 30000;
@@ -663,13 +663,13 @@ function metricKeyOf(s) {
     if (!s.tempo) return `challenge:legacy:${dur}:${s.metric || 'count'}${suffix}`;
     return `challenge:${s.tempo}:${dur}:${s.speed || 'standard'}:${s.metric || 'count'}${suffix}`;
   }
-  if (s.mode === 'fun') return `fun:${dur}:points`;
+  if (s.mode === 'fun') return `fun:${dur}:points${suffix}`;
   if (s.mode === 'rythme') return `rythme:${dur}:count${suffix}`;
   return `${s.mode}:legacy`;
 }
 function defaultMetricKey(mode) {
   if (mode === 'challenge') return `challenge:sprint:15000:standard:count:v${COUNTING_METRIC_VERSION}`;
-  if (mode === 'fun') return 'fun:30000:points';
+  if (mode === 'fun') return `fun:30000:points:v${FUN_METRIC_VERSION}`;
   if (mode === 'rythme') return `rythme:30000:count:v${COUNTING_METRIC_VERSION}`;
   return `${mode}:legacy`;
 }
@@ -1073,8 +1073,7 @@ function normalizeImportedSession(s, index) {
 function _isImportableSession(s) {
   return isPlainObject(s)
     && VALID_MODES.includes(s.mode)
-    && (s.metricVersion === undefined || [1, COUNTING_METRIC_VERSION].includes(s.metricVersion))
-    && (s.mode !== 'fun' || s.metricVersion === undefined || s.metricVersion === 1)
+    && (s.metricVersion === undefined || [1, s.mode === 'fun' ? FUN_METRIC_VERSION : COUNTING_METRIC_VERSION].includes(s.metricVersion))
     && Number.isFinite(Number(s.score))
     && _importDate(s.date) !== null;
 }

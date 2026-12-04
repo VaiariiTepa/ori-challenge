@@ -4,6 +4,7 @@
 import os
 import sys
 from pathlib import Path
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -40,7 +41,7 @@ def main():
         print(('  OK   ' if value else '  FAIL '), label)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p, headless=True)
         context = browser.new_context(viewport={'width': 390, 'height': 844})
         page = context.new_page()
         errors = []

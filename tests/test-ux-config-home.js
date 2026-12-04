@@ -3,7 +3,7 @@ import { moduleContext } from './helpers/module-vm.js';
 import { createDOM } from './helpers/mini-dom.js';
 import * as controls from '../modules/ui-controls.js';
 import * as vs from '../modules/vs-challenge.js';
-import { COUNTING_METRIC_VERSION } from '../modules/measurement-version.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from '../modules/measurement-version.js';
 import { MODES } from '../modules/state.js';
 import { DAILY_CONFIG, dailyTarget, isDailyDone, recommendModeId } from '../modules/session-logic.js';
 import { dayKeyTahiti, nextTahitiDayDelay } from '../modules/stats.js';
@@ -60,12 +60,12 @@ const keyOf = (config) => `${config.mode}:${config.tempo || ''}:${config.duratio
   const { document, add } = createDOM(); globalThis.document = document;
   for (const id of ['fun-record', 'fun-duration', 'fun-vs']) add(id);
   const api = moduleContext(new URL('../modules/fun.js', import.meta.url), {
-    document, ...controls, ...vs, KEYS: { funTotal: 'fun-total' }, get: () => 0,
-    getRecord: (_mode, key) => key.includes(':60000:') ? 400 : 100, metricKeyOf: keyOf
+    document, FUN_METRIC_VERSION, ...controls, ...vs, KEYS: { funTotal: 'fun-total' }, get: () => 0,
+    getRecord: (_mode, key) => key.endsWith(`:v${FUN_METRIC_VERSION}`) ? key.includes(':60000:') ? 400 : 100 : 9999, metricKeyOf: keyOf
   }, ['renderFunConfig', 'setFunConfig'], { before: '/* ---------- Flux' });
   check('Fun : record et durée de défi explicites', () => {
     api.setFunConfig({ duration: 60000 }); api.renderFunConfig();
-    assert.match(document.getElementById('fun-record').textContent, /400 points Fun/);
+    assert.match(document.getElementById('fun-record').textContent, /400 points Fun.*v2/);
     assert.equal(document.getElementById('fun-duration').children[2].getAttribute('aria-pressed'), 'true');
   });
 }
@@ -80,7 +80,7 @@ function mainHarness(search = '') {
   const noop = () => {};
   const router = { current: 'home', show: (screen) => { router.current = screen; }, back: noop };
   const dependencies = {
-    document, Date: ClockDate, window: { location: { search } }, ...controls, ...vs,
+    document, FUN_METRIC_VERSION, Date: ClockDate, window: { location: { search } }, ...controls, ...vs,
     state: { selectMode: (mode) => calls.push(['mode', mode]) }, MODES, router,
     getSettings: () => ({}), getRecord: () => 0, getHistory: () => data, getName: () => '', defaultMetricKey: noop, metricKeyOf: keyOf,
     setChallengeConfig: (config) => calls.push(['set', 'challenge', config]), setRythmeConfig: (config) => calls.push(['set', 'rythme', config]), setFunConfig: (config) => calls.push(['set', 'fun', config]),
@@ -97,7 +97,7 @@ function mainHarness(search = '') {
 
 for (const mode of ['challenge', 'rythme', 'fun']) {
   check(`accepter VS ${mode} applique la durée avant le rendu`, () => {
-    const challenge = vs.challengeFromResult({ mode, duration: 60000, score: mode === 'fun' ? 450 : 120, metricVersion: mode === 'fun' ? 1 : COUNTING_METRIC_VERSION, boostMultiplier: 2 }, 'A');
+    const challenge = vs.challengeFromResult({ mode, duration: 60000, score: mode === 'fun' ? 450 : 120, metricVersion: mode === 'fun' ? FUN_METRIC_VERSION : COUNTING_METRIC_VERSION, boostMultiplier: 2 }, 'A');
     const harness = mainHarness(new URL(vs.buildChallengeUrl('https://example.test/', challenge)).search);
     harness.api.checkVsUrlParams(); harness.document.getElementById('vs-banner-accept').click();
     assert.equal(harness.calls[0][0], 'set'); assert.equal(harness.calls[0][2].duration, 60000);

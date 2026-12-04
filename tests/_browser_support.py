@@ -22,6 +22,14 @@ def app_url(relative=''):
     return urljoin(app_base(), relative)
 
 
+def launch_chromium(playwright, **options):
+    """Use Playwright's bundle by default, or an explicitly supplied browser."""
+    executable = os.environ.get('ORI_CHROMIUM_EXECUTABLE')
+    if executable:
+        options.setdefault('executable_path', executable)
+    return playwright.chromium.launch(**options)
+
+
 @contextmanager
 def serve_app(prefix='/', root=ROOT):
     if not prefix.startswith('/') or '?' in prefix or '#' in prefix or '..' in prefix.split('/'):

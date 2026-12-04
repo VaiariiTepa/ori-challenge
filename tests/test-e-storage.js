@@ -568,6 +568,59 @@ for (const opts of [{ videoQuotaFailures: 2 }, { throwPutId: 'new' }]) {
   assert('ancienne session sans boost non inventée', !('boostMultiplier' in getHistory().find((s) => s.id === 'visible')));
 }
 
+/* --- Fun v2 : bonus stabilisés, anciennes mesures et cumuls conservés --- */
+{
+  reset();
+  const oldKey = 'fun:30000:points';
+  const currentKey = 'fun:30000:points:v2';
+  const legacy = sess('fun-before-v2', '2026-08-01T10:00:00Z', {
+    mode: 'fun', duration: 30000, score: 9999, pointsFun: 9999, boostMultiplier: 1.5
+  });
+  mem.set(KEYS.history, JSON.stringify([legacy]));
+  mem.set(KEYS.progress, JSON.stringify({ version: 1, totalSessions: 210, xp: 20000,
+    records: { [oldKey]: 12000 } }));
+  mem.set(KEYS.funTotal, '4000');
+  await ensureMigration();
+  const before = S.getProgress();
+  assert('Fun sans version reste v1 sans réécrire son score',
+    S.metricKeyOf(getHistory()[0]) === oldKey && getHistory()[0].score === 9999);
+  assert('Fun v2 : défaut isolé, ancien record persistant intact',
+    S.defaultMetricKey('fun') === currentKey && S.getRecord('fun', currentKey) === 0 && S.getRecord('fun', oldKey) === 12000);
+  await saveSession(sess('fun-after-v2', '2026-08-02T10:00:00Z', {
+    mode: 'fun', duration: 30000, metricVersion: 2, score: 450, pointsFun: 450, boostMultiplier: 1.5
+  }));
+  const current = getHistory().find((s) => s.id === 'fun-after-v2');
+  const progress = S.getProgress();
+  assert('Fun v2 : version et clé conservées à la sauvegarde', current.metricVersion === 2 && current.metricKey === currentKey);
+  assert('Fun v2 : nouveau record ne se compare pas aux bonus historiques',
+    S.getRecord('fun', currentKey) === 450 && S.getRecord('fun', oldKey) === 12000);
+  assert('Fun v2 : cumuls antérieurs préservés, ajout de la nouvelle session une seule fois',
+    progress.totalSessions === before.totalSessions + 1 && progress.xp === before.xp + 275
+    && progress.totalDuration === before.totalDuration + 30000 && Number(mem.get(KEYS.funTotal)) === 4000);
+  const backup = await S.exportStatsPayload();
+  await S.importStatsPayload(backup, { merge: false });
+  assert('restauration Fun : absence de version devient v1, v2 et scores inchangés',
+    getHistory().find((s) => s.id === 'fun-before-v2').metricVersion === 1
+    && getHistory().find((s) => s.id === 'fun-before-v2').score === 9999
+    && getHistory().find((s) => s.id === 'fun-after-v2').metricVersion === 2
+    && getHistory().find((s) => s.id === 'fun-after-v2').score === 450);
+  assert('restauration Fun : anciens/nouveaux records et agrégats conservés',
+    S.getRecord('fun', oldKey) === 12000 && S.getRecord('fun', currentKey) === 450
+    && S.getProgress().totalSessions === progress.totalSessions && S.getProgress().xp === progress.xp
+    && S.getProgress().totalDuration === progress.totalDuration && Number(mem.get(KEYS.funTotal)) === 4000);
+  // Le deuxième export porte maintenant les deux versions explicites.
+  const explicitBackup = await S.exportStatsPayload();
+  await S.importStatsPayload(explicitBackup, { merge: true });
+  assert('import accepte Fun v1 et v2 explicites sans doubler les cumuls',
+    getHistory().length === 2 && S.getProgress().totalSessions === progress.totalSessions);
+  let rejected = false;
+  try {
+    await S.importStatsPayload({ ...explicitBackup, history: [{ ...current, metricVersion: 3 }] });
+  } catch { rejected = true; }
+  assert('import refuse une version Fun inconnue sans réinterpréter les données',
+    rejected && getHistory().length === 2 && S.getRecord('fun', currentKey) === 450);
+}
+
 /* --- Sessions interrompues : durée active, barème prévu, aucun record --- */
 {
   reset();

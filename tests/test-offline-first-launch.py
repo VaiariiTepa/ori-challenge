@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Boot and model readiness offline, at any configured deployment prefix."""
 import sys
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 from _browser_support import app_base, app_url
 
@@ -9,7 +10,7 @@ sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p, headless=True)
         context = browser.new_context()
         page = context.new_page()
         errors = []

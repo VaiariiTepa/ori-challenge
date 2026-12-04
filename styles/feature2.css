@@ -20,8 +20,11 @@
 
 .config-title-wrap {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 /* Titre d'écran : balise <h2> (structure de titres) au rendu identique à

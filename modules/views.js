@@ -14,7 +14,7 @@ import { state } from './state.js';
 import { renderConfig } from './challenge.js';
 import { renderChoicePills, rememberControlFocus } from './ui-controls.js';
 import { formatScore, clearActiveChallenge } from './vs-challenge.js';
-import { COUNTING_METRIC_VERSION } from './measurement-version.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from './measurement-version.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -90,7 +90,7 @@ function renderOverview() {
       <div class="stats-card-value">${rec.challenge || 0} <span class="stats-card-unit">fa’arapu</span></div>
     </div>
     <div class="stats-card">
-      <div class="stats-card-label">Record Fun · 30 s</div>
+      <div class="stats-card-label">Record Fun · 30 s · v${FUN_METRIC_VERSION}</div>
       <div class="stats-card-value">${rec.fun || 0} <span class="stats-card-unit">pts</span></div>
     </div>
     <div class="stats-card">

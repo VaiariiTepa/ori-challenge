@@ -3,6 +3,7 @@
 import os
 import sys
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -117,7 +118,7 @@ def test_camera_surfaces_keep_a_portrait_mobile_frame(browser):
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
+        browser = launch_chromium(p, args=FAKE_CAMERA)
         results = []
         try:
             try:

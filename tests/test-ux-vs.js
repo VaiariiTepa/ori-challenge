@@ -4,7 +4,7 @@ import {
   compareChallenge, setActiveChallenge, clearActiveChallenge, getActiveChallenge,
   renderChallengeConfig, renderChallengeOutcome, formatSessionDuration
 } from '../modules/vs-challenge.js';
-import { COUNTING_METRIC_VERSION } from '../modules/measurement-version.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from '../modules/measurement-version.js';
 import { createDOM } from './helpers/mini-dom.js';
 
 let passed = 0;
@@ -31,8 +31,10 @@ for (const duration of [15000, 30000, 60000]) {
   });
   for (const boostMultiplier of [1, 1.25, 1.5, 2]) {
     check(`Fun ${duration} boost ${boostMultiplier}`, () => {
-      const original = challengeFromResult({ mode: 'fun', duration, metricVersion: 1, boostMultiplier, score: 450 }, 'A');
-      assert.deepEqual(parseChallengeUrl(new URL(buildChallengeUrl('https://example.test/', original)).search).challenge, original);
+      const original = challengeFromResult({ mode: 'fun', duration, metricVersion: FUN_METRIC_VERSION, boostMultiplier, score: 450 }, 'A');
+      const parsed = parseChallengeUrl(new URL(buildChallengeUrl('https://example.test/', original)).search);
+      assert.equal(parsed.status, 'ready');
+      assert.deepEqual(parsed.challenge, original);
       assert.match(describeChallenge(original), /450 points Fun/);
     });
   }
@@ -58,8 +60,16 @@ for (const patch of [{ duration: 60000 }, { metricVersion: 1 }, { speed: 'standa
   check(`règles changées : ${JSON.stringify(patch)}`, () => assert.equal(compareChallenge(target, { ...target, score: 8, ...patch }).status, 'incomparable'));
 }
 check('Fun avec boost différent non comparable', () => {
-  const fun = challengeFromResult({ mode: 'fun', duration: 30000, score: 450, boostMultiplier: 2 }, 'A');
+  const fun = challengeFromResult({ mode: 'fun', duration: 30000, metricVersion: FUN_METRIC_VERSION, score: 450, boostMultiplier: 2 }, 'A');
   assert.equal(compareChallenge(fun, { ...fun, score: 500, boostMultiplier: 1 }).status, 'incomparable');
+});
+check('Fun v1 reste lisible mais son défi est incompatible avec le moteur v2', () => {
+  const legacy = challengeFromResult({ mode: 'fun', duration: 30000, score: 450, boostMultiplier: 2 }, 'A');
+  assert.equal(legacy.metricVersion, 1);
+  const parsed = parseChallengeUrl(new URL(buildChallengeUrl('https://example.test/', legacy)).search);
+  assert.equal(parsed.status, 'incompatible');
+  assert.equal(parsed.challenge.target, 450);
+  assert.equal(compareChallenge(legacy, { ...legacy, metricVersion: FUN_METRIC_VERSION, score: 500 }).status, 'incomparable');
 });
 
 const { document, add } = createDOM(); globalThis.document = document;

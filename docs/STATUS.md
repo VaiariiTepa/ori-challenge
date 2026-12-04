@@ -19,7 +19,7 @@ précision sur danse réelle ni toutes les politiques de stockage des navigateur
 | POSE-03 | Même consommation de pose fraîche en Worker et sur le fil principal ; âge et cache explicites | `test-c-modes-lifecycle.js`, `test-motion-mode-integration.js` |
 | POSE-04 | Pause caméra intégrée à la suspension de session, de calibration et des médias | `test-c-visibility.js`, `test-c-session-loops.js`, `test-camera-resilience.py` |
 | POSE-05 | Fenêtre de pic corrigée ; moyenne fondée sur le temps actif du run ; mesures versionnées | `test-motor-v2.js`, `test-d-session-logic.js` |
-| POSE-06 | Nouvelle base de mouvement lors d’une réacquisition Fun ; premier retour neutre | `test-motion-mode-integration.js` |
+| POSE-06 | Nouvelle base de mouvement lors d’une réacquisition Fun ; retour neutre et types stabilisés pour les bonus | `test-motion-mode-integration.js`, `test-fun-fps-e2e.py` |
 | POSE-07 | Fondu audio déclenché par le dernier mouvement réel, puis reprise du gain | `test-motion-mode-integration.js` |
 | SW-01 | Modules et chemins WASM requis dans l’installation critique ; préparation vérifiée dans les caches | `test-b-sw.js`, `test-audit-offline-status.js`, `test-offline-first-launch.py` |
 | SW-02 | Cache du modèle Précis distinct du shell, avec portée et empreinte de contenu | `test-b-sw.js` : migration, empreinte, scope et éviction |
@@ -54,12 +54,18 @@ la bonne cadence même pour un faible record (`test-ghost-metrics.js`).
 
 ### Les anciens scores restent consultables
 
-Challenge et Rythmé produisent désormais des mesures de version **2**. Fun conserve
-sa version de points **1**. Une session ancienne sans champ de version reste en
+Challenge, Rythmé et Fun produisent désormais des mesures de version **2**, en
+conservant chacun leur unité. Une session ancienne sans champ de version reste en
 version 1 : ses valeurs ne sont pas recalculées et elle n’est pas comparée à un
 record v2. La durée, le tempo, le profil, l’unité et la version délimitent les
 comparaisons. Les liens VS portent ces règles ; un lien incompatible est expliqué
 et ne peut pas imposer une comparaison trompeuse.
+
+Fun stabilise les types de mouvements avant de leur attribuer des bonus : une
+brève vitesse nulle en haut d’un mouvement ne doit pas créer artificiellement un
+autre type et un riff. Les points nécessitent toujours un mouvement réel frais.
+Cette correction peut changer les bonus historiques et justifie la séparation
+des scores Fun v1/v2, même si les valeurs du barème et les boosts restent les mêmes.
 
 Une calibration antérieure à la version de signal 2 demande une nouvelle mesure.
 La restauration d’un backup ne rend pas automatiquement valide une calibration
@@ -99,6 +105,30 @@ profil pour appliquer cette migration.
 
 ## Vérifications automatisées
 
+### Exécution du 3 décembre 2026
+
+Code vérifié : [`f83cba6`](https://github.com/VaiariiTepa/ori-challenge/commit/f83cba6746bad47ef838a171969da8d43ca86f39),
+arbre Git `c8affe1a65ce07ff4fd910fb61944015a15ce355`, identique aux sources
+locales exécutées. Environnement : Node.js **24.22.3**, Python **3.12.16**.
+
+| Contrôle exécuté | Résultat |
+|---|---|
+| `npm run test:ci` | Code de sortie 0 |
+| Cohérence des fichiers générés | Réussie ; 64 ressources du shell, 7 CSS regroupées |
+| Syntaxe JavaScript | 43 modules, aucune erreur |
+| Tests Node | 56 suites, 1 489 assertions réussies, aucun échec |
+| Scripts Python statiques | 4 réussis, aucun échec, aucun scénario sauté |
+| Liens relatifs des 7 documents courants | Aucune cible manquante |
+
+Le [premier lancement GitHub Actions](https://github.com/VaiariiTepa/ori-challenge/actions/runs/47273026318)
+a été refusé par l’infrastructure avant toute étape de job : blocage du compte
+signalé par GitHub. Il ne fournit donc aucune validation de Node.js 20 ou de
+Chromium. Les scénarios navigateur restent **non validés** tant qu’une exécution
+réelle réussie n’est pas attachée au code concerné. Un workflow configuré et des
+tests présents dans le dépôt ne remplacent pas leur exécution.
+
+### Commandes et couverture
+
 La commande `npm run test:ci` contrôle les sorties du build, la syntaxe des
 modules, tous les tests Node découverts et les scripts Python statiques.
 `npm test` ajoute la suite navigateur complète sur un serveur local temporaire ;
@@ -115,6 +145,12 @@ accélération à amplitude constante. La matrice couvre 2–4 Hz à 15 analyses
 2–6 Hz à 24 analyses/s, des horaires irréguliers, le bruit, la dérive, une amplitude
 insuffisante et l’arrêt. La fréquence vidéo et la fréquence réelle d’inférence
 restent distinctes ; elles sont visibles dans le diagnostic caméra.
+
+Le scénario navigateur Fun utilise une trajectoire de six secondes réellement
+analysée à 15, 30 et 60 images/s, avec horloges de test cohérentes. Après correction,
+ses scores sont 9 100 / 9 110 / 9 100, soit 0,11 % d’écart relatif pour le seuil de
+1 % conservé par ce scénario. Ce résultat décrit cette trajectoire synthétique,
+pas une garantie de précision pour tous les mouvements.
 
 ## Validation restant à réaliser sur le terrain
 

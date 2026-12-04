@@ -4,6 +4,7 @@
 No simulated dance is claimed as a physical-device validation.
 """
 import json
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 from _browser_support import app_base
 
@@ -18,7 +19,7 @@ def main():
         print('PASS:', label)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p, headless=True)
         context = browser.new_context(viewport={'width': 390, 'height': 844},
                                       is_mobile=True, has_touch=True)
         page = context.new_page()
