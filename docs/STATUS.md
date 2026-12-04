@@ -185,3 +185,26 @@ Ces validations ne sont pas remplacées par une caméra synthétique. En particu
 la nouvelle matrice ne garantit pas le comptage à 5–6 Hz lorsqu’un appareil ne
 fournit que 15 analyses/s. Le produit doit présenter une estimation de pratique,
 pas une certification de performance artistique.
+
+## Lot complémentaire — préparation de livraison et validation terrain
+
+La v0.4.0 applicative n'est pas modifiée dans ce lot. Outils ajoutés :
+- [Préparation du paquet public](../tools/package_release.py), à partir du SHELL
+  du build et d'une liste restrictive ; SHA Git, empreintes SHA-256 et provenance.
+- [Protocole terrain](FIELD-VALIDATION.md) : matrice initiale proposée de 48 essais,
+  sans collecte de vidéo obligatoire, et [analyse locale des comptages](../tools/field_evaluate.py).
+- [Checklist de livraison](RELEASE-CHECKLIST.md) : contrôles HTTPS, données et migration.
+
+Le test statique [test-release-field-tools.py](../tests/test-release-field-tools.py)
+a exécuté 8 cas sur des fixtures temporaires sous Python 3.13.5 (Linux), sans
+échec ni cas ignoré. Le checkout complet et les binaires du dépôt n'ont pas
+pu être récupérés dans cet environnement (résolution réseau indisponible) ;
+la suite intégrale Node/Chromium et la préparation d'un vrai paquet n'ont pas
+été réexécutées pour ce lot. Les résultats historiques restent rattachés à
+leur commit de preuve. Le nouveau test est découvert par le runner statique.
+
+Le lancement GitHub Actions [47276100594](https://github.com/VaiariiTepa/ori-challenge/actions/runs/47276100594)
+reste en échec ; les étapes des jobs ne sont pas disponibles. Ne pas attribuer
+un PASS distant ni annoncer la fusion ou le déploiement. Les essais physiques,
+la validation culturelle et les contrôles sur l'hébergement cible restent
+à réaliser.

@@ -54,3 +54,12 @@ locaux ; aucun service de télémétrie ni compte n’a été ajouté par la fia
 
 La liste décrit les contrats à maintenir ; seule une exécution attachée à une
 version constitue une preuve de test sur un environnement donné.
+
+## Périmètre de publication
+
+Ne pas servir un clone Git complet. Préparer le paquet public avec
+[package_release.py](../tools/package_release.py) et suivre la
+[checklist de livraison](RELEASE-CHECKLIST.md). Les rapports, tests, sources
+de build et fichiers privés ne font pas partie du webroot. Les essais avec
+pratiquants utilisent le [protocole terrain](FIELD-VALIDATION.md) : aucun
+replay, nom ou donnée personnelle ne doit être committé sur GitHub.

@@ -8,7 +8,7 @@ de calcul distant n’est nécessaire au fonctionnement prévu.
 **État courant et limites : [docs/STATUS.md](docs/STATUS.md).**
 Les mesures de caméra ne constituent pas une évaluation de la qualité artistique
 ou technique de la danse. La précision sur de vrais pratiquants et la compatibilité
-sur les téléphones cibles doivent être validées avec le protocole terrain.
+sur les téléphones cibles doivent être validées avec le [protocole terrain](docs/FIELD-VALIDATION.md).
 
 ## Démarrer en local
 
@@ -110,7 +110,7 @@ Voir [état hors ligne](docs/OFFLINE-STATUS.md) et
 
 ## Déployer
 
-Servir les fichiers du dépôt en HTTPS après `npm run build` et `npm run test:ci`.
+Préparer un paquet public séparé du dépôt avec `python tools/package_release.py --name candidate-040` après les tests. Publier uniquement le dossier `public/` du paquet en HTTPS, jamais le dépôt complet. Voir [la checklist de livraison](docs/RELEASE-CHECKLIST.md) pour les empreintes, les contrôles d'hébergement et le retour arrière.
 La configuration Apache fournie doit être active si Apache est l’hébergeur ; sur
 un autre serveur, appliquer les en-têtes et types MIME équivalents. Vérifier
 notamment WASM (`application/wasm`), les modules JS et la CSP du Worker.
