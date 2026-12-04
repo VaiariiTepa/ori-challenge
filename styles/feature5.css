@@ -109,11 +109,13 @@
 /* Succès */
 .stats-achievements {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
   gap: var(--space-xs);
 }
 
 .ach {
+  min-height: 48px;
+  min-width: 48px;
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -297,3 +299,14 @@
 .history-detail-scroll .btn-secondary {
   width: 100%;
 }
+
+/* Données équivalentes au dessin, utilisables au clavier et au lecteur d'écran. */
+.stats-metric { width: 100%; max-width: 100%; margin-block: 8px; }
+.stats-data-details { margin-top: var(--space-md); }
+.stats-data-details summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.stats-table-scroll { overflow-x: auto; max-width: 100%; }
+#stats-data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#stats-data-table caption { text-align: left; color: var(--text-muted); padding: 8px 0; }
+#stats-data-table th, #stats-data-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+#stats-data-table th { font-weight: 600; }
+#stats-data-table th:first-child { white-space: nowrap; }

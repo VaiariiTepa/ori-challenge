@@ -1,6 +1,6 @@
 {
   "name": "ori-challenge",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Ori-Challenge — PWA de danse tahitienne (fa'arapu) en Vanilla JS + MediaPipe",
   "type": "module",
@@ -14,9 +14,10 @@
     "test:unit": "node tests/run-unit.js",
     "test:py:static": "python tests/run_py.py static",
     "test:e2e": "python tests/run_py.py e2e",
+    "test:browser:ci": "python tests/_run_browser_ci.py",
     "test:py": "python tests/run_py.py all",
     "test:ci": "npm run build:check && npm run lint:modules && npm run test:unit && npm run test:py:static",
-    "test": "npm run test:ci && npm run test:e2e",
+    "test": "npm run test:ci && python tests/_run_browser_ci.py --all",
     "test:mediapipe": "node tests/test-mediapipe-validation.js",
     "test:resilience": "python tests/test-camera-resilience.py"
   }

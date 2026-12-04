@@ -79,7 +79,7 @@ const SPRINT_KEY = 'challenge:sprint:15000:standard:count';
   mem.set(HISTORY_KEY, JSON.stringify([{ ...funS('h3', 100, '2026-08-03T20:00:00.000Z'), metricKey: 'fun:30000:points' }]));
   assert('record sprint conservé après éviction', getRecord('challenge', SPRINT_KEY) === 45, `rec=${getRecord('challenge', SPRINT_KEY)}`);
   assert('record sans clé (max du mode) conservé', getRecord('challenge') === 60, `rec=${getRecord('challenge')}`);
-  assert('records() (carte Home) conservé', records().challenge === 45);
+  assert('carte Home moteur v2 séparée des anciens records v1', records().challenge === 0);
   assert('XP du passeport non régressive', dancerPassport().totalXP === xpBefore && xpBefore === 395, `${dancerPassport().totalXP} vs ${xpBefore}`);
   assert('maîtrise : nombre de sessions non régressif', masteryLevel().sessions === sessionsBefore && sessionsBefore === 4, `${masteryLevel().sessions}`);
 }
@@ -142,7 +142,7 @@ const SPRINT_KEY = 'challenge:sprint:15000:standard:count';
   saveSession(sprint('m1', 40, '2026-08-06T20:00:00.000Z'));
   saveSession(endu('m2', 120, '2026-08-06T21:00:00.000Z'));
   saveSession(funS('m3', 600, '2026-08-06T21:30:00.000Z'));
-  const avg = avgPerMode();
+  const avg = avgPerMode({ challenge: SPRINT_KEY });
   assert('moyenne Challenge = clé sprint par défaut (40), pas (40+120)/2', avg.challenge === 40, `avg=${avg.challenge}`);
   __setNow('2026-08-06T22:00:00.000Z');
   const curveSprint = progression(7, SPRINT_KEY);

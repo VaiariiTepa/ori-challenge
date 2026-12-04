@@ -128,7 +128,7 @@ def test_running_flip_forces_recalibration(browser):
       localStorage.setItem('ori-onboarding', 'true');
       localStorage.setItem('ori-camera-intro-seen', '1');
       localStorage.setItem('faarapu-calibration', JSON.stringify({
-        calAmp: 0.5, timestamp: Date.now(), facingMode: 'user'
+        calAmp: 0.5, timestamp: Date.now(), signalVersion: 2, facingMode: 'user'
       }));
     })();""")
     errors = []

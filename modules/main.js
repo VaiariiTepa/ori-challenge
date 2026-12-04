@@ -8,8 +8,8 @@ import { state, MODES } from './state.js';
 import { router } from './router.js';
 import { getSettings, getRecord, getHistory, getName, defaultMetricKey, metricKeyOf, requestPersistentStorage } from './storage.js';
 import { initChallenge, renderConfig, setChallengeConfig } from './challenge.js';
-import { initRythme, renderRythmeConfig } from './rythme.js';
-import { initFun, renderFunConfig } from './fun.js';
+import { initRythme, renderRythmeConfig, setRythmeConfig } from './rythme.js';
+import { initFun, renderFunConfig, setFunConfig } from './fun.js';
 import { initViews, openStats, openHistory } from './views.js';
 import { initHistory } from './history.js';
 import { initSettings, renderSettings, applySettingsEffects, VERSION } from './settings.js';
@@ -17,16 +17,16 @@ import { initOnboarding, maybeShowOnboarding } from './onboarding.js';
 import { initPackSheet, openPackSheet } from './packs.js';
 import { showToast } from './toast.js';
 import { registerSW, listenInstallPrompt } from './pwa.js';
-import { streak, dayKeyTahiti, dancerPassport } from './stats.js';
+import { streak, dayKeyTahiti, dancerPassport, nextTahitiDayDelay } from './stats.js';
 import { unlockAudio } from './audio.js';
 import { maybeEnableCameraDebug } from './camera-debug.js';
 import { DAILY_CONFIG, dailyTarget, isDailyDone, recommendModeId } from './session-logic.js';
 
-const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
-const VS_NAME_MAX = 24;        // SEC-14 : nom du challenger tronqué
-const VS_SCORE_MAX = 9999;     // borne d'un score de défi reçu par URL
-const VS_DURATIONS = [15, 30, 60];
+import { triggerHaptic } from './haptics.js';
+import { initRadioKeyboard, syncRadioGroups, rememberControlFocus } from './ui-controls.js';
+import { parseChallengeUrl, describeChallenge, setActiveChallenge, clearActiveChallenge } from './vs-challenge.js';
 
+const SPLASH_MS = 800; // P2.F : splash court — le préchauffage du modèle tourne en idle
 /* ---------- Rendu Home ---------- */
 
 function renderPassport() {
@@ -45,41 +45,32 @@ function renderPassport() {
   if (fillEl) fillEl.style.width = `${p.progressPct}%`;
 }
 
-/* MOD-15 : la bannière VS n'est affichée qu'UNE fois par chargement (renderHome
-   est rappelé à chaque retour à l'accueil) ; un `mode` inconnu invalide le
-   défi (on reste sur l'accueil) ; le nom est tronqué (SEC-14). */
+// Une invitation reçue est présentée une seule fois. Les anciens liens restent
+// lisibles comme invitations, sans inventer les règles nécessaires au duel.
 let _vsChecked = false;
 function checkVsUrlParams() {
   if (_vsChecked) return;
   _vsChecked = true;
-  try {
-    const params = new URLSearchParams(window.location.search);
-    const vsScore = Math.min(VS_SCORE_MAX, Math.round(Number(params.get('vs'))));
-    if (!(vsScore > 0)) return;
-    const mode = params.get('mode') || 'challenge';
-    if (!MODES[mode]) return; // mode inconnu → paramètre ignoré, accueil
-    const challengerName = (params.get('name') || 'Un ami').trim().slice(0, VS_NAME_MAX) || 'Un ami';
-    const durParam = Number(params.get('dur'));
-    const dur = VS_DURATIONS.includes(durParam) ? durParam : 15;
-    const unit = mode === 'fun' ? 'pts' : 'fa\'arapu';
-
-    const banner = document.getElementById('home-vs-banner');
-    const title = document.getElementById('vs-banner-title');
-    const sub = document.getElementById('vs-banner-sub');
-    const btn = document.getElementById('vs-banner-accept');
-
-    if (banner && title && sub && btn) {
-      banner.classList.remove('hidden');
-      title.textContent = `⚔️ Défi de ${challengerName}`;
-      sub.textContent = `Objectif : ${vsScore} ${unit} en ${dur}s !`;
-
-      btn.onclick = () => {
-        banner.classList.add('hidden');
-        onSelectMode(mode);
-        showToast(`Défi lancé : bats les ${vsScore} ${unit} de ${challengerName} ! 🔥`);
-      };
-    }
-  } catch { /* URLSearchParams indisponible */ }
+  const parsed = parseChallengeUrl(window.location.search);
+  if (parsed.status === 'none') return;
+  const banner = document.getElementById('home-vs-banner');
+  const title = document.getElementById('vs-banner-title');
+  const sub = document.getElementById('vs-banner-sub');
+  const btn = document.getElementById('vs-banner-accept');
+  if (!banner || !title || !sub || !btn) return;
+  banner.classList.remove('hidden');
+  const ready = parsed.status === 'ready';
+  title.textContent = parsed.challenge ? `Défi de ${parsed.challenge.name}` : 'Défi reçu';
+  sub.textContent = ready
+    ? `${describeChallenge(parsed.challenge)}. Défi amical, score déclaré par l’expéditeur.`
+    : parsed.message;
+  btn.disabled = !ready;
+  btn.hidden = !ready;
+  if (ready) btn.onclick = () => {
+    banner.classList.add('hidden');
+    onSelectMode(parsed.challenge.mode, parsed.challenge);
+    showToast('Défi prêt : mêmes règles et même unité pour cette tentative.');
+  };
 }
 
 function renderStreak() {
@@ -95,9 +86,11 @@ function renderStreak() {
 function renderHome() {
   renderStreak();
   renderPassport();
+  renderDaily();
   checkVsUrlParams();
   const strip = document.getElementById('mode-strip');
   if (!strip) return;
+  const restoreFocus = rememberControlFocus(strip);
   strip.innerHTML = '';
 
   for (const id of Object.keys(MODES)) {
@@ -109,6 +102,7 @@ function renderHome() {
     const card = document.createElement('button');
     card.className = 'mode-card';
     card.dataset.mode = id;
+    card.dataset.value = id;
     card.setAttribute('aria-label', m.name);
     card.innerHTML = `
       <div class="mode-card-top">
@@ -124,18 +118,19 @@ function renderHome() {
     card.addEventListener('click', () => onSelectMode(m.id));
     strip.appendChild(card);
   }
+  restoreFocus();
 }
 
 /* MOD-07 : objectif déterministe calé sur le MÊME jour que la validation
    (jour Tahiti, dayKeyTahiti) — avant, la cible changeait à minuit UTC
    (14 h à Tahiti) alors que la réussite était comptée par jour Tahiti. */
-function renderDaily() {
+function renderDaily(date = new Date()) {
   const title = document.getElementById('daily-title');
   const hint = document.getElementById('daily-hint');
   const badge = document.getElementById('daily-badge');
   if (!title || !hint) return;
 
-  const todayKey = dayKeyTahiti(new Date());
+  const todayKey = dayKeyTahiti(date);
   const n = dailyTarget(todayKey); // 20-60, stable par jour Tahiti
   title.textContent = `${n} en 15s`;
 
@@ -192,7 +187,13 @@ function renderRecommended() {
 
 /* ---------- Navigation / actions ---------- */
 
-function onSelectMode(modeId) {
+function onSelectMode(modeId, challenge = null) {
+  setActiveChallenge(challenge);
+  if (challenge) {
+    if (modeId === 'challenge') setChallengeConfig(challenge);
+    else if (modeId === 'rythme') setRythmeConfig(challenge);
+    else if (modeId === 'fun') setFunConfig(challenge);
+  }
   state.selectMode(modeId);
   if (modeId === 'challenge') {
     document.getElementById('config-mode-title').textContent = MODES.challenge.name;
@@ -210,12 +211,14 @@ function onSelectMode(modeId) {
 }
 
 function bindActions() {
+  document.getElementById('set-recal')?.addEventListener('click', clearActiveChallenge);
   document.querySelectorAll('[data-action]').forEach((el) => {
     el.addEventListener('click', () => {
       const a = el.dataset.action;
       switch (a) {
         case 'settings': {
           renderSettings();
+          syncRadioGroups();
           const btn = document.querySelector('[data-action="settings"]');
           let origin = null;
           if (btn) {
@@ -283,7 +286,6 @@ function init() {
   void requestPersistentStorage();
 
   renderHome();
-  renderDaily();
   renderRecommended();
   bindActions();
   initChallenge();
@@ -294,33 +296,53 @@ function init() {
   initSettings();
   initPackSheet();
   initOnboarding();
+  initRadioKeyboard();
 
   // Haptique de pression (2026-08-16) : 8ms au toucher de tout élément
   // interactif, synchronisée avec l'état pressé CSS (règle NN/g < 100ms).
   // Respecte le toggle « Retour haptique » des Réglages. Les bursts de
   // packs (packs.js) gardent leur motif propre, plus long.
   document.addEventListener('pointerdown', (e) => {
-    if (getSettings().haptics === false) return;
-    const target = e.target.closest('button, [role="radio"], [role="switch"]');
-    if (target && typeof navigator.vibrate === 'function') navigator.vibrate(8);
+    const target = e.target.closest?.('button, [role="radio"], [role="switch"]');
+    if (target && !target.disabled) triggerHaptic(8);
   }, { passive: true });
 
   document.addEventListener('ori-storage-error', (event) => {
     const kind = event.detail?.kind;
     // DAT-04 (I7) : quota localStorage atteint → message explicite et actionnable.
     if (kind === 'history-quota') {
-      showToast('Stockage plein : la session n’a pas pu être enregistrée. Libère de l’espace (vidéos) dans les réglages.', 5000);
+      showToast(event.detail?.saved
+        ? 'Session conservée. Une partie du stockage local est pleine : exporte tes données avant de supprimer d’anciennes sessions.'
+        : 'Session non sauvegardée : le stockage des scores est plein. Exporte tes données puis libère des sessions dans les réglages.', 6000);
     } else if (kind === 'history') {
-      showToast('Score non sauvegardé : stockage local indisponible.');
+      showToast(event.detail?.saved
+        ? 'Session conservée. Une partie du stockage local est indisponible : exporte tes données par précaution.'
+        : 'Session non sauvegardée : stockage local indisponible.', 6000);
     }
   });
 
   document.addEventListener('ori-route-changed', (event) => {
     if (event.detail?.screen === 'home') {
+      clearActiveChallenge();
       renderHome();
       renderRecommended();
     }
   });
+
+  document.addEventListener('ori-data-changed', () => {
+    if (router.current === 'home') { renderHome(); renderRecommended(); }
+    syncRadioGroups();
+  });
+  let dayTimer;
+  const refreshDay = () => {
+    clearTimeout(dayTimer);
+    if (router.current === 'home') { renderDaily(); renderStreak(); }
+    dayTimer = setTimeout(refreshDay, nextTahitiDayDelay());
+  };
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshDay();
+  });
+  refreshDay();
 
   // PWA (Feature 6) — le manifest.json est lié statiquement dans index.html
   registerSW();

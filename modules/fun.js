@@ -7,6 +7,8 @@
    ============================================================ */
 
 import { router } from './router.js';
+import { renderChoicePills } from './ui-controls.js';
+import { getActiveChallenge, renderChallengeConfig, renderChallengeOutcome, formatSessionDuration } from './vs-challenge.js';
 import { state } from './state.js';
 import {
   getCalibrationForCamera, saveCalibration, saveSession, updateSession, getRecord, getSettings,
@@ -18,7 +20,7 @@ import {
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError, currentVisibleView, estimateLightLevel,
-  startRec, pauseRec, resumeRec, paintRec, stopRec, releaseRecordingBlob,
+  startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, getCameraState
 } from './video.js';
 import { open as openCamera, flip as nextCamera, withBusy } from './camera-controller.js';
@@ -29,6 +31,7 @@ import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { showToast } from './toast.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles, baseCalibrationChecks, CAL_MIN_BODY_PX, isLightOk } from './calibration.js';
 import { detectMoveTypes, MOVE_TYPES } from './move-types.js';
+import { sampleTimestamp, hasTrackingGap } from './motion-sample.js';
 import { setVisibilityActive } from './visibility-pause.js';
 import {
   attachVideo as coreAttachVideo,
@@ -45,7 +48,7 @@ import {
 import { setPwaSessionActive } from './pwa.js';
 import { CAL, RUN } from './cal-constants.js';
 import {
-  finalizeSession, shareFeedback, epochFromPerf, centuryBonus,
+  finalizeSession, shareFeedback, epochFromPerf, sessionTiming, centuryBonus,
   createPartialBodyTracker, renderPartialBody
 } from './session-logic.js';
 
@@ -95,9 +98,9 @@ const fun = {
   duration: 30000,
   points: 0,
   displayPoints: 0,
+  runBoostMultiplier: 1,
   totalCumul: 0,        // points Fun cumulés (toutes sessions)
   startAt: 0,           // MOD-18 : horloge monotone (performance.now)
-  heldAt: null,         // MOD-13 : gel pendant la confirmation d'abandon
   raf: null,
   vfc: null,
   fpsWindow: [],
@@ -136,29 +139,24 @@ function renderFunConfig() {
   const total = get(KEYS_FUN_TOTAL, 0);
   fun.totalCumul = total;
   const boost = currentBoost(total);
+  const record = getRecord(MODE, metricKeyOf({ mode: MODE, duration: fun.duration, metricVersion: 1 }));
+  const recordText = record > 0 ? `Record : ${Math.round(record)} points Fun. ` : 'Pas encore de record. ';
   $('#fun-record').textContent = boost
-    ? `Boost actif : ×${boost.mult} (${total} pts cumulés)`
-    : `${total} pts cumulés — débloque ×1.25 à 500`;
+    ? `${recordText}Boost personnel : ×${boost.mult} (${total} pts cumulés)`
+    : `${recordText}${total} pts cumulés — débloque ×1.25 à 500`;
   renderFunDuration();
+  renderChallengeConfig(MODE, renderFunConfig);
+}
+
+function setFunConfig({ duration } = {}) {
+  if ([15000, 30000, 60000].includes(duration)) fun.duration = duration;
 }
 
 function renderFunDuration() {
-  const wrap = $('#fun-duration');
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  for (const d of [15, 30, 60]) {
-    const selected = fun.duration === d * 1000;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pill' + (selected ? ' selected' : '');
-    b.setAttribute('aria-pressed', String(selected)); // UI-08
-    b.textContent = `${d}s`;
-    b.addEventListener('click', () => {
-      fun.duration = d * 1000;
-      renderFunDuration();
-    });
-    wrap.appendChild(b);
-  }
+  renderChoicePills($('#fun-duration'),
+    [15, 30, 60].map((d) => ({ value: d, label: `${d}s` })),
+    (d) => fun.duration === d * 1000,
+    (d) => { fun.duration = d * 1000; renderFunConfig(); });
 }
 
 function currentBoost(total) {
@@ -218,7 +216,6 @@ function abandonFun({ closeCam = true } = {}) {
   stopCalLoop();
   if (funRunning) void stopRec().catch(() => {});
   funRunning = false;
-  fun.heldAt = null;
   stopFunLoop();
   calPhase = null;
   retryPinned = false;
@@ -238,13 +235,14 @@ document.addEventListener('ori-visibility-resumed', (event) => {
   if (!isActiveMode()) return;
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
   if (funRunning) {
-    if (fun.heldAt !== null) return;
     shiftRunClock(delta);
     coreStopRunLoop(fun);
     startFunLoop();
   } else if (isCalibrating()) {
     calStart += delta;
     counter.shiftClock?.(delta); // MOD-09 (I1)
+    counter.resetTracking(); // trajet non observé pendant la pause
+    resetCalibrationTracking(); // recadrage et immobilité à vérifier sur de nouvelles frames
     if (calPhase === 'learning') {
       stopCalLoop();
       startCalLoop();
@@ -276,30 +274,6 @@ document.addEventListener('ori-analysis-error', () => {
     setCalStatus('Analyse momentanément indisponible. Réessaie.', true);
   }
 });
-// MOD-13 : la confirmation d'abandon gèle la session (timer, watchdog, enregistrement).
-document.addEventListener('ori-session-hold', (event) => {
-  if (!isActiveMode()) return;
-  if (event.detail?.held) {
-    if (funRunning && fun.heldAt === null) {
-      fun.heldAt = performance.now();
-      coreStopRunLoop(fun, funWatchdogRef);
-      pauseRec();
-    } else if (router.current === 'countdown') {
-      funCountdownTok.value++;
-    }
-    return;
-  }
-  if (funRunning && fun.heldAt !== null) {
-    const delta = Math.max(0, performance.now() - fun.heldAt);
-    fun.heldAt = null;
-    shiftRunClock(delta);
-    resumeRec();
-    startFunWatchdog();
-    startFunLoop();
-  } else if (router.current === 'countdown') {
-    startFunCountdown();
-  }
-});
 // MOD-03 : le CTA redevient actif à chaque retour sur l'écran de config Fun.
 document.addEventListener('ori-route-changed', (event) => {
   if (event.detail?.screen === 'fun-config' && isActiveMode() && !launching) resetLaunchButton();
@@ -310,9 +284,10 @@ function shiftRunClock(delta) {
   fun.startAt += delta;
   fun.varietySince += delta;
   fun.challengeUntil += delta;
-  fun.prevT = null;   // pas de vélocité calculée sur l'intervalle de pause
-  fun.prevLm = null;
+  for (const event of [...fun.typeEvents, ...fun.riffWindow]) event.t += delta;
+  resetFunTracking(); // pas de vélocité calculée sur l'intervalle de pause
   counter.shiftClock?.(delta); // MOD-09 (I1)
+  counter.resetTracking(); // trajet non observé pendant la pause
 }
 
 function enterFunCalibration(replace = false) {
@@ -580,7 +555,7 @@ function tickCal(t) {
 
   // Envoyer au counter seulement des frames valides de la session courante
   if (res.cached || calPhase !== 'learning') return;
-  counter.push(t, signalA, signalB, visAvg, true);
+  counter.push(sampleTimestamp(res, t), signalA, signalB, visAvg, true);
 
   const n = counter.cycles.length;
   const el = $('#cal-progress');
@@ -643,7 +618,7 @@ function startFunWatchdog() {
   startWatchdog({
     startAt: () => epochFromPerf(fun.startAt),
     duration: () => fun.duration,
-    isRunning: () => funRunning && fun.heldAt === null,
+    isRunning: () => funRunning,
     onFinish: () => finishFun(),
     ref: funWatchdogRef
   });
@@ -653,10 +628,11 @@ function startFunRun() {
   router.show('run', { transition: 'forward', replace: true });
   attachVideoToStage();
   calPhase = null;
+  const target = getActiveChallenge();
+  fun.runBoostMultiplier = target?.mode === MODE ? target.boostMultiplier : currentBoost(fun.totalCumul)?.mult ?? 1;
   fun.points = 0;
   fun.displayPoints = 0;
   fun.startAt = performance.now();
-  fun.heldAt = null;
   fun.fpsWindow = [];
   fun.activeTypes = new Set();
   fun.typeEvents = [];
@@ -700,7 +676,7 @@ function startFunRun() {
 }
 
 function startFunLoop() {
-  coreStartRunLoop({ tick: tickFun, isRunning: () => funRunning && fun.heldAt === null, handles: fun });
+  coreStartRunLoop({ tick: tickFun, isRunning: () => funRunning, handles: fun });
 }
 
 function stopFunLoop() {
@@ -715,6 +691,14 @@ function funFps(t) {
 
 const SMOOTH_JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28];
 let funSmooth = null;
+
+function resetFunTracking() {
+  fun.prevLm = null;
+  fun.prevT = null;
+  funSmooth = null;
+  fun.activeTypes = new Set();
+  fun.typeActiveUntil = {};
+}
 
 /** Lisse les joints utilisés par la détection Fun (réduit les faux types de
  *  mouvement dus au tremblement de la pose). Remis à neuf à chaque run. */
@@ -772,8 +756,7 @@ function scoreEvent(types, now) {
   }
 
   // Boost persistant
-  const boost = currentBoost(fun.totalCumul);
-  const boostMult = boost?.mult ?? 1;
+  const boostMult = fun.runBoostMultiplier;
 
   const points = Math.round((base + riff) * cadMult * varMult * challMult * boostMult);
   return { points, base, riff, cadMult, varMult, challMult, boostMult, isCombine };
@@ -790,20 +773,22 @@ function tickFun(t) {
   const nowPerf = performance.now();
   let visOk = false;
   if (lm && !res.cached) {
+    const sampleT = sampleTimestamp(res, t);
+    if (hasTrackingGap(fun.prevT, sampleT)) resetFunTracking();
     if (FUN_REQUIRED_JOINTS.some((i) => !lm[i] || !Number.isFinite(lm[i].x) || !Number.isFinite(lm[i].y))) {
-      fun.prevLm = null;
-      fun.prevT = null;
+      resetFunTracking();
     } else {
       // P2-4 : détection sur landmarks lissés (bruit de pose atténué)
-      const slm = smoothForDetection(lm, t);
+      const slm = smoothForDetection(lm, sampleT);
       const sig = buildSignal(slm, res.worldLandmarks, currentVisibleView());
       visOk = Boolean(sig && sig.visMin >= RUN.MIN_VIS);
       // P1-06 : garde visibilité minimale en run sans bloquer timer/paintRec
-      if (visOk) {
-        processFunMove(lm, slm, sig, t);
+      if (visOk && sampleT >= fun.startAt && sampleT <= fun.startAt + fun.duration) {
+        processFunMove(lm, slm, sig, sampleT);
       }
     }
   }
+  if (!res?.cached && !visOk) resetFunTracking();
   // MOD-11 : pas de points (visibilité insuffisante) → indicateur visible.
   // Une pose en cache ne change pas l'état (ni preuve de perte, ni de retour).
   if (!res?.cached) renderPartialBody(partialBody.update(nowPerf, visOk));
@@ -954,12 +939,12 @@ function finishFun({ interrupted = false } = {}) {
   if (funFinishing) return funFinishPromise;
   funFinishing = true;
   funRunning = false;
-  fun.heldAt = null;
   resetLiveCombo();
   setVisibilityActive(false);
   stopFunLoop();
   partialBody.reset();
   renderPartialBody(false);
+  const timing = sessionTiming(fun.startAt, fun.duration);
   const runKey = metricKeyOf({ mode: MODE, duration: fun.duration });
   const recBefore = getRecord(MODE, runKey); // lu AVANT la sauvegarde
 
@@ -978,10 +963,13 @@ function finishFun({ interrupted = false } = {}) {
         id: String(Date.now()), // ID commun vidéo + session (replay dans l'Historique)
         mode: MODE,
         score: total,
+        boostMultiplier: fun.runBoostMultiplier,
         metric: 'fun',
+        metricVersion: 1,
         count: total,
-        recordBreak: total > 0 && total > recBefore,
+        recordBreak: timing.completed && total > 0 && total > recBefore,
         duration: fun.duration,
+        ...timing,
         date: new Date().toISOString(),
         metricKey: runKey,
         challengesWon: fun.challengesWon,
@@ -994,12 +982,16 @@ function finishFun({ interrupted = false } = {}) {
       await saveSession({
         id: r.id,
         mode: MODE,
+        metricVersion: r.metricVersion,
         score: r.score,
         pointsFun: r.score,
+        boostMultiplier: r.boostMultiplier,
         challengesWon: r.challengesWon,
         cadence: 0,
         regularity: 0,
         duration: r.duration,
+        elapsedDuration: r.elapsedDuration,
+        completed: r.completed,
         date: r.date,
         recordBreak: r.recordBreak,
         metricKey: r.metricKey,
@@ -1048,6 +1040,7 @@ function finishFun({ interrupted = false } = {}) {
 }
 
 function renderFunResult(r) {
+  renderChallengeOutcome(r);
   $('#result-score').textContent = '0';
   animateScore(r.score);
   renderArcadeRank(r);
@@ -1060,9 +1053,9 @@ function renderFunResult(r) {
   if (cadenceLabel) cadenceLabel.textContent = 'Cumul Fun';
   if (regLabel) regLabel.textContent = 'Boost';
   $('#result-cadence').textContent = `${fun.totalCumul} pts`;
-  $('#result-regularite').textContent = `×${currentBoost(fun.totalCumul)?.mult ?? 1}`;
+  $('#result-regularite').textContent = `×${r.boostMultiplier ?? 1} pendant cette session`;
   $('#result-mode').textContent = 'Fun · Danse libre';
-  $('#result-tempo').textContent = `${Math.round(r.duration / 1000)}s`;
+  $('#result-tempo').textContent = formatSessionDuration(r);
   $('#result-audio').textContent = r.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');
@@ -1242,4 +1235,4 @@ function initFun() {
   }));
 }
 
-export { initFun, renderFunConfig };
+export { initFun, renderFunConfig, setFunConfig };

@@ -81,6 +81,11 @@ assert('aucun script découvert → exit ≠ 0', empty.code !== 0);
 const bad = run(['inconnu', '--dir', okDir]);
 assert('catégorie inconnue → exit ≠ 0', bad.code !== 0);
 
+const skipDir = testsDir('skip', { 'camera.py': "# ori-test: e2e\nimport sys\nprint('caméra indisponible')\nsys.exit(77)\n" });
+const skipped = run(['e2e', '--dir', skipDir]);
+assert('un parcours requis sauté ne compte pas comme passé', /0 OK, 0 FAIL, 1 SKIP/.test(skipped.out), skipped.out);
+assert('un SKIP rend la validation globale incomplète', skipped.code === 1);
+
 rmSync(TMP, { recursive: true, force: true });
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

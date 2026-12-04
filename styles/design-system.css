@@ -486,31 +486,27 @@ textarea {
   -webkit-user-select: text;
 }
 
-/* Portrait uniquement (PLAN-REFONTE §6.7) — jamais de mode paysage.
-   Le verrouillage JS/PWA est prioritaire. Ce garde-fou couvre les navigateurs
-   mobiles qui refusent screen.orientation.lock() dans un onglet classique.
-   Conditions cumulées (UI-12) :
-   - max-height: 500px → un vrai téléphone couché (≤ 430 px de haut) ; une
-     tablette ou une fenêtre desktop ne sont pas concernées ;
-   - min-aspect-ratio: 4/3 → exclut le faux positif « clavier ouvert » :
-     un téléphone portrait dont le clavier réduit la hauteur visible reste
-     sous 4/3 (et le viewport interactive-widget=resizes-visual ne réduit
-     de toute façon plus la zone de mise en page) ;
-   - pointer: coarse OU hover: none → appareil tactile (couvre les téléphones
-     dont pointer: coarse est mal exposé), jamais une fenêtre de test souris. */
+/* Les écrans de lecture restent utilisables dans toutes les orientations.
+   La caméra conserve son cadrage portrait ; le message reste non bloquant. */
+.camera-orientation-hint { display: none; }
 @media (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (pointer: coarse),
        (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (hover: none) {
-  body::after {
-    content: "Tourne ton téléphone 🔄";
+  body[data-screen="calibration"] .camera-orientation-hint,
+  body[data-screen="countdown"] .camera-orientation-hint,
+  body[data-screen="run"] .camera-orientation-hint {
+    display: block;
     position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: var(--bg);
+    top: calc(var(--safe-top) + 4px);
+    left: 10%;
+    right: 10%;
+    z-index: 40;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
     color: var(--text);
-    font-size: 1.1rem;
-    font-weight: 600;
-    z-index: 9999;
+    font-size: 12px;
+    text-align: center;
+    pointer-events: none;
   }
 }
 
@@ -550,6 +546,10 @@ a {
 
 .screen.active {
   display: flex;
+}
+
+.screen[hidden] {
+  display: none !important;
 }
 
 /* ============================================================

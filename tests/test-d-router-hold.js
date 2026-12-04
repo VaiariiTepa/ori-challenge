@@ -63,6 +63,7 @@ globalThis.CustomEvent = class { constructor(type, init = {}) { this.type = type
 let confirmAnswer = false;
 let confirmHook = null;
 globalThis.window = {
+  matchMedia: () => ({ matches: true }), // mode installé : garde à la racine
   addEventListener(type, fn) { if (type === 'popstate') popListeners.push(fn); },
   removeEventListener() {},
   confirm: () => { if (confirmHook) confirmHook(); return confirmAnswer; }
@@ -142,6 +143,17 @@ await tick();
 confirmHook = null;
 assert('abandon tardif honoré (countdown → run pendant la confirmation)', cleaned.join(',') === 'run' && router.current === 'home',
   `${cleaned.join(',')} / ${router.current}`);
+
+// Dans un onglet classique, le bouton Retour doit quitter l'application.
+router.show('home', { transition: 'back' });
+await tick();
+fakeHistory.entries.unshift({ state: { external: true } });
+fakeHistory.index++;
+router._standalone = false;
+fakeHistory.back();
+await tick();
+await tick();
+assert('onglet classique : Retour à la racine rejoint la page précédente', fakeHistory.state?.external === true);
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);

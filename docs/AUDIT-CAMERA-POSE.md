@@ -1,5 +1,7 @@
 # AUDIT CAMÉRA & POSE — ORI-CHALLENGE
 
+> **Archive datée.** Ce document décrit une revue antérieure. Pour les défauts ouverts, les correctifs actuels et les tests réellement exécutés, lire [STATUS.md](STATUS.md). Les mentions de clôture ci-dessous restent limitées à leur date et à leur périmètre.
+
 > Analyse du pipeline caméra + MediaPipe, diagnostic du problème « caméra
 > frontale plein écran portrait trop zoomée, calibration imprécise », et plan
 > de remédiation chiffré. Réalisé le 2026-08-28 à partir du code exécuté

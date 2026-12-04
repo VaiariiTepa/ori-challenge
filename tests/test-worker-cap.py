@@ -5,8 +5,8 @@ Sans le cap, detectWithWorker() envoie createImageBitmap + postMessage à
 CHAQUE frame vidéo (~30 Hz+), saturant le main thread et le worker. Ce test
 stube le worker réel (pose-worker.js) par une route : le pipeline complet
 (modes.js → PoseWorkerClient → scheduler) tourne, et on vérifie que :
-  - les requêtes worker sont CAPÉES : taux ≤ 24 Hz et écart min cohérent avec
-    le cap du scheduler ;
+  - les requêtes worker sont CAPÉES en moyenne : environ 24 Hz maximum, sans
+    rafale de rattrapage ; une frame rapprochée peut préserver le reliquat ;
   - le scheduler alimente ses métriques en mode worker (rejets > 0, p95 > 0) ;
   - l'inférence tourne (inferFps > 0) sans course (> 32) ;
   - zéro erreur console.
@@ -134,7 +134,7 @@ def run():
           localStorage.setItem('ori-onboarding', 'true');
           localStorage.setItem('ori-camera-intro-seen', '1');
           localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }));
           localStorage.setItem('faarapu-history', JSON.stringify([]));
           localStorage.setItem('ori-settings',
             JSON.stringify({ sound: false, haptics: false, loopVideo: false,
@@ -203,13 +203,15 @@ def run():
         print(f'  --- 5 s de run : requêtes={req} ({rate:.1f}/s) · inferFps={fps:.1f} '
               f'· p50={p50:.1f}ms p95={p95:.1f}ms · rejets={rej} · écart min={min_gap:.1f}ms ---')
 
-        # Le cap ~24 Hz (1000/24 ≈ 41,7 ms) : le taux et les rejets sont les
-        # invariants principaux. L'horloge headless peut compresser un écart
-        # isolé de quelques millisecondes lors d'un réveil de worker.
+        # Le cap est une fréquence moyenne : sur une vidéo 30 fps, certains
+        # intervalles de 33 ms sont nécessaires pour éviter une chute à 15 Hz.
+        # Les fenêtres glissantes détectent les rafales ; la marge de 2 couvre
+        # les bords de fenêtre et le retard des callbacks headless.
         check('cap : taux de requêtes ≤ 24/s + marge',
               req > 0 and rate <= 25.5, f'{rate:.1f}/s')
-        check('cap : écart min ≥ 35 ms (tolérance horloge headless)',
-              req > 1 and min_gap >= 35.0, f'{min_gap:.1f}ms')
+        max_window = max((sum(0 <= t - start < 1000 for t in times) for start in times), default=0)
+        check('cap : pas de rafale sur une fenêtre glissante de 1 s',
+              req > 1 and max_window <= 26, f'{max_window}/s')
         # Sans cap, aucune frame ne serait rejetée par le scheduler
         check('métriques : frames rejetées par le cap > 0', rej > 0, f'{rej}')
         # Métriques p50/p95 alimentées par le round-trip worker

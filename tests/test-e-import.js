@@ -46,7 +46,7 @@ const base = (over = {}) => ({ id: 'x', mode: 'challenge', score: 10, date: '202
   saveCalibration({ calAmp: 0.2, deviceId: 'cam', cameraKey: 'device:cam' });
   mem.set(KEYS.funTotal, '340');
   const p = await exportStatsPayload();
-  assert('format + version 2', p.format === 'ori-challenge-stats' && p.version === 2, `${p.format} v${p.version}`);
+  assert('format + version 3', p.format === 'ori-challenge-stats' && p.version === 3, `${p.format} v${p.version}`);
   assert('exportedAt ISO', typeof p.exportedAt === 'string' && iso(p.exportedAt) === p.exportedAt);
   assert('historique exporté', Array.isArray(p.history) && p.history.length === 1);
   assert('réglages exportés (écarts)', p.settings && p.settings.sound === false);

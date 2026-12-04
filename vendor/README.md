@@ -2,7 +2,7 @@
 
 ## Pourquoi
 
-Offline réel dès le premier lancement : plus aucune dépendance runtime au CDN
+Hors ligne après une première installation complète en ligne : aucune dépendance runtime au CDN
 (`cdn.jsdelivr.net`, `storage.googleapis.com`). Tous les assets MediaPipe sont
 servis depuis la même origine que l'app et précachés par `sw.js` (cache-first).
 

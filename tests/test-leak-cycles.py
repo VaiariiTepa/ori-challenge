@@ -269,7 +269,7 @@ def run():
           localStorage.setItem('ori-onboarding', 'true');
           localStorage.setItem('ori-camera-intro-seen', '1');
           localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }));
           localStorage.setItem('faarapu-history', JSON.stringify([]));
           localStorage.setItem('ori-settings',
             JSON.stringify({ sound: true, haptics: true, loopVideo: false,

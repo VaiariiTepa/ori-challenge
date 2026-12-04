@@ -43,7 +43,7 @@ def main():
           localStorage.clear();
           localStorage.setItem('ori-onboarding', 'true');
           localStorage.setItem('ori-camera-intro-seen', '1');
-          localStorage.setItem('faarapu-calibration', JSON.stringify({calAmp: .5, timestamp: Date.now()}));
+          localStorage.setItem('faarapu-calibration', JSON.stringify({calAmp: .5, timestamp: Date.now(), signalVersion: 2}));
           navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'));
         """
 

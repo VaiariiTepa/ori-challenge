@@ -9,6 +9,7 @@ import {
   getHistorySync, getRecord, defaultMetricKey, metricKeyOf,
   getProgress, mergeProgress, sessionXP
 } from './storage.js';
+import { scoreUnit } from './vs-challenge.js';
 
 const MODE_LABELS = {
   challenge: 'Ori Challenge',
@@ -179,7 +180,7 @@ function bestStreak() {
 }
 
 function totalTime() {
-  return allSessions().reduce((s, x) => s + (x.duration || 0), 0);
+  return getProgress().totalDuration ?? allSessions().reduce((s, x) => s + (x.elapsedDuration ?? x.duration ?? 0), 0);
 }
 
 /**
@@ -191,7 +192,7 @@ function avgPerMode(keys = {}) {
   const res = {};
   for (const m of ['challenge', 'fun', 'rythme']) {
     const key = keys[m] || defaultMetricKey(m);
-    const list = h.filter((s) => s.mode === m && matchesKey(s, key));
+    const list = h.filter((s) => s.completed !== false && s.mode === m && matchesKey(s, key));
     res[m] = list.length
       ? Math.round(list.reduce((s, x) => s + (x.score || 0), 0) / list.length * 10) / 10
       : 0;
@@ -199,10 +200,49 @@ function avgPerMode(keys = {}) {
   return res;
 }
 
+/** Délai jusqu'au prochain jour de Tahiti (UTC-10, sans heure d'été). */
+function nextTahitiDayDelay(date = new Date()) {
+  const timestamp = new Date(date).getTime();
+  const next = new Date(timestamp);
+  next.setUTCHours(10, 0, 0, 0);
+  if (next.getTime() <= timestamp) next.setUTCDate(next.getUTCDate() + 1);
+  return Math.max(1, next.getTime() - timestamp + 50);
+}
+
+/** Conditions explicites de chaque série : jamais de moyenne entre versions. */
+function metricChoices() {
+  const choices = new Map();
+  const tempos = { sprint: 'Sprint', endurance: 'Endurance', cadence: 'Cadence max' };
+  const speeds = { standard: 'Standard', rapide: 'Rapide', turbo: 'Très rapide' };
+  for (const session of allSessions()) {
+    if (session.completed === false) continue;
+    const key = metricKeyOf(session);
+    const version = Number(session.metricVersion) || 1;
+    const boostMultiplier = session.mode === 'fun' ? session.boostMultiplier ?? null : undefined;
+    const id = `${key}|v${version}${session.mode === 'fun' ? `|boost:${boostMultiplier ?? 'inconnu'}` : ''}`;
+    if (!choices.has(id)) {
+      const metric = session.mode === 'fun' ? 'fun' : session.metric || (session.tempo === 'cadence' ? 'peak' : 'count');
+      const unit = scoreUnit(metric);
+      const label = [MODE_LABELS[session.mode] || 'Session',
+        session.mode === 'challenge' ? tempos[session.tempo] || 'Ancienne configuration' : '',
+        `${Math.round((session.duration || 30000) / 1000)} s`,
+        session.mode === 'challenge' ? speeds[session.speed] || 'Standard' : '',
+        session.mode === 'fun' ? boostMultiplier === null ? 'boost non enregistré' : `boost ×${boostMultiplier}` : '',
+        unit, `mesure v${version}`].filter(Boolean).join(' · ');
+      choices.set(id, { id, key, version, metric, unit, label, boostMultiplier, sessions: 0, last: '' });
+    }
+    const entry = choices.get(id);
+    entry.sessions++;
+    if (String(session.date || '') > entry.last) entry.last = String(session.date || '');
+  }
+  return [...choices.values()].sort((a, b) => b.sessions - a.sessions || b.last.localeCompare(a.last));
+}
+
 /** Clé composite la plus pratiquée (égalité : la plus récente). */
 function dominantMetricKey() {
   const counts = new Map();
   for (const s of allSessions()) {
+    if (s.completed === false) continue;
     const key = s.metricKey || metricKeyOf(s);
     const entry = counts.get(key) || { n: 0, last: '' };
     entry.n++;
@@ -220,18 +260,21 @@ function dominantMetricKey() {
  * Courbe : score moyen par jour sur les n derniers jours (découpe Tahiti),
  * filtré par clé composite (DAT-13) ; par défaut la clé la plus pratiquée.
  */
-function progression(days, metricKey = dominantMetricKey()) {
-  const h = metricKey ? allSessions().filter((s) => matchesKey(s, metricKey)) : [];
+function progression(days, metricKey = dominantMetricKey(), metricVersion = null, boostMultiplier = undefined) {
+  const h = metricKey ? allSessions().filter((s) => s.completed !== false && matchesKey(s, metricKey)
+    && (metricVersion === null || (Number(s.metricVersion) || 1) === metricVersion)
+    && (boostMultiplier === undefined || (s.boostMultiplier ?? null) === boostMultiplier)) : [];
   const today = now();
   const out = [];
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(today.getTime() - i * DAY_MS);
     const key = dayKeyTahiti(d);
     const daySessions = h.filter((s) => s.date && dayKeyTahiti(s.date) === key);
-    const scores = daySessions.map((s) => s.score || 0).filter((v) => v > 0);
+    const scores = daySessions.map((s) => Number(s.score)).filter((v) => Number.isFinite(v) && v >= 0);
     out.push({
       date: key,
-      score: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : 0
+      score: scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length * 100) / 100 : null,
+      sessions: scores.length
     });
   }
   return out;
@@ -293,6 +336,7 @@ function achievements() {
   if (fresh.length) mergeProgress({ achievements: [...persisted, ...fresh] });
   return {
     unlocked,
+    locked: real.filter((a) => !unlocked.some((item) => item.id === a.id)),
     count: unlocked.length,
     total: real.length,
     pct: Math.round((unlocked.length / real.length) * 100)
@@ -302,9 +346,9 @@ function achievements() {
 /* ---------- Niveaux de maîtrise (GA-04/GA-08) ---------- */
 
 const LEVELS = [
-  { id: 'debutant', label: 'Débutant', min: 0, icon: '🌱' },
-  { id: 'confirme', label: 'Confirmé', min: 10, icon: '🌺' },
-  { id: 'expert', label: 'Expert', min: 30, icon: '🏆' }
+  { id: 'debutant', label: 'Découverte', min: 0, icon: '🌱' },
+  { id: 'confirme', label: 'Pratique régulière', min: 10, icon: '🌺' },
+  { id: 'expert', label: 'Pratique assidue', min: 30, icon: '🏆' }
 ];
 
 function masteryLevel() {
@@ -354,7 +398,7 @@ function csvCell(value) {
 
 function exportCSV() {
   const h = allSessions();
-  const header = 'date,mode,score,points_fun,cadence,regularite,duree_s,record\n';
+  const header = 'date,mode,score,points_fun,cadence,regularite,duree_s,record,tempo,vitesse,metrique,unite,version_mesure,duree_active_s,session_complete,boost_fun\n';
   const rows = h.map((s) => [
     s.date || '',
     s.mode || '',
@@ -363,7 +407,11 @@ function exportCSV() {
     (s.cadence ?? '').toFixed ? s.cadence.toFixed(2) : s.cadence ?? '',
     s.regularity != null ? Math.round(s.regularity * 100) + '%' : '',
     s.duration ? Math.round(s.duration / 1000) : '',
-    s.recordBreak ? 'oui' : ''
+    s.recordBreak ? 'oui' : '',
+    s.tempo || '', s.speed || '', s.metric || (s.mode === 'fun' ? 'fun' : 'count'),
+    scoreUnit(s.mode === 'fun' ? 'fun' : s.metric), Number(s.metricVersion) || 1,
+    s.elapsedDuration == null ? '' : Math.round(s.elapsedDuration / 100) / 10,
+    s.completed === false ? 'non' : 'oui', s.boostMultiplier ?? ''
   ].map(csvCell).join(',')).join('\n');
   return header + rows;
 }
@@ -417,18 +465,18 @@ function dancerPassport() {
   const recomputed = h.reduce((sum, s) => sum + sessionXP(s), 0);
   const totalXP = Math.max(recomputed, getProgress().xp);
 
-  let rank = 'Tāura (Initié)';
+  let rank = 'Premiers pas';
   let crown = '🥉';
   let nextRankXP = 250;
   let progressPct = 0;
 
   if (totalXP >= 1000) {
-    rank = "Taote Fa'arapu";
+    rank = 'Pratique assidue';
     crown = '👑';
     nextRankXP = 2500;
     progressPct = Math.min(100, Math.round(((totalXP - 1000) / 1500) * 100));
   } else if (totalXP >= 250) {
-    rank = "Ari'i (Virtuose)";
+    rank = 'Élan régulier';
     crown = '🥈';
     nextRankXP = 1000;
     progressPct = Math.min(100, Math.round(((totalXP - 250) / 750) * 100));
@@ -450,5 +498,5 @@ export {
   records, streak, bestStreak, totalTime, avgPerMode, progression, dominantMetricKey,
   achievements, downloadCSV, sessionsByMode,
   MODE_LABELS, masteryLevel, arcadeRank, dancerPassport,
-  dayKeyTahiti, exportFileName, __setNow
+  dayKeyTahiti, exportFileName, __setNow, nextTahitiDayDelay, metricChoices
 };

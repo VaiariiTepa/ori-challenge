@@ -25,9 +25,9 @@ const STUBS = {
   'video.js': `const s = globalThis.__vp;
     export const video = s.video;
     export function openCamera(hints) { return s.openCamera(hints); }
-    export function pauseRec() {}
-    export function resumeRec() {}`,
-  'audio.js': 'export function pauseAudio() {} export function resumeAudio() {}',
+    export function pauseRec() { s.recPaused++; }
+    export function resumeRec() { s.recResumed++; }`,
+  'audio.js': 'export function pauseAudio() { globalThis.__vp.audioPaused++; } export function resumeAudio() { globalThis.__vp.audioResumed++; }',
   'camera-controller.js': 'export function resumeCameraAfterInterruption(opts) { return globalThis.__vp.resumeCamera(opts); }',
   'modal.js': `export function openModal(root) { globalThis.__vp.modal.push(['open', root.id]); }
     export function closeModal(root) { globalThis.__vp.modal.push(['close', root.id]); }`
@@ -98,6 +98,7 @@ globalThis.__vp = {
   },
   resumeCalls: [],
   resumeOk: true,
+  recPaused: 0, recResumed: 0, audioPaused: 0, audioResumed: 0,
   async resumeCamera(opts) { this.resumeCalls.push(opts); await sleep(10); return this.resumeOk; },
   modal: []
 };
@@ -168,10 +169,20 @@ console.log('Lot C — visibility-pause : reprise, abandon, dialogue caméra');
 /* --- CAM-08 : dialogue caméra --- */
 {
   setVisibilityActive(true);
+  const recBefore = vp.recPaused;
+  const audioBefore = vp.audioPaused;
+  const cameraPauseStart = performance.now();
   fire('ori-camera-interrupted', { reason: 'muted' });
   assert('CAM-08 : mute en session → dialogue ouvert', failureVisible());
+  assert('POSE-04 : mute → pause commune effective', isVisibilityPaused());
+  assert('POSE-04 : enregistrement et audio suspendus', vp.recPaused === recBefore + 1 && vp.audioPaused === audioBefore + 1);
+  await sleep(20);
   fire('ori-camera-recovered', { reason: 'unmuted' });
+  await sleep(0); // la reprise attend la résolution de video.play()
   assert('CAM-08 : récupération → dialogue fermé', !failureVisible());
+  assert('POSE-04 : récupération → horloges décalées et reprise unique', !isVisibilityPaused() && events.at(-1)?.type === 'ori-visibility-resumed'
+    && events.at(-1).detail.reason === 'camera' && events.at(-1).detail.delta >= 19
+    && events.at(-1).detail.delta <= performance.now() - cameraPauseStart + 1);
 
   hide();
   fire('ori-camera-interrupted', { reason: 'muted' });
@@ -182,17 +193,40 @@ console.log('Lot C — visibility-pause : reprise, abandon, dialogue caméra');
 
   fire('ori-camera-interrupted', { reason: 'ended' });
   assert('CAM-08 : piste terminée → dialogue ouvert', failureVisible());
+  const resumesBefore = count('ori-visibility-resumed');
   hide();
   assert('CAM-08 : passage en arrière-plan → dialogue fermé', !failureVisible());
+  fire('ori-camera-recovered', { reason: 'unmuted' });
+  assert('POSE-04 : unmute en arrière-plan ne reprend pas la session', isVisibilityPaused() && count('ori-visibility-resumed') === resumesBefore);
   show();
   await els['visibility-resume'].click();
   await sleep(openDelay + 30);
+  assert('POSE-04 : caméra puis arrière-plan → un seul décalage de pause', count('ori-visibility-resumed') === resumesBefore + 1);
 
   fire('ori-camera-interrupted', { reason: 'ended' });
   setVisibilityActive(false);
   assert('CAM-08 : session désactivée → dialogue fermé', !failureVisible());
   fire('ori-camera-interrupted', { reason: 'muted' });
   assert('CAM-08 : mute hors session → ignoré', !failureVisible());
+}
+
+/* POSE-04 : unmute ne suffit pas si le navigateur refuse réellement play(). */
+{
+  setVisibilityActive(true);
+  vp.video.srcObject = liveStream;
+  vp.video.paused = true;
+  const originalPlay = vp.video.play;
+  vp.video.play = () => Promise.reject(new Error('lecture bloquée'));
+  fire('ori-camera-interrupted', { reason: 'muted' });
+  const before = count('ori-visibility-resumed');
+  fire('ori-camera-recovered', { reason: 'unmuted' });
+  await sleep(0);
+  assert('POSE-04 : lecture refusée → pause et dialogue conservés', isVisibilityPaused() && failureVisible() && count('ori-visibility-resumed') === before);
+  vp.video.play = originalPlay;
+  fire('ori-camera-recovered', { reason: 'unmuted' });
+  await sleep(0);
+  assert('POSE-04 : lecture rétablie → une seule reprise', !isVisibilityPaused() && count('ori-visibility-resumed') === before + 1);
+  setVisibilityActive(false);
 }
 
 /* --- CAM-07/08 : « Réessayer » rouvre une caméra absente, puis récupère --- */
@@ -211,6 +245,43 @@ console.log('Lot C — visibility-pause : reprise, abandon, dialogue caméra');
   await els['camera-retry'].click();
   assert('Réessayer raté → abandon camera-retry-failed', events.find((e) => e.type === 'ori-visibility-abort')?.detail?.reason === 'camera-retry-failed');
   setVisibilityActive(false);
+}
+
+/* QA-05 : union caméra + confirmation, dans les deux ordres d'ouverture et
+   de fermeture. Aucun mode ne doit gérer une deuxième horloge de pause. */
+for (const first of ['confirmation', 'camera']) {
+  for (const releaseFirst of ['confirmation', 'camera']) {
+    setVisibilityActive(true);
+    vp.video.srcObject = liveStream;
+    vp.video.paused = false;
+    const recPausedBefore = vp.recPaused;
+    const recResumedBefore = vp.recResumed;
+    const resumedBefore = count('ori-visibility-resumed');
+    const start = performance.now();
+    const begin = (reason) => reason === 'confirmation'
+      ? fire('ori-session-hold', { held: true })
+      : fire('ori-camera-interrupted', { reason: 'muted' });
+    const end = (reason) => reason === 'confirmation'
+      ? fire('ori-session-hold', { held: false })
+      : fire('ori-camera-recovered', { reason: 'unmuted' });
+    begin(first);
+    await sleep(6);
+    begin(first === 'confirmation' ? 'camera' : 'confirmation');
+    await sleep(6);
+    assert(`QA-05 ${first}/${releaseFirst} : une seule suspension média`, vp.recPaused === recPausedBefore + 1);
+    end(releaseFirst);
+    await sleep(0);
+    assert(`QA-05 ${first}/${releaseFirst} : première levée → session toujours gelée`, isVisibilityPaused()
+      && vp.recResumed === recResumedBefore && count('ori-visibility-resumed') === resumedBefore);
+    await sleep(6);
+    end(releaseFirst === 'confirmation' ? 'camera' : 'confirmation');
+    await sleep(0);
+    const delta = events.filter((event) => event.type === 'ori-visibility-resumed').at(-1)?.detail?.delta;
+    assert(`QA-05 ${first}/${releaseFirst} : dernière levée → une reprise et durée non doublée`, !isVisibilityPaused()
+      && vp.recResumed === recResumedBefore + 1 && count('ori-visibility-resumed') === resumedBefore + 1
+      && delta >= 15 && delta <= performance.now() - start + 1, `delta=${delta}`);
+    setVisibilityActive(false);
+  }
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

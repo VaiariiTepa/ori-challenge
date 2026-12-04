@@ -140,7 +140,7 @@ def run():
           localStorage.setItem('ori-onboarding', 'true');
           localStorage.setItem('ori-camera-intro-seen', '1');
           localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }));
           localStorage.setItem('faarapu-history', JSON.stringify([
             { id: 's1', mode: 'challenge', score: 42, pointsFun: 0, cadence: 2.4,
               regularity: 0.8, count: 42, peak: 6, shared: false, corrected: false,
@@ -412,7 +412,7 @@ def run():
         # Restaure la précondition « calibré » (la purge l'a supprimée) :
         # les sections suivantes (G1/G2) en dépendent pour la launch sheet.
         page.evaluate("localStorage.setItem('faarapu-calibration', "
-                      "JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }))")
+                      "JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }))")
 
         # ---------- G1. Back NON-STOP (boutons UI + router) ----------
         page.click('.mode-card[data-mode="fun"]')
@@ -457,9 +457,14 @@ def run():
 
         fails = [r for r in results if r[1] == 'FAIL']
         print()
-        print(f'RÉSULTAT : {len(results) - len(fails)}/{len(results)} OK'
-              + (f' — ÉCHECS : {[r[0] for r in fails]}' if fails else ' — AUCUNE RÉGRESSION'))
-        return 1 if fails or n_err else 0
+        skipped = [r for r in results if r[1] == 'SKIP']
+        passed = len(results) - len(fails) - len(skipped)
+        print(f'RÉSULTAT : {passed} OK, {len(fails)} FAIL, {len(skipped)} SKIP')
+        if fails:
+            print('ÉCHECS :', [r[0] for r in fails])
+        if skipped:
+            print('VALIDATION INCOMPLÈTE :', [r[0] for r in skipped])
+        return 1 if fails or n_err else (77 if skipped else 0)
 
 
 if __name__ == '__main__':

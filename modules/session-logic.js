@@ -31,6 +31,7 @@ export function dailyTarget(dayKey) {
  *  (comptage) du jour comptent — jamais des points Fun ni une Endurance. */
 export function isDailyDone(history, { todayKey, target, dayKeyOf }) {
   return (history || []).some((s) => s
+    && s.completed !== false
     && s.mode === DAILY_CONFIG.mode
     && s.tempo === DAILY_CONFIG.tempo
     && Number(s.duration) === DAILY_CONFIG.duration
@@ -108,6 +109,7 @@ export function shareFeedback(res, kind) {
     return { shared: false, message: kind === 'video' ? 'Partage indisponible : la vidéo a été téléchargée.' : 'Partage indisponible : la carte a été téléchargée.' };
   }
   if (res?.reason === 'cancelled') return { shared: false, message: 'Partage annulé.' };
+  if (res?.reason === 'incomplete-session') return { shared: false, message: 'Termine la durée prévue avant de proposer un défi comparable.' };
   if (res?.reason === 'no-video') return { shared: false, message: 'Aucun replay vidéo disponible à partager.' };
   if (res?.reason === 'clipboard-denied') return { shared: false, message: 'Impossible de copier le lien de défi.' };
   return { shared: false, message: 'Partage indisponible sur ce navigateur.' };
@@ -121,6 +123,17 @@ export function shareFeedback(res, kind) {
  *  de l'horloge système pendant le run ne le fausse plus. */
 export function epochFromPerf(startPerf, nowPerf = performance.now(), nowEpoch = Date.now()) {
   return nowEpoch - (nowPerf - startPerf);
+}
+
+/** Durée active d'une tentative, distincte de son format configuré.
+ * startPerf a déjà été décalé par les pauses communes. Un arrêt manuel
+ * garde son activité réelle sans devenir un record sur une durée entière. */
+export function sessionTiming(startPerf, duration, nowPerf = performance.now()) {
+  if (![startPerf, duration, nowPerf].every(Number.isFinite) || duration <= 0) {
+    return { elapsedDuration: 0, completed: false };
+  }
+  const elapsed = Math.max(0, nowPerf - startPerf);
+  return { elapsedDuration: Math.min(duration, Math.floor(elapsed)), completed: elapsed >= duration };
 }
 
 /* ---------- Indicateur « corps partiel » (MOD-11) ---------- */

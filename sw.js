@@ -1,38 +1,10 @@
-/* ============================================================
-   ORI-CHALLENGE — SERVICE WORKER (Feature 6) — GÉNÉRÉ par build.js
-   ⚠️ NE PAS ÉDITER sw.js DIRECTEMENT : éditer sw.template.js puis
-      `npm run build` (le nom de cache et la liste SHELL sont calculés
-      automatiquement depuis le contenu des sources — plus de v25 manuel).
-   Stratégie cache-first pour TOUT le shell, y compris MediaPipe.
-   OFFLINE RÉEL DÈS LE PREMIER LANCEMENT (voir OFFLINE-STATUS.md) :
-   - shell + styles + modules JS locaux : précachés (cache-first) ;
-   - MediaPipe versionné localement dans vendor/mediapipe/<version>/
-     (bundle ESM + WASM SIMD/nosimd + modèle .task, provenance + sha256
-     dans vendor/README.md ; la version courante est définie par MP_VERSION
-     dans build.js) → plus AUCUNE dépendance runtime au CDN →
-     calibration/run fonctionnent hors-ligne dès la 1re installation ;
-     Note : le modèle optionnel pose_landmarker_full.task est servi depuis
-     la même origine mais volontairement HORS précache (voir build.js,
-     SHELL_EXCLUDE) — il est mis en cache à son premier chargement ;
-   - Polices vendored dans assets/fonts/ (Archivo + JetBrains Mono,
-     2026-08-15) : précachées comme le reste du shell → zéro requête
-     réseau pour l'affichage (vie privée + offline strict).
-   Install : les assets CRITIQUES (shell, point d'entrée JS, CSS, manifest,
-   bundle MediaPipe, WASM SIMD + glue, modèle lite) sont obligatoires — si
-   l'un échoue, l'install échoue et l'ancien SW reste en place (SEC-04) ;
-   les autres restent tolérants (le runtime cache couvre les manques).
-   Précache en `cache: 'reload'` : jamais servi depuis le cache HTTP (SEC-02).
-   Mise à jour pilotée par l'utilisateur (SEC-07) : plus de skipWaiting()
-   automatique ; le nouveau SW attend le message SKIP_WAITING envoyé par
-   modules/pwa.js (bannière « Mettre à jour », différée hors session).
-   Première installation : aucun SW actif → activation immédiate naturelle.
-   ============================================================ */
-
-// Nom de cache = empreinte du contenu des sources (build.js). Toute
-// modification d'un module/CSS/HTML change ce hash → nouveau cache →
-// les caches obsolètes sont purgés à l'activation. Plus jamais de
-// bump manuel « v25 ».
-const CACHE = 'ori-challenge-v20963ff2e3';
+/* ORI-CHALLENGE — gabarit du service worker, généré par build.js.
+ * Tout le graphe JS et les deux variantes WASM sont obligatoires à l'installation.
+ * Le modèle Full est téléchargé à la demande ; son cache est indépendant du
+ * shell et lié au runtime + SHA-256 du modèle (vendor/README.md).
+ * Une mise à jour attend SKIP_WAITING ; elle ne coupe jamais une session.
+ */
+const CACHE = 'ori-challenge-v1e3e481ff6';
 const SHELL = [
   './',
   './index.html',
@@ -48,11 +20,14 @@ const SHELL = [
   './modules/confirm.js',
   './modules/fun.js',
   './modules/ghost.js',
+  './modules/haptics.js',
   './modules/history.js',
   './modules/magic.js',
   './modules/main.js',
+  './modules/measurement-version.js',
   './modules/modal.js',
   './modules/modes.js',
+  './modules/motion-sample.js',
   './modules/move-types.js',
   './modules/onboarding.js',
   './modules/packs.js',
@@ -74,9 +49,11 @@ const SHELL = [
   './modules/storage.js',
   './modules/toast.js',
   './modules/transform.js',
+  './modules/ui-controls.js',
   './modules/video.js',
   './modules/views.js',
   './modules/visibility-pause.js',
+  './modules/vs-challenge.js',
   './vendor/mediapipe/1.0.1/pose_landmarker_lite.task',
   './vendor/mediapipe/1.0.1/vision_bundle.mjs',
   './vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.js',
@@ -94,106 +71,148 @@ const SHELL = [
   './assets/icons/icon-512.png',
   './assets/icons/og-image.png',
 ];
-
-// Préfixe commun des caches de l'app : seuls ceux-ci sont purgés à
-// l'activation (SEC-03) — jamais les caches d'une autre app de l'origine.
 const CACHE_PREFIX = 'ori-challenge-';
+const SCOPE = new URL('./', location.href);
+const SCOPE_KEY = encodeURIComponent(SCOPE.pathname);
+const SHELL_CACHE = `${CACHE}:${SCOPE_KEY}`;
+const FULL_MODEL_SHA256 = '4eaa5eb7a98365221087693fcc286334cf0858e2eb6e15b506aa4a7ecdcec4ad';
+const LITE_MODEL = SHELL.find((asset) => /\/pose_landmarker_lite\.task$/.test(asset));
+const FULL_MODEL = LITE_MODEL?.replace('pose_landmarker_lite.task', 'pose_landmarker_full.task');
+const FULL_URL = FULL_MODEL ? new URL(FULL_MODEL, SCOPE).href : null;
+const MODEL_RUNTIME = LITE_MODEL?.match(/mediapipe\/([^/]+)\//)?.[1] || 'none';
+const MODEL_CACHE = `${CACHE_PREFIX}models:${SCOPE_KEY}:${MODEL_RUNTIME}:${FULL_MODEL_SHA256}`;
 
-// Assets sans lesquels l'app ne démarre pas hors-ligne (SEC-04). Les chemins
-// MediaPipe sont reconnus quelle que soit la version (vendor/mediapipe/<v>/).
 const CRITICAL_ASSETS = [
-  /^\.\/$/,
-  /^\.\/index\.html$/,
-  /^\.\/modules\/main\.js$/,
-  /^\.\/styles\/app\.css$/,
-  /^\.\/manifest\.json$/,
+  /^\.\/$/, /^\.\/index\.html$/, /^\.\/modules\/.+\.js$/,
+  /^\.\/styles\/app\.css$/, /^\.\/manifest\.json$/,
   /^\.\/vendor\/mediapipe\/[^/]+\/vision_bundle\.mjs$/,
-  /^\.\/vendor\/mediapipe\/[^/]+\/wasm\/vision_wasm_internal\.(js|wasm)$/,
+  /^\.\/vendor\/mediapipe\/[^/]+\/wasm\/vision_wasm_(nosimd_)?internal\.(js|wasm)$/,
   /^\.\/vendor\/mediapipe\/[^/]+\/pose_landmarker_lite\.task$/
 ];
 const isCritical = (asset) => CRITICAL_ASSETS.some((re) => re.test(asset));
+const scopedRequest = (asset) => new Request(new URL(asset, SCOPE).href);
+const inScope = (input) => {
+  const url = new URL(input.url || input, SCOPE);
+  return url.origin === SCOPE.origin && url.pathname.startsWith(SCOPE.pathname);
+};
+const legacyShell = (name) => /^ori-challenge-v[^:]+$/.test(name);
+const scopedShell = (name) => name.startsWith(`${CACHE_PREFIX}v`) && name.endsWith(`:${SCOPE_KEY}`);
+const scopedModels = (name) => name.startsWith(`${CACHE_PREFIX}models:${SCOPE_KEY}:`);
 
-self.addEventListener('install', (e) => {
-  // Pas de skipWaiting() ici (SEC-07) : un SW de mise à jour attend que
-  // l'utilisateur la demande (message SKIP_WAITING).
-  e.waitUntil(
-    caches.open(CACHE).then((c) => {
-      // cache: 'reload' → contourne le cache HTTP du navigateur (SEC-02).
-      const precache = (asset) => c.add(new Request(asset, { cache: 'reload' }));
-      const critical = Promise.all(SHELL.filter(isCritical).map(precache));
-      // Optionnels : un échec isolé (quota, 404) ne bloque pas l'install ; le
-      // runtime cache (voir fetch) couvre les manques à la 1re navigation.
-      const optional = Promise.allSettled(SHELL.filter((a) => !isCritical(a)).map(precache))
-        .then((results) => {
-          const failed = results.filter((r) => r.status === 'rejected').length;
-          if (failed) console.warn(`[sw] ${failed}/${SHELL.length} assets optionnels non précachés`);
-        });
-      return Promise.all([critical, optional]);
-    }).catch((err) => {
-      // Asset critique manquant : on jette le cache incomplet et on fait
-      // échouer l'install → l'ancien SW et son cache restent en service.
-      console.warn('[sw] précache critique en échec, installation annulée:', err?.message || err);
-      return caches.delete(CACHE).then(() => { throw err; });
-    })
-  );
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    try {
+      const cache = await caches.open(SHELL_CACHE);
+      const results = await Promise.allSettled(SHELL.map((asset) => cache.add(
+        new Request(new URL(asset, SCOPE).href, { cache: 'reload' })
+      )));
+      const missingCritical = results.findIndex((result, i) => result.status === 'rejected' && isCritical(SHELL[i]));
+      if (missingCritical >= 0) throw new Error(`Asset critique indisponible : ${SHELL[missingCritical]}`);
+      const optionalFailures = results.filter((result) => result.status === 'rejected').length;
+      if (optionalFailures) console.warn(`[sw] ${optionalFailures} assets optionnels non précachés`);
+    } catch (error) {
+      await caches.delete(SHELL_CACHE);
+      throw error;
+    }
+  })());
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys
-        .filter((k) => k.startsWith(CACHE_PREFIX) && k !== CACHE)
-        .map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
-  );
+async function compatibleFull(response) {
+  if (!response?.ok || !globalThis.crypto?.subtle) return false;
+  const bytes = await response.clone().arrayBuffer();
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex === FULL_MODEL_SHA256;
+}
+
+async function preserveFullModel(keys) {
+  if (!FULL_URL) return;
+  const target = await caches.open(MODEL_CACHE);
+  if (await target.match(FULL_URL)) return;
+  // Migration de l'ancien cache shell : seule une copie du modèle ayant
+  // exactement le hash attendu est réutilisée, même après changement du runtime.
+  for (const name of keys.filter((name) => scopedShell(name) || scopedModels(name) || legacyShell(name))) {
+    const previous = await (await caches.open(name)).match(FULL_URL);
+    if (previous && await compatibleFull(previous)) {
+      await target.put(FULL_URL, previous);
+      return;
+    }
+  }
+}
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    // En cas d'échec de copie/quota, conserver les anciens caches. Aucune
+    // suppression irréversible ne précède la migration du modèle choisi.
+    await preserveFullModel(keys);
+    for (const name of keys) {
+      if (name === SHELL_CACHE || name === MODEL_CACHE) continue;
+      if (scopedShell(name) || scopedModels(name)) await caches.delete(name);
+      else if (legacyShell(name)) {
+        // Les anciennes versions partageaient le nom entre sous-dossiers.
+        // Nettoyer uniquement les entrées de ce scope ; préserver les autres.
+        const cache = await caches.open(name);
+        for (const request of await cache.keys()) if (inScope(request)) await cache.delete(request);
+        if (!(await cache.keys()).length) await caches.delete(name);
+      }
+    }
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('fetch', (e) => {
-  const url = new URL(e.request.url);
-  // On ne gère que les requêtes GET du même scope
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+async function offlineStatus() {
+  const shell = await caches.open(SHELL_CACHE);
+  const checks = await Promise.all(SHELL.filter(isCritical).map((asset) => shell.match(scopedRequest(asset))));
+  const full = FULL_URL && await (await caches.open(MODEL_CACHE)).match(FULL_URL);
+  return { type: 'OFFLINE_STATUS', shellReady: checks.every(Boolean), fullReady: Boolean(full),
+    missingCount: checks.filter((response) => !response).length, cache: CACHE };
+}
 
-  // Emscripten produit parfois un double slash entre le dossier WASM et le
-  // binaire. Cache Storage considère ces deux URL comme distinctes : on
-  // normalise la clé de lecture pour que MediaPipe reste réellement offline.
-  const cacheRequest = e.request.url.includes('/wasm//')
-    ? new Request(e.request.url.replace('/wasm//', '/wasm/'), e.request)
-    : e.request;
+async function notifyOfflineChange() {
+  const clients = await self.clients.matchAll({ type: 'window' });
+  for (const client of clients) client.postMessage({ type: 'OFFLINE_STATUS_CHANGED' });
+}
 
-  // Navigation : les liens partagés portent des paramètres (?vs=…, ?mode=…,
-  // ?debug=camera) → on ignore la query pour retrouver le shell précaché (SEC-06).
-  const matchOptions = e.request.mode === 'navigate' ? { ignoreSearch: true } : undefined;
-
-  e.respondWith(
-    caches.match(cacheRequest, matchOptions).then((cached) => {
-      if (cached) return cached;
-      return fetch(e.request)
-        .then((res) => {
-          // Runtime cache de rattrapage : assets locaux du scope (styles,
-          // modules, vendor, assets) servis en ligne → offline complet
-          // après la 1re navigation.
-          const isLocalAsset = url.pathname.includes('/styles/')
-            || url.pathname.includes('/modules/')
-            || url.pathname.includes('/vendor/')
-            || url.pathname.includes('/assets/');
-          if (res && res.ok && isLocalAsset) {
-            const clone = res.clone();
-            // P1-6 : garde le SW vivant jusqu'à la fin du put (modèle full ~9 Mo)
-            e.waitUntil(caches.open(CACHE).then((c) => c.put(cacheRequest, clone)));
-          }
-          return res;
-        })
-        .catch(() => {
-          // Ne jamais servir le HTML de l'app shell pour des assets CSS/JS manquants
-          if (e.request.mode === 'navigate') return caches.match('./index.html');
-          return new Response('', { status: 404, statusText: 'Offline' });
-        });
-    })
-  );
+self.addEventListener('fetch', (event) => {
+  if (event.request.method !== 'GET' || !inScope(event.request)) return;
+  const url = new URL(event.request.url);
+  // Emscripten peut former wasm//fichier : normaliser la clé de cache.
+  const cacheRequest = event.request.url.includes('/wasm//')
+    ? new Request(event.request.url.replace('/wasm//', '/wasm/'), event.request) : event.request;
+  const isFull = cacheRequest.url === FULL_URL;
+  const matchOptions = event.request.mode === 'navigate' ? { ignoreSearch: true } : undefined;
+  event.respondWith((async () => {
+    const cache = await caches.open(isFull ? MODEL_CACHE : SHELL_CACHE);
+    const cached = await cache.match(cacheRequest, matchOptions);
+    if (cached) return cached;
+    try {
+      const response = await fetch(event.request);
+      const relative = url.pathname.slice(SCOPE.pathname.length);
+      const isLocalAsset = /^(styles|modules|vendor|assets)\//.test(relative);
+      if (response?.ok && isLocalAsset) {
+        const copy = response.clone();
+        event.waitUntil((async () => {
+          if (isFull && !await compatibleFull(copy)) return;
+          await cache.put(cacheRequest, copy);
+          if (isFull) await notifyOfflineChange();
+        })().catch((error) => console.warn('[sw] cache runtime indisponible', error?.message)));
+      }
+      return response;
+    } catch {
+      if (event.request.mode === 'navigate') {
+        const fallback = await (await caches.open(SHELL_CACHE)).match(scopedRequest('./index.html'));
+        if (fallback) return fallback;
+      }
+      return new Response('', { status: 404, statusText: 'Offline' });
+    }
+  })());
 });
 
-// Mise à jour demandée par l'utilisateur (modules/pwa.js) : le SW en attente
-// prend la main ; la page se recharge sur `controllerchange`.
-self.addEventListener('message', (e) => {
-  if (e.data === 'SKIP_WAITING') self.skipWaiting();
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data?.type === 'GET_OFFLINE_STATUS' && event.ports?.[0]) {
+    event.waitUntil(offlineStatus().then((status) => event.ports[0].postMessage(status))
+      .catch(() => event.ports[0].postMessage({ type: 'OFFLINE_STATUS', unavailable: true })));
+  }
 });

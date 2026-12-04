@@ -2,37 +2,33 @@
 """Anti-régression version (SV-05) — tests/test-version.py
 
 Vérifie que la version affichée est TOUJOURS celle de la source unique
-`VERSION` dans modules/settings.js :
+`version` dans package.json :
   1. Splashscreen  →  `v{VERSION}`  (surchargé par main.js)
   2. Réglages      →  `v{VERSION}`  (renderSettings)
   3. Fallback statique du splash dans index.html  →  doit matcher `VERSION`
-     (si tu bumps VERSION dans settings.js, mets aussi à jour index.html :
-      le test échoue sinon — c'est voulu.)
+  4. La meta application-version générée par le build porte la même valeur.
 
 Usage (serveur XAMPP actif) :
     python tests/test-version.py
 Exit code 0 = cohérent, 1 = incohérence/erreur console.
 """
 
-import os
+import json
 import re
 import sys
 from pathlib import Path
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 from playwright.sync_api import sync_playwright  # noqa: E402
+from _browser_support import app_url
 
 ROOT = Path(__file__).resolve().parent.parent
 # URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
-APP_URL = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/index.html'
+APP_URL = app_url('index.html')
 
 
 def expected_version():
-    src = (ROOT / 'modules' / 'settings.js').read_text(encoding='utf-8')
-    m = re.search(r"VERSION\s*=\s*'([^']+)'", src)
-    if not m:
-        raise SystemExit('FAIL: VERSION introuvable dans modules/settings.js')
-    return m.group(1)
+    return json.loads((ROOT / 'package.json').read_text(encoding='utf-8'))['version']
 
 
 def html_fallback():
@@ -44,12 +40,12 @@ def html_fallback():
 def main():
     version = expected_version()
     fallback = html_fallback()
-    print(f'VERSION (settings.js) = {version}')
+    print(f'VERSION (package.json) = {version}')
     print(f'Fallback (index.html) = {fallback}')
 
-    if fallback is not None and fallback != version:
+    if fallback != version:
         print(f'FAIL: le fallback index.html affiche "{fallback}" mais VERSION vaut "{version}". '
-              'Synchronise index.html (bloc .splash-version).')
+              'Lance npm run build.')
         return 1
 
     with sync_playwright() as p:
@@ -68,7 +64,8 @@ def main():
 
         # 1. Splash (surchargé par main.js → v{VERSION})
         splash = page.evaluate("document.querySelector('.splash-version').textContent")
-        ok_splash = splash == f'v{version}'
+        meta = page.locator('meta[name="application-version"]').get_attribute('content')
+        ok_splash = splash == f'v{version}' and meta == version
         print(f'Splash      = "{splash}" (attendu "v{version}") →', 'OK' if ok_splash else 'FAIL')
 
         # 2. Réglages (renderSettings → v{VERSION})

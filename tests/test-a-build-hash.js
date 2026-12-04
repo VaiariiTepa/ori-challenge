@@ -101,6 +101,11 @@ for (const rel of Object.keys(lf.artifacts)) {
 }
 assert('sw.js porte le nom de cache haché', lf.artifacts['sw.js'].includes(`ori-challenge-v${lf.version}`));
 assert('index.html : version applicative injectée', lf.artifacts['index.html'].includes('v9.9.9'));
+const versionRoot = makeFixture('app-version', 'lf');
+writeFileSync(join(versionRoot, 'package.json'), JSON.stringify({ name: 'fixture', version: '9.9.10' }));
+const nextVersion = buildAll(versionRoot);
+assert('changer la version du package change la version servie et le cache',
+  nextVersion.artifacts['index.html'].includes('v9.9.10') && nextVersion.version !== lf.version);
 assert('index.html : modulepreload de a.js injecté', lf.artifacts['index.html'].includes('href="./modules/a.js"'));
 assert('dossier assets/fonts absent toléré (shell construit)', lf.shell.includes('./modules/main.js'));
 
@@ -109,6 +114,8 @@ const pngAlt = Buffer.from(PNG_BYTES);
 pngAlt[pngAlt.length - 1] = 0xfe;
 const binChanged = buildAll(makeFixture('bin', 'lf', { 'assets/icons/icon-192.png': pngAlt }));
 assert('un octet binaire modifié change le hash', binChanged.version !== lf.version);
+const faviconChanged = buildAll(makeFixture('favicon', 'lf', { 'favicon.ico': pngAlt }));
+assert('un changement isolé du favicon invalide aussi le cache', faviconChanged.version !== lf.version);
 const pngLf = Buffer.from(PNG_BYTES.toString('latin1').replace(/\r\n/g, '\n'), 'latin1');
 const binEol = buildAll(makeFixture('bin-eol', 'lf', { 'assets/icons/icon-192.png': pngLf }));
 assert('binaire : CRLF→LF dans les octets change le hash (pas de normalisation)', binEol.version !== lf.version);

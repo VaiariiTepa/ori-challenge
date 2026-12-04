@@ -146,6 +146,19 @@ let B;
   assert('CAM-05 : pose de l’ancien client non injectée', !res || res.landmarks !== stale, JSON.stringify(res));
 }
 
+/* --- POSE-03 : contrat de fraîcheur identique Worker / principal --- */
+{
+  const landmarks = [{ x: 0.5, y: 0.5, visibility: .99 }];
+  B.client.onResult({ landmarks, worldLandmarks: null, timestamp: 5100, sentAt: 5090 });
+  const first = detect(5101);
+  assert('Worker : frame consommée une seule fois, timestamp source conservé', first?.cached === false && first.timestamp === 5100);
+  B.client.onResult({ landmarks: null, worldLandmarks: null, timestamp: 5150, sentAt: 5140 });
+  const missed = detect(5151);
+  assert('Worker : premier résultat vide → affichage seul (cached)', missed?.cached === true && missed.timestamp === 5100);
+  B.client.onResult({ landmarks: null, worldLandmarks: null, timestamp: 5200, sentAt: 5190 });
+  assert('Worker : deuxième résultat vide → aucune pose', detect(5201) === null);
+}
+
 /* --- CAM-06 : crash du Worker après ready → repli principal immédiat --- */
 {
   B.worker.onerror?.({ message: 'crash' });
@@ -154,6 +167,15 @@ let B;
   assert('CAM-06 : backend principal actif', backend() === 'main', backend());
   const r = detect(6000);
   assert('CAM-06 : détection servie par le landmarker principal', Array.isArray(r?.landmarks), JSON.stringify(r));
+  assert('Principal : nouvelle frame datée et fraîche', r?.cached === false && r.timestamp === 6000);
+  const realDetect = landmarkers.at(-1).detectForVideo;
+  landmarkers.at(-1).detectForVideo = () => ({ landmarks: [] });
+  const missed = detect(6050);
+  assert('Principal : résultat vide ne transforme pas le cache en nouveau mouvement', missed?.cached === true && missed.timestamp === 6000);
+  assert('Principal : deuxième résultat vide → aucune pose', detect(6100) === null);
+  landmarkers.at(-1).detectForVideo = realDetect;
+  assert('Principal : retour du suivi → une nouvelle frame', detect(6200)?.cached === false);
+  assert('Principal : tick sans inférence → pose cached', detect(6201)?.cached === true);
 }
 
 /* --- SEC-01 : garde réseau posée sur le thread principal avant MediaPipe --- */

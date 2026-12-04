@@ -9,17 +9,9 @@
    - Haptique subtile (navigator.vibrate)
    ============================================================ */
 
+import { triggerHaptic } from './haptics.js';
+
 const $ = (s) => document.querySelector(s);
-
-/* ---------- 1. Haptique subtile ---------- */
-
-function triggerHaptic(pattern = 15) {
-  try {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate(pattern);
-    }
-  } catch { /* vibrations non supportées */ }
-}
 
 /* ---------- 2. Score organique (bloom doux, zéro roulette) ---------- */
 

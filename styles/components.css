@@ -695,3 +695,6 @@
 @media (max-width: 360px) {
   .palette-group { grid-template-columns: repeat(2, 1fr); }
 }
+
+.btn-secondary:disabled,
+.pill:disabled { cursor: not-allowed; opacity: 0.65; }

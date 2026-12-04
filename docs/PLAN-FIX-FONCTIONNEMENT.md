@@ -1,4 +1,7 @@
 # PLAN DE CORRECTION — ORI-CHALLENGE
+
+> **Archive datée.** Ce document décrit une revue antérieure. Pour les défauts ouverts, les correctifs actuels et les tests réellement exécutés, lire [STATUS.md](STATUS.md). Les mentions de clôture ci-dessous restent limitées à leur date et à leur périmètre.
+
 ## Fonctionnement global (sprints, caméra, calibration) + Mode Fun & effets magiques
 
 **Date** : 2026-08-07

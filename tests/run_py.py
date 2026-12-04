@@ -78,7 +78,7 @@ def main():
 
     bail = '--bail' in sys.argv
     env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
-    ok, failures = 0, []
+    ok, failures, skipped = 0, [], []
     print(f'[run_py] {len(runs)} exécution(s) « {category} » depuis {root}')
     for kind, name, args in runs:
         label = f'{name} {" ".join(args)}'.rstrip()
@@ -92,6 +92,12 @@ def main():
         if code == 0:
             ok += 1
             continue
+        if code == 77:
+            skipped.append(label)
+            print(f'[run_py] SKIP {label} — validation incomplète', flush=True)
+            if bail:
+                break
+            continue
         failures.append(f'{label} ({why})')
         print(f'[run_py] ✗ {label} — {why}', flush=True)
         if bail:
@@ -100,8 +106,10 @@ def main():
     print('\n══════════════════════════════════════')
     if failures:
         print(f'[run_py] échecs : {", ".join(failures)}')
-    print(f'RÉSULTAT : {ok} OK, {len(failures)} FAIL (scripts Python « {category} »)')
-    return 1 if failures else 0
+    if skipped:
+        print(f'[run_py] non validés : {", ".join(skipped)}')
+    print(f'RÉSULTAT : {ok} OK, {len(failures)} FAIL, {len(skipped)} SKIP (scripts Python « {category} »)')
+    return 1 if failures or skipped else 0
 
 
 if __name__ == '__main__':
