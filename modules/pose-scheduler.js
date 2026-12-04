@@ -1,7 +1,7 @@
 /* ============================================================
    ORI-CHALLENGE — POSE-SCHEDULER (§6.1)
    Cadence d'inférence MediaPipe : UNE SEULE inférence active,
-   cap réglable (défaut 24 Hz), rendu écran découplé (dernière
+   débit moyen réglable (défaut 24 Hz), rendu écran découplé (dernière
    pose), métriques p50/p95 + FPS + frames abandonnées + rejets.
    ÉTAPE 4 : Régulateur thermique dynamique — abaisse le cap si
    l'inférence dépasse 45ms en moyenne, remonte si < 30ms sur 2s.
@@ -21,6 +21,7 @@ export class PoseScheduler {
   constructor({ targetHz = DEFAULT_TARGET_HZ } = {}) {
     this.setTargetHz(targetHz);
     this._lastInferenceT = -Infinity;
+    this._nextInferenceT = -Infinity;
     this.inferenceInFlight = false;
     this._last = [];
     this.rejectedSamples = 0;
@@ -34,20 +35,34 @@ export class PoseScheduler {
   }
 
   setTargetHz(hz) {
-    this.targetHz = Math.max(MIN_HZ, Math.min(MAX_HZ, hz));
+    this.targetHz = Math.max(MIN_HZ, Math.min(MAX_HZ, Number.isFinite(hz) ? hz : DEFAULT_TARGET_HZ));
     this.minIntervalMs = 1000 / this.targetHz;
+    if (Number.isFinite(this._lastInferenceT)) this._nextInferenceT = this._lastInferenceT + this.minIntervalMs;
   }
 
   canInfer(now) {
+    if (!Number.isFinite(now)) return false;
     if (this.inferenceInFlight) {
       this.rejectedSamples++;
       return false;
     }
-    if (now - this._lastInferenceT < this.minIntervalMs) {
+    // La cible est un débit MOYEN, pas un espacement minimal entre frames :
+    // à 30 fps, 24 analyses/s alternent des intervalles de 33,3 et 66,7 ms.
+    // Une échéance dépassée est sautée, jamais rattrapée en rafale.
+    // Conserver le reliquat de temps : sur une vidéo 30 fps, repartir de
+    // chaque frame acceptée abaissait la cible 24 Hz à exactement 15 Hz.
+    // Tolérance sub-milliseconde pour les timestamps 24 Hz arrondis.
+    if (now + 0.001 < this._nextInferenceT) {
       this.rejectedSamples++;
       return false;
     }
     this._lastInferenceT = now;
+    if (!Number.isFinite(this._nextInferenceT)) {
+      this._nextInferenceT = now + this.minIntervalMs;
+    } else {
+      const steps = Math.max(1, Math.floor((now - this._nextInferenceT + 0.001) / this.minIntervalMs) + 1);
+      this._nextInferenceT += steps * this.minIntervalMs;
+    }
     this.inferenceInFlight = true;
     return true;
   }
@@ -129,6 +144,7 @@ export class PoseScheduler {
   }
 
   inferFps(now) {
+    while (this._last.length && Number.isFinite(now) && now - this._last[0].t > 2000) this._last.shift();
     const a = this._last;
     if (a.length < 2) return 0;
     return (a.length - 1) * 1000 / (a.at(-1).t - a[0].t);
@@ -145,6 +161,7 @@ export class PoseScheduler {
   reset() {
     this.setTargetHz(DEFAULT_TARGET_HZ);
     this._lastInferenceT = -Infinity;
+    this._nextInferenceT = -Infinity;
     this.inferenceInFlight = false;
     this._last = [];
     this.rejectedSamples = 0;

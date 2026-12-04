@@ -12,10 +12,9 @@ import {
   getSettings, trySaveSettings,
   getCalibration, clearCalibration,
   getName, setName,
-  getHistory,
   clearHistory, clearVideos, getVideoStorageUsage, formatBytes,
   getStorageEstimate,
-  exportStatsPayload, importStatsPayload, readStatsFile, purgeAllData, KEYS
+  exportStatsPayload, previewStatsImport, importStatsPayload, readStatsFile, purgeAllData, KEYS
 } from './storage.js';
 import { exportFileName } from './stats.js';
 import { copyText } from './share.js';
@@ -23,8 +22,10 @@ import { updatePackTriggers } from './packs.js';
 import { showOnboarding } from './onboarding.js';
 import { showToast } from './toast.js';
 import { setMusicVolume, setEffectsVolume } from './audio.js';
-import { canInstall, promptInstall } from './pwa.js';
-import { confirmDialog } from './confirm.js';
+import { canInstall, promptInstall, refreshOfflineStatus } from './pwa.js';
+import { confirmDialog, chooseImportMode } from './confirm.js';
+import { renderConfig } from './challenge.js';
+import { CALIBRATION_SIGNAL_VERSION } from './measurement-version.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -33,8 +34,8 @@ const $ = (s) => document.querySelector(s);
    data-palette sur <html>. */
 const PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
 
-// Source de vérité : package.json (build.js l'injecte aussi dans index.html via __APP_VERSION__).
-const VERSION = '0.3.0';
+// Même valeur générée depuis package.json pour le splash et les réglages.
+const VERSION = globalThis.document?.querySelector?.('meta[name="application-version"]')?.content || 'inconnue';
 
 const NAME_MAX_LENGTH = 24; // DAT-23 : même borne que storage.setName
 const EXPORT_URL_REVOKE_MS = 15000;
@@ -75,15 +76,16 @@ function renderSettings() {
   const cal = getCalibration();
   const calStatus = $('#set-cal-status');
   if (calStatus) {
-    calStatus.textContent = cal
-      ? `Calibré le ${new Date(cal.timestamp).toLocaleDateString('fr-FR')} · amplitude ${(cal.calAmp * 100).toFixed(0)}%`
-      : 'Non calibré';
+    calStatus.textContent = !cal ? 'Non calibré'
+      : cal.signalVersion !== CALIBRATION_SIGNAL_VERSION ? 'Nouvelle calibration nécessaire après la mise à jour'
+      : `Calibré le ${new Date(cal.timestamp).toLocaleDateString('fr-FR')} · amplitude ${(cal.calAmp * 100).toFixed(0)}%`;
   }
 
   renderHttpsGuide();
   applySettingsEffects(s);
   updatePackTriggers();
   renderStorageUsage();
+  void refreshOfflineStatus(s.poseModel);
   $('#set-install')?.classList.toggle('hidden', !canInstall());
   setAdvancedSettings(false);
 }
@@ -103,8 +105,8 @@ function setAdvancedSettings(open) {
 // précis mais pèse ~9,4 Mo, téléchargés à la demande puis mis en cache (il
 // est servi depuis la même origine, jamais depuis un CDN).
 const POSE_MODEL_HINTS = {
-  lite: 'Équilibré — modèle précâché, démarrage immédiat',
-  full: 'Précis — ~9 Mo téléchargés une fois, meilleure tenue des poses difficiles'
+  lite: 'Équilibré — modèle inclus dans la préparation hors ligne',
+  full: 'Précis — ~9 Mo téléchargés au premier lancement ; disponibilité hors ligne vérifiée ci-dessous'
 };
 
 function renderPoseModel(value) {
@@ -254,6 +256,7 @@ function initSettings() {
       if (previous === model) return;
       saveSettings({ poseModel: model });
       renderPoseModel(model);
+      void refreshOfflineStatus(model);
       // Événement plutôt qu'import direct de modes.js : évite de charger le
       // moteur de pose (et ses effets de bord) depuis l'écran de réglages.
       try {
@@ -304,9 +307,10 @@ function initSettings() {
 
   // Calibration : re-calibrer (retour au flux Challenge) + reset
   $('#set-recal')?.addEventListener('click', () => {
-    clearCalibration();
+    if (!clearCalibration()) showToast('Nouvelle calibration requise ; l’effacement de l’ancienne copie n’a pas pu être enregistré.');
     state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
     state.selectMode('challenge'); // l'écran config affiché est celui du Challenge
+    renderConfig();
     router.show('config', { transition: 'forward' });
   });
   // P3c : politique de confirmation unifiée — le reset calibration est une
@@ -318,7 +322,7 @@ function initSettings() {
       text: 'Ta calibration sera supprimée et tu devras recalibrer avant ta prochaine session.',
       confirmLabel: 'Réinitialiser'
     })) return;
-    clearCalibration();
+    if (!clearCalibration()) showToast('Calibration non entièrement supprimée : stockage indisponible.');
     state.set({ isCalibrated: false }); // P2-7 : état global synchronisé
     renderSettings();
   });
@@ -342,7 +346,7 @@ function initSettings() {
 
   // Données : vider l'historique (+ vidéos liées, avec confirmation)
   $('#set-clear-history')?.addEventListener('click', async () => {
-    if (!await confirmDialog({ title: 'Vider l’historique ?', text: 'Toutes les sessions et leurs statistiques seront supprimées.', confirmLabel: 'Vider l’historique' })) return;
+    if (!await confirmDialog({ title: 'Vider l’historique ?', text: 'Sessions, vidéos, records, XP, temps de danse et boosts Fun seront remis à zéro. Tes réglages et ta calibration seront conservés.', confirmLabel: 'Vider l’historique' })) return;
     // P0-1 : attend le miroir IDB (best-effort) et signale un échec éventuel
     let historyOk = true;
     try {
@@ -354,8 +358,8 @@ function initSettings() {
     let videosOk = true;
     try { await clearVideos(); } catch { videosOk = false; }
     renderSettings();
-    if (!historyOk && !videosOk) showToast('Échec : historique et vidéos non supprimés (stockage indisponible)');
-    else if (!historyOk) showToast('Historique non supprimé (stockage indisponible)');
+    if (!historyOk && !videosOk) showToast('Suppression incomplète : historique et vidéos à vérifier (stockage indisponible)');
+    else if (!historyOk) showToast('Suppression incomplète de l’historique : stockage indisponible');
     else showToast(videosOk ? 'Historique effacé' : 'Historique effacé, vidéos non supprimées (stockage indisponible)');
   });
 
@@ -369,9 +373,11 @@ function initSettings() {
     applySettingsEffects();
     renderSettings();
     if (res.ok) showToast('Toutes tes données ont été effacées');
-    else if (!res.videosCleared && !res.historyCleared) showToast('Échec partiel : vidéos et historique non supprimés (stockage indisponible)');
-    else if (!res.videosCleared) showToast('Données locales effacées ; vidéos non supprimées (stockage indisponible)');
-    else showToast('Données locales effacées ; historique non supprimé (stockage indisponible)');
+    else {
+      const remaining = [!res.localStorageCleared && 'préférences ou données locales',
+        !res.historyCleared && 'historique', !res.videosCleared && 'vidéos'].filter(Boolean);
+      showToast(`Suppression incomplète : ${remaining.join(', ')} à vérifier. Stockage indisponible.`);
+    }
   });
 
   $('#set-clear-videos')?.addEventListener('click', async (event) => {
@@ -399,25 +405,23 @@ function initSettings() {
     try {
       // DAT-12 / SEC-10 : taille contrôlée avant lecture, JSON validé.
       const payload = await readStatsFile(file);
-      // Import FUSION par défaut (non destructif). On ne remplace
-      // l'historique existant que sur confirmation explicite, comme pour
-      // « Vider l'historique » — cohérence avec la politique destructive.
-      const existing = getHistory().length;
-      let merge = true;
-      if (existing > 0) {
-        const replace = await confirmDialog({
-                  title: 'Importer en remplaçant ?',
-                  text: `${existing} session(s) locale(s) seront remplacées par les ${payload?.history?.length ?? 0} du fichier. Sinon, elles seront fusionnées.`,
-                  confirmLabel: 'Remplacer'
-                });
-        // confirmDialog résout true (bouton « Remplacer ») ou false (annuler → fusion).
-        merge = !replace;
-      }
+      const preview = await previewStatsImport(payload);
+      const mode = await chooseImportMode({ empty: preview.existing === 0,
+        text: `${preview.imported} session(s) dans le fichier. Fusionner ajoute ${preview.added} session(s) et conserve ton nom et tes réglages (${preview.duplicates} doublon(s) ignoré(s)). ${preview.evicted ? `La limite de 200 sessions retirera les ${preview.evicted} plus anciennes de l’historique détaillé. ` : ''}${preview.existing ? `Remplacer retire les ${preview.existing} session(s) actuelles et ` : 'Restaurer le profil ' }reprend le nom, les réglages et la progression du fichier. Une nouvelle calibration sera nécessaire. Les vidéos ne sont pas importées.`
+      });
+      if (mode === null) return;
+      const merge = mode === 'merge';
+      const previousModel = getSettings().poseModel;
       // Erreurs réelles (format, version, quota…) remontées telles quelles.
       const result = await importStatsPayload(payload, { merge });
-      showToast(merge
+      if (result.calibrationReset) state.set({ isCalibrated: false });
+      const settings = getSettings();
+      setMusicVolume(settings.musicVolume);
+      setEffectsVolume(settings.effectsVolume);
+      if (settings.poseModel !== previousModel) document.dispatchEvent(new CustomEvent('ori-pose-model-changed', { detail: { model: settings.poseModel } }));
+      showToast(result.warnings.length ? 'Sessions importées ; certains réglages n’ont pas pu être enregistrés. Vérifie ton profil.' : merge
         ? `Statistiques importées (fusion : ${result.imported ?? 0} nouvelle(s) session(s))`
-        : `Historique remplacé (${result.replaced ?? 0} session(s) évincée(s))`);
+        : 'Profil restauré ; une nouvelle calibration sera nécessaire.');
       renderSettings();
     } catch (error) {
       showToast(error?.message || 'Import impossible : fichier invalide.');

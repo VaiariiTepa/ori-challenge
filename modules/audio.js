@@ -398,8 +398,10 @@ const SILENCE_MS = 2000;  // sans mouvement pendant 2s → fade vers zéro
 const FADE_OUT_S = 1.5;   // en 1,5s
 const FADE_IN_S = 0.5;    // reprise progressive au retour du mouvement
 
-/** À appeler à chaque frame avec mouvement détecté. */
+/** Horodatage du dernier cycle réellement observé (ou grâce au démarrage).
+ * Une estimation de cadence conservée à l'écran n'est pas un mouvement. */
 function markMovement(now = performance.now()) {
+  resumeAudioFromMovement(); // restaure aussi le gain après une pause pendant le fade
   lastMovementAt = now;
   silenceFadeStarted = false;
 }

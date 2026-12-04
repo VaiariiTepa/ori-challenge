@@ -80,7 +80,6 @@
 #screen-home {
   background: var(--bg-grad);
   min-height: 100dvh;
-  display: flex;
   flex-direction: column;
   overflow: hidden;
 }
@@ -1074,3 +1073,7 @@
     opacity: 0;
   }
 }
+.home-practice-note { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.challenge-target { border: 1px solid var(--secondary); }
+.challenge-target p { margin: 0 0 12px; }
+.challenge-target[hidden] { display: none; }

@@ -232,9 +232,10 @@ async function resumeCameraAfterInterruption({ reopenIfMissing = false } = {}) {
   if (!video.srcObject) return reopenIfMissing ? reopen() : false;
   const track = video.srcObject.getVideoTracks?.()[0];
   if (track?.readyState === 'ended') return reopen();
+  if (track?.muted) return false;
   try {
     const play = video.play();
-    if (play?.catch) await play.catch(() => {});
+    if (play?.then) await play;
   } catch { return false; }
   return true;
 }

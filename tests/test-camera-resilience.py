@@ -9,6 +9,7 @@ flip et le fichier .task est volontairement interrompu pour le test d'erreur.
 import os
 import sys
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -128,7 +129,7 @@ def test_running_flip_forces_recalibration(browser):
       localStorage.setItem('ori-onboarding', 'true');
       localStorage.setItem('ori-camera-intro-seen', '1');
       localStorage.setItem('faarapu-calibration', JSON.stringify({
-        calAmp: 0.5, timestamp: Date.now(), facingMode: 'user'
+        calAmp: 0.5, timestamp: Date.now(), signalVersion: 2, facingMode: 'user'
       }));
     })();""")
     errors = []
@@ -148,7 +149,7 @@ def test_running_flip_forces_recalibration(browser):
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
+        browser = launch_chromium(p, args=FAKE_CAMERA)
         results = []
         for name, test in [
             ('échec MediaPipe → caméra arrêtée + retry visible', test_model_failure_closes_camera_and_exposes_retry),

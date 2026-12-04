@@ -7,7 +7,11 @@
    ============================================================ */
 
 import { router } from './router.js';
+import { COUNTING_METRIC_VERSION } from './measurement-version.js';
+import { renderChoicePills, rememberControlFocus } from './ui-controls.js';
+import { renderChallengeConfig, renderChallengeOutcome, formatSessionDuration } from './vs-challenge.js';
 import { state } from './state.js';
+import { sampleTimestamp } from './motion-sample.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
@@ -15,7 +19,7 @@ import {
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError, currentVisibleView, estimateLightLevel,
-  startRec, pauseRec, resumeRec, paintRec, stopRec, releaseRecordingBlob,
+  startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
 import { ghost } from './ghost.js';
@@ -27,9 +31,9 @@ import { magic } from './magic.js';
 import { shareCard, shareVideo, shareVsChallenge } from './share.js';
 import { calibrationFromCounter, needsRecalibration, calTimeoutElapsed, summarizeCalibrationCycles, baseCalibrationChecks, CAL_MIN_BODY_PX, isLightOk } from './calibration.js';
 import {
-  ensureCtx, TRACKS, playTrack, stopPlayback, pauseAudio, resumeAudio, fadeOut, setRate,
+  ensureCtx, TRACKS, playTrack, stopPlayback, fadeOut, setRate,
   cadenceToRate, rateToBpm, importUserTrack, earcon,
-  createAudioCapture, markMovement, updateSilenceFade, resumeAudioFromMovement
+  createAudioCapture, markMovement, updateSilenceFade
 } from './audio.js';
 import { showToast } from './toast.js';
 import { setVisibilityActive } from './visibility-pause.js';
@@ -48,7 +52,7 @@ import {
 import { setPwaSessionActive } from './pwa.js';
 import { CAL, RUN } from './cal-constants.js';
 import {
-  finalizeSession, shareFeedback, epochFromPerf, createPartialBodyTracker, renderPartialBody
+  finalizeSession, shareFeedback, epochFromPerf, sessionTiming, createPartialBodyTracker, renderPartialBody
 } from './session-logic.js';
 
 const MODE = 'rythme';
@@ -59,6 +63,7 @@ const LIVE_CADENCE_IDLE_MS = 2000; // plus de cadence live après 2 s sans cycle
 /* ---------- État Rythmé ---------- */
 
 const rythme = {
+  duration: 30000,
   trackId: 'pahu',
   loopStart: 0,
   loopEnd: 0,
@@ -71,7 +76,6 @@ const rythme = {
   bpmEl: null,
   waveEl: null,
   startAt: 0,          // MOD-18 : horloge monotone (performance.now)
-  heldAt: null,        // MOD-13 : gel pendant la confirmation d'abandon
   raf: null,
   fpsWindow: [],
   lastReplayUrl: null // P0 5.4 : Object URL replay (révoquée au remplacement/fermeture)
@@ -91,12 +95,19 @@ function renderRythmeConfig() {
   resetLaunchButton();
   // §9.1 : record de la DURÉE courante (le track est un contexte musical :
   // même unité et même durée → scores comparables entre pistes).
-  const rec = getRecord(MODE, metricKeyOf({ mode: MODE, duration: rythme.duration }));
-  $('#rythme-record').textContent = rec > 0 ? `Record : ${rec}` : 'Pas encore de record';
+  const rec = getRecord(MODE, metricKeyOf({ mode: MODE, duration: rythme.duration, metricVersion: COUNTING_METRIC_VERSION }));
+  $('#rythme-record').textContent = rec > 0
+    ? `Record : ${rec} fa’arapu · mesure v${COUNTING_METRIC_VERSION}`
+    : `Pas encore de record · mesure v${COUNTING_METRIC_VERSION}`;
   renderTrackPills();
   renderLoopControls();
   renderRythmeDuration();
   renderRythmeMagic();
+  renderChallengeConfig(MODE, renderRythmeConfig);
+}
+
+function setRythmeConfig({ duration } = {}) {
+  if ([15000, 30000, 60000].includes(duration)) rythme.duration = duration;
 }
 
 /** Pill sélectionnable (UI-08 : aria-pressed reflète la sélection). */
@@ -113,6 +124,7 @@ function makePill(label, selected, onClick) {
 function renderTrackPills() {
   const wrap = $('#rythme-track');
   if (!wrap) return;
+  const restoreFocus = rememberControlFocus(wrap);
   wrap.innerHTML = '';
   for (const id of Object.keys(TRACKS)) {
     const t = TRACKS[id];
@@ -128,11 +140,13 @@ function renderTrackPills() {
     wrap.appendChild(b);
   }
   // Import utilisateur
-  wrap.appendChild(makePill(
+  const importButton = makePill(
     rythme.userTrack ? `🎵 ${rythme.userTrack.name}` : '📁 Importer…',
     rythme.trackId === 'user',
     () => $('#rythme-file').click()
-  ));
+  );
+  importButton.dataset.value = 'user';
+  wrap.appendChild(importButton);
 
   // §8 : BPM de la piste utilisateur — « BPM estimé » assumé, ajustable par le danseur.
   if (rythme.trackId === 'user' && rythme.userTrack) {
@@ -160,16 +174,19 @@ function renderTrackPills() {
     row.append(label, range, val);
     wrap.appendChild(row);
   }
+  restoreFocus();
 }
 
 function renderLoopControls() {
   const wrap = $('#rythme-loop');
   if (!wrap) return;
+  const restoreFocus = rememberControlFocus(wrap);
   // Bouton "boucler un passage" — actif seulement si piste assez longue
   const isUser = rythme.trackId === 'user' && rythme.userTrack;
   wrap.innerHTML = '';
   const toggleBtn = document.createElement('button');
   toggleBtn.type = 'button';
+  toggleBtn.dataset.value = 'loop';
   toggleBtn.className = 'btn-secondary';
   toggleBtn.textContent = rythme.useLoop ? 'Passage sélectionné ✓' : 'Sélectionner un passage';
   toggleBtn.setAttribute('aria-pressed', String(Boolean(rythme.useLoop)));
@@ -206,6 +223,7 @@ function renderLoopControls() {
     wrap.appendChild(endInput);
     renderLoopInfo();
   }
+  restoreFocus();
 }
 
 function renderLoopInfo() {
@@ -217,15 +235,10 @@ function renderLoopInfo() {
 }
 
 function renderRythmeDuration() {
-  const wrap = $('#rythme-duration');
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  for (const d of [15, 30, 60]) {
-    wrap.appendChild(makePill(`${d}s`, rythme.duration === d * 1000, () => {
-      rythme.duration = d * 1000;
-      renderRythmeDuration();
-    }));
-  }
+  renderChoicePills($('#rythme-duration'),
+    [15, 30, 60].map((d) => ({ value: d, label: `${d}s` })),
+    (d) => rythme.duration === d * 1000,
+    (d) => { rythme.duration = d * 1000; renderRythmeConfig(); });
 }
 
 function renderRythmeMagic() {
@@ -292,7 +305,6 @@ function abandonRythme({ closeCam = true } = {}) {
   stopCalLoop();
   if (runRunning) void stopRec().catch(() => {});
   runRunning = false;
-  rythme.heldAt = null;
   stopRythmeLoop();
   stopMusicNow();
   calPhase = null;
@@ -314,15 +326,17 @@ document.addEventListener('ori-visibility-resumed', (event) => {
   if (!isActiveMode()) return;
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
   if (runRunning) {
-    if (rythme.heldAt !== null) return;
     rythme.startAt += delta;
     counter.shiftClock?.(delta); // MOD-09 (I1)
+    counter.resetTracking(); // trajet non observé pendant la pause
     markMovement();              // AUD-20 : fenêtre de grâce avant le fondu de silence
     coreStopRunLoop(rythme);
     startRythmeLoop();
   } else if (isCalibrating()) {
     calStart += delta;
     counter.shiftClock?.(delta);
+    counter.resetTracking(); // trajet non observé pendant la pause
+    resetCalibrationTracking(); // recadrage et immobilité à vérifier sur de nouvelles frames
     if (calPhase === 'learning') {
       stopCalLoop();
       startCalLoop();
@@ -352,34 +366,6 @@ document.addEventListener('ori-analysis-error', () => {
     stopCalLoop();
     calPhase = 'failed';
     setCalStatus('Analyse momentanément indisponible. Réessaie.', true);
-  }
-});
-// MOD-13 : la confirmation d'abandon gèle la session (timer, watchdog, enregistrement, musique).
-document.addEventListener('ori-session-hold', (event) => {
-  if (!isActiveMode()) return;
-  if (event.detail?.held) {
-    if (runRunning && rythme.heldAt === null) {
-      rythme.heldAt = performance.now();
-      coreStopRunLoop(rythme, watchdogRef);
-      pauseRec();
-      pauseAudio();
-    } else if (router.current === 'countdown') {
-      rythmeCountdownTok.value++;
-    }
-    return;
-  }
-  if (runRunning && rythme.heldAt !== null) {
-    const delta = Math.max(0, performance.now() - rythme.heldAt);
-    rythme.heldAt = null;
-    rythme.startAt += delta;
-    counter.shiftClock?.(delta);
-    resumeRec();
-    resumeAudio();
-    markMovement();
-    startRythmeWatchdog();
-    startRythmeLoop();
-  } else if (router.current === 'countdown') {
-    startRythmeCountdown();
   }
 });
 // MOD-03 : le CTA redevient actif à chaque retour sur l'écran de config Rythmé.
@@ -681,7 +667,7 @@ function tickCal(t) {
   if (t - calReadySince < CAL.VALID_MS) return;
 
   if (res.cached || calPhase !== 'learning') return;
-  counter.push(t, signalA, signalB, visAvg, true);
+  counter.push(sampleTimestamp(res, t), signalA, signalB, visAvg, true);
 
   const n = counter.cycles.length;
   const el = $('#cal-progress');
@@ -743,7 +729,7 @@ function startRythmeWatchdog() {
   startWatchdog({
     startAt: () => epochFromPerf(rythme.startAt),
     duration: () => rythme.duration,
-    isRunning: () => runRunning && rythme.heldAt === null,
+    isRunning: () => runRunning,
     onFinish: () => finishRythme(),
     ref: watchdogRef
   });
@@ -759,10 +745,9 @@ function startRythmeRun() {
   const label = $('#run-label');
   if (label) label.textContent = "FA'ARAPU";
   calPhase = null;
-  counter.reset();
-  counter.speed = 'standard';
   rythme.startAt = performance.now();
-  rythme.heldAt = null;
+  counter.reset(rythme.startAt);
+  counter.speed = 'standard';
   rythme.fpsWindow = [];
   rythme.lastRate = 1;
   rythme.lastCadence = 0;
@@ -817,14 +802,14 @@ function startRythmeRun() {
   setPwaSessionActive(true);
   runFinishing = false;
   resetLiveCombo();
-  ghost.init(MODE, metricKeyOf({ mode: MODE, duration: rythme.duration }), rythme.duration);
+  ghost.init(MODE, metricKeyOf({ mode: MODE, duration: rythme.duration, metricVersion: COUNTING_METRIC_VERSION }), rythme.duration);
   setVisibilityActive(true);
   startRythmeLoop();
   startRythmeWatchdog();
 }
 
 function startRythmeLoop() {
-  coreStartRunLoop({ tick: tickRythme, isRunning: () => runRunning && rythme.heldAt === null, handles: rythme });
+  coreStartRunLoop({ tick: tickRythme, isRunning: () => runRunning, handles: rythme });
 }
 
 function stopRythmeLoop() {
@@ -859,8 +844,9 @@ function tickRythme(t) {
     const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
     visOk = Boolean(sig && sig.visMin >= RUN.MIN_VIS);
     // P1-06 : garde visibilité minimale en run sans bloquer timer/audio/paintRec
-    if (visOk && !res.cached) {
-      const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+    const sampleT = sampleTimestamp(res, t);
+    if (visOk && !res.cached && sampleT >= rythme.startAt && sampleT <= rythme.startAt + rythme.duration) {
+      const out = counter.push(sampleT, sig.signalA, sig.signalB, sig.visAvg, false);
       hit = out.hit;
       p2p = out.p2p;
     }
@@ -873,6 +859,7 @@ function tickRythme(t) {
       magic.processLandmarks(lm);
     }
   }
+  if (!res?.cached && !visOk) counter.resetTracking();
   // MOD-11 : comptage suspendu (visibilité insuffisante) → indicateur visible.
   renderPartialBody(partialBody.update(nowPerf, visOk));
 
@@ -903,9 +890,12 @@ function tickRythme(t) {
 
   // Mapping cadence → BPM live (le danseur est DJ) + fade de silence (§9 audit)
   const cad = liveCadence(t);
+  if (hit) {
+    // L'estimation de cadence peut survivre 2 s à son dernier cycle. Elle
+    // ne prouve pas un nouveau mouvement et ne doit pas retarder le silence.
+    markMovement(sampleTimestamp(res, t));
+  }
   if (cad > 0) {
-    resumeAudioFromMovement();
-    markMovement(t);
     const rate = cadenceToRate(cad);
     setRate(rate, { smooth: 0.2 });
     rythme.lastRate = rate;
@@ -915,7 +905,7 @@ function tickRythme(t) {
       rythme.rateEl.textContent = `${rateToBpm(baseBpmOf(rythme.trackId), rate)} BPM${isUser ? ' (estimé)' : ''} · ${rate.toFixed(2)}×`;
     }
   }
-  // 2s sans cadence → fade vers zéro en 1,5s ; reprise progressive au mouvement.
+  // 2 s sans nouveau cycle observé → fade en 1,5 s.
   updateSilenceFade(t);
 
   paintRec({ landmarks: lm, count, startAt: epochFromPerf(rythme.startAt, nowPerf), duration: rythme.duration, fps, label: "FA'ARAPU · Rythmé" });
@@ -938,14 +928,14 @@ function finishRythme({ interrupted = false } = {}) {
   if (runFinishing) return runFinishPromise;
   runFinishing = true;
   runRunning = false;
-  rythme.heldAt = null;
   resetLiveCombo();
   setVisibilityActive(false);
   stopRythmeLoop();
   partialBody.reset();
   renderPartialBody(false);
-  const m = counter.metrics(performance.now()); // P0-2 : même horloge que push() (rVFC)
-  const runKey = metricKeyOf({ mode: MODE, duration: rythme.duration });
+  const timing = sessionTiming(rythme.startAt, rythme.duration);
+  const m = counter.metrics(rythme.startAt + timing.elapsedDuration);
+  const runKey = metricKeyOf({ mode: MODE, duration: rythme.duration, metricVersion: COUNTING_METRIC_VERSION });
   // §9.1 : record de la clé du run, lu AVANT la sauvegarde.
   const recBefore = getRecord(MODE, runKey);
 
@@ -965,13 +955,15 @@ function finishRythme({ interrupted = false } = {}) {
         mode: MODE,
         score: m.count,
         metric: 'count',
+        metricVersion: COUNTING_METRIC_VERSION,
         count: m.count,
         peak: m.peak,
         avg: m.avg,
         cadence: m.avg,
         reg: m.reg,
-        recordBreak: m.count > 0 && m.count > recBefore,
+        recordBreak: timing.completed && m.count > 0 && m.count > recBefore,
         duration: rythme.duration,
+        ...timing,
         date: new Date().toISOString(),
         track: rythme.trackId,
         metricKey: runKey,
@@ -990,9 +982,12 @@ function finishRythme({ interrupted = false } = {}) {
       cadence: r.avg,
       regularity: r.reg,
       duration: r.duration,
+      elapsedDuration: r.elapsedDuration,
+      completed: r.completed,
       date: r.date,
       recordBreak: r.recordBreak,
       metric: 'count',
+      metricVersion: r.metricVersion,
       metricKey: r.metricKey,
       audioIncluded: r.audioIncluded
     }),
@@ -1040,6 +1035,7 @@ function finishRythme({ interrupted = false } = {}) {
 }
 
 function renderRythmeResult(r) {
+  renderChallengeOutcome(r);
   $('#result-score').textContent = '0';
   animateScore(r.score);
   renderArcadeRank(r);
@@ -1053,7 +1049,7 @@ function renderRythmeResult(r) {
   $('#result-cadence').textContent = `${r.avg.toFixed(1)} tours/s`;
   $('#result-regularite').textContent = `${Math.round(r.reg * 100)} %`;
   $('#result-mode').textContent = `Rythmé · ${TRACKS[r.track]?.label ?? 'Musique'}`;
-  $('#result-tempo').textContent = `${Math.round(r.duration / 1000)}s`;
+  $('#result-tempo').textContent = formatSessionDuration(r);
   $('#result-audio').textContent = r.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');
@@ -1271,4 +1267,4 @@ function initRythme() {
   }));
 }
 
-export { initRythme, renderRythmeConfig, stopPlayback };
+export { initRythme, renderRythmeConfig, setRythmeConfig, stopPlayback };

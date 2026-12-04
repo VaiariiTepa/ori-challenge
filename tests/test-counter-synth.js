@@ -20,14 +20,15 @@
    poussé dans push() à 24 Hz (la cadence du PoseScheduler). Une rotation =
    une période de A. Deux précautions méthodologiques :
 
-   1. NORMALISATION DU STIMULUS. Le OneEuro (cutoff min 1 Hz) atténue fortement
-      la fondamentale (mesuré avec ce banc : le p2p filtré vaut ~55 % du p2p
-      brut à 1 Hz, ~27 % à 2 Hz, ~11 % à 4 Hz). Le compteur compare des
+   1. NORMALISATION DU STIMULUS. Le filtrage atténue la fondamentale avec un
+      gain qui dépend de la fréquence. Le compteur compare des
       quantités FILTRÉES (calAmp vient des cycles de calibration, mesurés après
       filtrage) : il est insensible à ce gain, un banc naïf ne l'est pas. Chaque
       scénario mesure donc d'abord le gain à la fréquence visée, puis met
       l'amplitude crue à l'échelle pour que le p2p FILTRÉ vale TARGET_P2P.
-      On teste la logique de comptage, pas le gain des filtres.
+      On teste la logique de comptage, pas le gain des filtres. Le complément
+      test-motor-v2.js utilise une amplitude brute constante : calibration
+      lente puis accélération, sans renormalisation qui cacherait ce défaut.
    2. CALIBRATION FIDÈLE. Comme dans l'app : phase learning (boucle de
       calibration) → amplitude médiane des cycles → setCalibration → reset →
       phase run. Jamais de calAmp posé à la main sur l'amplitude brute.

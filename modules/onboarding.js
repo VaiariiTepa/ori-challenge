@@ -14,17 +14,17 @@ const STEPS = [
   {
     icon: '🧍',
     title: 'Bienvenue !',
-    text: 'Place-toi dans le cadre, en face de la caméra. On détecte ton corps en temps réel.'
+    text: 'Pose ton téléphone à hauteur du bassin, avec assez de recul pour cadrer ton corps en entier. L’analyse caméra reste sur ton appareil.'
   },
   {
     icon: '🌊',
-    title: 'Danse naturellement',
-    text: 'Fais 3 fa’arapu naturels pour la calibration. On s’occupe du reste.'
+    title: 'Prépare ton repère',
+    text: 'La calibration observe 3 fa’arapu à ton rythme naturel. Le compteur estime les cycles de mouvement visibles ; il n’évalue pas la qualité de la danse. Si tu débutes en ’ori, apprends le geste avec une personne enseignante avant ce défi.'
   },
   {
     icon: '🏆',
     title: 'Regarde ton résultat',
-    text: 'Score, replay, records et partage — tout est là après chaque session.'
+    text: 'Challenge et Rythmé affichent des fa’arapu ou une cadence ; Fun donne des points. Compare tes résultats avec les mêmes réglages. XP et niveaux suivent ta pratique dans l’application, pas ta maîtrise artistique.'
   }
 ];
 

@@ -223,6 +223,10 @@ console.log('Test audio — import fichier (P0) + capture replay + fade silence'
   markMovement(now + 3200);       // mouvement à nouveau
   updateSilenceFade(now + 3400);  // 200ms après mouvement → pas de fade
   assert('plus de fade après retour du mouvement', calls.length === afterResume, `calls=${calls.length}`);
+  updateSilenceFade(now + 6000);
+  const fadedAgain = calls.length;
+  markMovement(now + 6100); // fenêtre de grâce après reprise de session
+  assert('reprise après fade : marquer le mouvement restaure aussi le gain', calls.slice(fadedAgain).some((c) => c[0] === 'ramp' && c[1] === 1));
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

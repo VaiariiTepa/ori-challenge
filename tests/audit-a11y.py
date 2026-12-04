@@ -212,6 +212,7 @@ if '--browser' not in sys.argv:
     sys.exit(0 if stat_ok else 1)
 
 print('\n=== B. Audit runtime (Playwright) ===')
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 # URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
@@ -264,7 +265,7 @@ def click_robust(page, selector):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = launch_chromium(p)
     ctx = browser.new_context(viewport={'width': 390, 'height': 844})
     page = ctx.new_page()
     page.set_default_timeout(5000)

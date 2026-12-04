@@ -2,8 +2,12 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 # Moindre privilège : la CI ne fait que lire le dépôt.
 permissions:
@@ -20,13 +24,41 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      # Python est requis par test:ci : audits statiques (stdlib uniquement,
-      # sans navigateur) et tests Node des outils Python. Les E2E navigateur
-      # (Playwright, `npm run test:e2e`) restent locaux : ils exigent un vrai
-      # Chromium + Apache.
+      # Les tests statiques restent indépendants du navigateur.
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       # build:check + lint de tous les modules + tests unitaires découverts
       # automatiquement + audits Python statiques.
       - run: npm run test:ci
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        prefix: ['/', '/ori-challenge/']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Navigation, données, accessibilité et hors-ligne
+        run: python tests/_run_browser_ci.py --prefix '${{ matrix.prefix }}'
+
+  browser-extended:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: Suite étendue, caméra synthétique et cycle des ressources
+        run: python tests/_run_browser_ci.py --all

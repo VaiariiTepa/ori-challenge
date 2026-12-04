@@ -21,7 +21,7 @@ const STUBS = {
     export function applyMirror() {}
     export function applyCameraFit() {}`,
   'magic.js': 'export const magic = { setSurface() {}, attach() {} };',
-  'visibility-pause.js': 'export function isVisibilityPaused() { return false; }',
+  'visibility-pause.js': 'export function isVisibilityPaused() { return globalThis.__sc.paused; }',
   'router.js': 'export const router = { current: "run" };',
   'state.js': 'export const state = { get: () => ({}) };',
   'audio.js': 'export function earcon() {}'
@@ -47,11 +47,11 @@ const video = {
   requestVideoFrameCallback: schedule,
   cancelVideoFrameCallback: cancel
 };
-globalThis.__sc = { video };
+globalThis.__sc = { video, paused: false };
 globalThis.requestAnimationFrame = schedule;
 globalThis.cancelAnimationFrame = cancel;
 
-const { startCalLoop, stopCalLoop, startRunLoop, stopRunLoop } = await import('../modules/session-core.js');
+const { startCalLoop, stopCalLoop, startRunLoop, stopRunLoop, startWatchdog } = await import('../modules/session-core.js');
 
 console.log('Lot C — CAM-04 : une seule boucle par handles');
 
@@ -74,6 +74,25 @@ for (const mode of ['rVFC', 'RAF']) {
     stopCalLoop(handles);
     frame(99);
     assert(`${mode} : stopCalLoop → plus aucun tick`, ticks === 5 && frames.queue.size === 0);
+  }
+
+  /* POSE-04 : même garde pour les interruptions caméra / arrière-plan. */
+  {
+    frames.queue.clear();
+    globalThis.__sc.paused = true;
+    let ticks = 0;
+    const handles = {};
+    startCalLoop(() => ticks++, () => true, handles);
+    frame(100);
+    assert(`${mode} : pause → calibration sans tick ni inférence`, ticks === 0 && frames.queue.size === 0);
+    startRunLoop({ tick: () => ticks++, isRunning: () => true, handles });
+    frame(200);
+    assert(`${mode} : pause → run sans tick ni inférence`, ticks === 0 && frames.queue.size === 0);
+    globalThis.__sc.paused = false;
+    startRunLoop({ tick: () => ticks++, isRunning: () => true, handles });
+    frame(300);
+    assert(`${mode} : reprise explicite → un seul tick`, ticks === 1 && frames.queue.size === 1);
+    stopRunLoop(handles);
   }
 
   /* relance PENDANT un tick de l'ancienne boucle */
@@ -122,6 +141,17 @@ for (const mode of ['rVFC', 'RAF']) {
     frame(9);
     assert(`${mode} : stopRunLoop → plus aucun tick`, ticks === 5 && frames.queue.size === 0);
   }
+}
+
+{
+  let finished = 0;
+  const ref = {};
+  globalThis.__sc.paused = true;
+  startWatchdog({ startAt: () => Date.now() - 60000, duration: () => 15000, isRunning: () => true, onFinish: () => finished++, ref });
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  assert('POSE-04 : caméra interrompue → le watchdog ne sauvegarde pas de résultat normal', finished === 0);
+  stopRunLoop({}, ref);
+  globalThis.__sc.paused = false;
 }
 
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);

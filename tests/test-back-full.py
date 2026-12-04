@@ -5,28 +5,93 @@ Couvre :
   B. Les 3 cartes mode → écrans config + back
   C. Launch sheet (ouverture/fermeture), calibration + cal-back
   D. Parcours complet : countdown → run → stop → résultat → accueil (caméra simulée)
-     + partage carte PNG / vidéo (fallback download + flag shared) + result-retry
+     + téléchargement carte PNG / vidéo (sans faux flag shared) + result-retry
   E. Back matériel (popstate) pendant le run → accueil
   F. Détail historique : ouverture + detail-back
   H. Toggles des réglages (sound/haptics/loop/motion/dark, aller-retour + persistance)
   I. Suppression de session depuis le détail (#detail-delete)
-  G. Back NON-STOP (boutons UI et back matériel) → toujours accueil
+  J. Purge complète, rechargement sans résurrection et tutoriel immédiat
+  G. Retours UI bornés ; retour navigateur vers la page précédente ; PWA bornée
 
 Usage : python tests/test-back-full.py   (exit 0 = aucune régression)
 Caméra : Chromium lancé avec --use-fake-device-for-media-stream (flux synthétique).
 """
+import json
 import os
 import sys
 import time
+from urllib.parse import quote
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 from playwright._impl._errors import TimeoutError as PWTimeout
 
 # URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
 BASE = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/'
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
+PREVIOUS_PAGE = 'data:text/html,' + quote('<title>Avant Ori</title><p id=before-ori>Page precedente</p>', safe='')
+
+# La fixture est limitée au document de l'app et au premier chargement de la
+# session. Un reload après purge ne doit jamais réensemencer le profil.
+SEED = ("""(() => {
+  if (location.href !== __APP_BASE__) return;
+  // Cette branche teste le téléchargement de secours, pas une feuille OS.
+  Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+  if (sessionStorage.getItem('__oriBackFullSeeded') === '1') return;
+  sessionStorage.setItem('__oriBackFullSeeded', '1');
+
+  localStorage.setItem('ori-onboarding', 'true');
+  localStorage.setItem('ori-camera-intro-seen', '1');
+  localStorage.setItem('faarapu-calibration',
+    JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }));
+  localStorage.setItem('faarapu-history', JSON.stringify([
+    { id: 's1', mode: 'challenge', score: 42, pointsFun: 0, cadence: 2.4,
+      regularity: 0.8, count: 42, peak: 6, shared: false, corrected: false,
+      challengesWon: 0, duration: 15000, date: '2026-08-01T10:00:00.000Z',
+      recordBreak: false },
+    { id: 's2', mode: 'fun', score: 0, pointsFun: 120, cadence: 1.8,
+      regularity: 0.6, count: 0, peak: 0, shared: false, corrected: false,
+      challengesWon: 1, duration: 20000, date: '2026-08-02T10:00:00.000Z',
+      recordBreak: false }
+  ]));
+
+})()""").replace('__APP_BASE__', json.dumps(BASE))
+
+
+PURGE_STATE = """async () => {
+  const S = await import('./modules/storage.js');
+  await S.ensureMigration();
+  const payload = await S.exportStatsPayload();
+  const raw = JSON.parse(localStorage.getItem(S.KEYS.history) || '[]');
+  const privateKeys = [S.KEYS.calibration, S.KEYS.calibrations, S.KEYS.settings,
+    S.KEYS.onboarding, S.KEYS.name, S.KEYS.funTotal, S.KEYS.cameraPreference,
+    S.KEYS.cameraIntroSeen];
+  return { history: payload.history.length, rawHistory: Array.isArray(raw) ? raw.length : -1,
+    videos: (await S.listVideos()).length, name: payload.name,
+    calibration: payload.calibration, cameras: Object.keys(payload.calibrations).length,
+    xp: payload.progress.xp, sessions: payload.progress.totalSessions,
+    duration: payload.progress.totalDuration, records: Object.keys(payload.progress.records).length,
+    achievements: payload.progress.achievements.length, funTotal: payload.funTotal,
+    remainingKeys: privateKeys.filter((key) => localStorage.getItem(key) !== null) };
+}"""
+
+
+def purged(snapshot):
+    return (all(snapshot[key] == 0 for key in ('history', 'rawHistory', 'videos', 'cameras',
+                'xp', 'sessions', 'duration', 'records', 'achievements', 'funTotal'))
+            and snapshot['name'] is None and snapshot['calibration'] is None
+            and not snapshot['remainingKeys'])
+
+
+def wait_purged(page, timeout_ms=5000):
+    deadline = time.monotonic() + timeout_ms / 1000
+    while True:
+        snapshot = page.evaluate(PURGE_STATE)
+        if purged(snapshot) or time.monotonic() >= deadline:
+            return snapshot
+        page.wait_for_timeout(100)
 
 
 def active_screen(page):
@@ -55,14 +120,8 @@ def step(name, ok, detail=''):
     return ok
 
 
-def skip(name, why):
-    print(f'  SKIP {name}  — {str(why)[:200]}')
-    results.append((name, 'SKIP'))
-    return True
-
-
 def ensure_home(page):
-    """Ramène l'app à l'accueil (utile après un parcours SKIP)."""
+    """Ramène à l’accueil après avoir enregistré un échec de parcours."""
     if active_screen(page) == 'home':
         return
     page.reload(wait_until='domcontentloaded')
@@ -70,92 +129,63 @@ def ensure_home(page):
 
 
 def shared_count(page):
-    """Nombre de sessions marquées shared:true dans l'historique localStorage."""
-    return page.evaluate('''() => {
-      try {
-        return JSON.parse(localStorage.getItem('faarapu-history')).filter(s => s.shared).length;
-      } catch { return 0; }
-    }''')
+    """Lire la vue réconciliée : le téléchargement ne doit pas marquer partagé."""
+    return page.evaluate("""async () => {
+      const S = await import('./modules/storage.js');
+      await S.ensureMigration();
+      return S.getHistory().filter((session) => session.shared).length;
+    }""")
 
 
 def click_robust(page, selector, retries=2):
-    """Clic avec nouvelles tentatives pour les étapes caméra headless.
-
-    Les flux à caméra simulée présentent des races de stacking/actionabilité
-    connues (documentées baseline) : un clic normal peut échouer car un élément
-    transitoire intercepte les pointer events. On retente, puis en force.
-    """
-    last = None
-    for i in range(retries + 1):
+    """Clics ordinaires : on attend l'actionabilité sans contourner un overlay."""
+    for attempt in range(retries + 1):
         try:
-            page.click(selector, timeout=10000, force=(i >= retries))
-            return True
-        except Exception as e:
-            last = e
-            page.wait_for_timeout(500)
-    raise last
-
-
-def check_share(page, selector):
-    """Partage (fallback download en headless) : capture le download ET le flag shared.
-
-    Anti-flake : 4 tentatives — re-partager est idempotent
-    (même fichier, flag shared déjà posé par updateSession). Depuis le fix
-    anti-pendaison de share.js (timeout 2,5 s → fallback download), le
-    download doit partir ~2,5 s après le clic même si navigator.share pend.
-    """
-    shared0 = shared_count(page)
-    got_dl, fname = False, ''
-    for attempt in range(4):
-        try:
-            with page.expect_download(timeout=8000) as dl:
-                page.click(selector, force=(attempt >= 2))
-            dl.value
-            got_dl = True
-            fname = dl.value.suggested_filename
-            break
+            page.click(selector, timeout=10000)
+            return
         except PWTimeout:
-            page.wait_for_timeout(600)  # laisse le flag/l'URL se stabiliser
-    page.wait_for_timeout(800)  # updateSession est asynchrone (après shareFiles)
-    shared1 = shared_count(page)
-    ok = shared1 > shared0 or got_dl
-    diag = f'dl={got_dl} {fname[:34]} shared={shared0}->{shared1}'
-    if not ok:
-        # Diagnostic : replay caché = pas de blob enregistré (recorder non démarré)
-        replay_hidden = page.evaluate(
-            "document.getElementById('result-replay').classList.contains('hidden')")
-        diag += f' replayHidden={replay_hidden}'
-    return ok, diag
+            if attempt == retries:
+                raise
+            page.wait_for_timeout(150)
+
+
+def check_download(page, selector, extensions):
+    """Le repli produit un fichier non vide et ne prétend pas l'avoir partagé."""
+    shared0 = shared_count(page)
+    try:
+        with page.expect_download(timeout=15000) as download_event:
+            page.click(selector)
+        download = download_event.value
+        failure = download.failure()
+        path = download.path()
+        size = os.path.getsize(path) if path else 0
+        filename = download.suggested_filename
+        shared1 = shared_count(page)
+        ok = (failure is None and size > 0 and filename.endswith(extensions)
+              and shared1 == shared0)
+        return ok, f'{filename} · {size} octets · shared={shared0}->{shared1}'
+    except PWTimeout as error:
+        return False, str(error)
 
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
-        ctx = browser.new_context(viewport={'width': 390, 'height': 844})
+        browser = launch_chromium(p, args=FAKE_CAMERA)
+        # La navigation est vérifiée avec la préférence système de réduction
+        # des animations : un bouton animé à l'infini ne devient jamais
+        # « stable » au sens Playwright, même quand un tap utilisateur fonctionne.
+        ctx = browser.new_context(viewport={'width': 390, 'height': 844},
+                                  reduced_motion='reduce', accept_downloads=True)
         page = ctx.new_page()
         page.set_default_timeout(5000)
 
         # État initial : onboarding fait, calibration enregistrée, historique 2 sessions
-        page.add_init_script("""
-          localStorage.setItem('ori-onboarding', 'true');
-          localStorage.setItem('ori-camera-intro-seen', '1');
-          localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
-          localStorage.setItem('faarapu-history', JSON.stringify([
-            { id: 's1', mode: 'challenge', score: 42, pointsFun: 0, cadence: 2.4,
-              regularity: 0.8, count: 42, peak: 6, shared: false, corrected: false,
-              challengesWon: 0, duration: 15000, date: '2026-08-01T10:00:00.000Z',
-              recordBreak: false },
-            { id: 's2', mode: 'fun', score: 0, pointsFun: 120, cadence: 1.8,
-              regularity: 0.6, count: 0, peak: 0, shared: false, corrected: false,
-              challengesWon: 1, duration: 20000, date: '2026-08-02T10:00:00.000Z',
-              recordBreak: false }
-          ]));
-        """)
+        page.add_init_script(SEED)
         errors = []
         page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
         page.on('pageerror', lambda e: errors.append(str(e)))
 
+        page.goto(PREVIOUS_PAGE, wait_until='domcontentloaded')
         page.goto(BASE, wait_until='domcontentloaded')
         assert wait_screen(page, 'home', 8000), f'boot raté, écran={active_screen(page)}'
         step('boot -> home', True)
@@ -163,9 +193,8 @@ def run():
         # ---------- A. Boutons de la home ----------
         page.click('[data-action="settings"]')
         step('home -> réglages', wait_screen(page, 'settings'))
-        # Anti-flake (même race documentée que click_robust) : sous charge, la
-        # transition morph peut encore animer quand .screen.active bascule → un
-        # clic nu est intercepté. Attente de stabilisation + clic robuste.
+        # L'état actif peut précéder la fin du rendu ; attendre puis utiliser
+        # un clic ordinaire qui respecte les contrôles d'actionabilité.
         page.wait_for_timeout(250)
         click_robust(page, '#settings-back')
         step('réglages -> home (back)', wait_screen(page, 'home'))
@@ -233,7 +262,7 @@ def run():
             step('re-calibrer -> calibration -> cal-back -> config -> home',
                  ok_cal and ok_back and ok_home)
         except Exception as e:
-            skip('parcours calibration (caméra)', str(e)[:60])
+            step('parcours calibration (caméra)', False, str(e))
 
         # ---------- D. Parcours complet run (caméra simulée) ----------
         try:
@@ -248,11 +277,11 @@ def run():
                 click_robust(page, '#run-stop')
                 ok_res = wait_screen(page, 'result', 10000)
                 if ok_res:
-                    # Partage carte + vidéo (fallback download en headless)
-                    s1, d1 = check_share(page, '#share-card')
-                    step('partage carte PNG (download + flag shared)', s1, d1)
-                    s2, d2 = check_share(page, '#share-video')
-                    step('partage vidéo (download + flag shared)', s2, d2)
+                    # Les téléchargements ne comptent pas comme des partages OS.
+                    s1, d1 = check_download(page, '#share-card', ('.png',))
+                    step('carte PNG téléchargée, sans faux partage', s1, d1)
+                    s2, d2 = check_download(page, '#share-video', ('.webm', '.mp4'))
+                    step('vidéo téléchargée, sans faux partage', s2, d2)
                     # Rejouer -> calibration (replace) -> cal-back -> home
                     # NB : le flux run utilise des replace (pile bornée) — le back
                     # depuis la calibration revient directement à l'accueil.
@@ -271,7 +300,7 @@ def run():
             step('countdown -> run -> stop -> résultat', ok_cd and ok_run and ok_res,
                  f'cd={ok_cd} run={ok_run} res={ok_res}')
         except Exception as e:
-            skip('parcours run complet (caméra)', e)
+            step('parcours run complet (caméra)', False, str(e))
         finally:
             ensure_home(page)
 
@@ -289,7 +318,7 @@ def run():
             step('back matériel pendant run -> accueil', ok,
                  f'écran={active_screen(page)}')
         except Exception as e:
-            skip('back matériel pendant run (caméra)', e)
+            step('back matériel pendant run (caméra)', False, str(e))
         finally:
             ensure_home(page)
 
@@ -384,23 +413,25 @@ def run():
         page.click('[data-action="settings"]')
         assert wait_screen(page, 'settings')
         page.click('#settings-advanced-toggle')
-        # « Vider mes données » : confirmation acceptée → purge localStorage complète
+        # Une clé contenant [] et le journal vide sont permis ; aucune donnée
+        # personnelle ni aucun replay ne doit subsister dans les deux stockages.
         page.click('#set-purge-all')
         page.wait_for_selector('#confirm-overlay:not(.hidden)')
         page.click('#confirm-accept')
-        try:
-            page.wait_for_function(
-                "() => localStorage.getItem('faarapu-history') === null",
-                timeout=5000)
-            j1 = True
-        except PWTimeout:
-            j1 = False
-        j1 = j1 and page.evaluate('''() =>
-          localStorage.getItem('faarapu-calibration') === null
-          && localStorage.getItem('ori-name') === null
-          && localStorage.getItem('ori-camera-preference') === null
-          && localStorage.getItem('ori-camera-intro-seen') === null''')
-        step('vider mes données (purge complète locale)', j1)
+        snapshot = wait_purged(page)
+        step('vider mes données (historique, progression, préférences et vidéos)',
+             purged(snapshot), json.dumps(snapshot, ensure_ascii=False))
+        page.reload(wait_until='domcontentloaded')
+        # L'indicateur de premier lancement fait partie des données purgées.
+        # Le tutoriel doit réapparaître ; l'accueil n'arrive qu'après sa fermeture.
+        page.wait_for_selector('#onboarding-overlay.open', timeout=8000)
+        snapshot = wait_purged(page)
+        step('purge durable après rechargement sans réensemencement de fixture',
+             purged(snapshot), json.dumps(snapshot, ensure_ascii=False))
+        page.click('#onb-skip')
+        assert wait_screen(page, 'home', 8000)
+        page.click('[data-action="settings"]')
+        assert wait_screen(page, 'settings')
         # « Revoir le tutoriel » : onboarding OUVERT immédiatement, sans rechargement
         page.click('#settings-advanced-toggle')
         page.click('#set-onboarding')
@@ -412,7 +443,7 @@ def run():
         # Restaure la précondition « calibré » (la purge l'a supprimée) :
         # les sections suivantes (G1/G2) en dépendent pour la launch sheet.
         page.evaluate("localStorage.setItem('faarapu-calibration', "
-                      "JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }))")
+                      "JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }))")
 
         # ---------- G1. Back NON-STOP (boutons UI + router) ----------
         page.click('.mode-card[data-mode="fun"]')
@@ -429,23 +460,55 @@ def run():
         step('back non-stop (UI + router.back() x5) -> home et y reste', g1,
              f'écran={active_screen(page)}')
 
-        # ---------- G2. Back NON-STOP (back matériel) ----------
+        # ---------- G2. Onglet : retour navigateur vers la vraie page précédente ----------
         page.click('.mode-card[data-mode="challenge"]')
         assert wait_screen(page, 'config')
         click_robust(page, '#config-cta')
         click_robust(page, '#sheet-overlay')
-        for _ in range(6):
+        page.go_back()
+        step('retour navigateur config → accueil', wait_screen(page, 'home'))
+        # Le rechargement de J a recréé un document de l'app. Comme dans le
+        # scénario original, borner le parcours à six retours au total ; dès
+        # que la vraie page précédente est atteinte, ne plus importer de JS Ori.
+        exited = False
+        traversed = [page.url]
+        for _ in range(5):
+            page.go_back()
             try:
-                page.go_back()
-            except Exception:
+                page.wait_for_selector('#before-ori', timeout=600)
+                exited = page.url == PREVIOUS_PAGE and page.locator('#screen-home').count() == 0
+            except PWTimeout:
+                pass
+            traversed.append(page.url)
+            if exited:
                 break
-            page.wait_for_timeout(150)
-        g2 = active_screen(page) == 'home'
-        g2 &= page.evaluate("import('./modules/router.js').then(({ router }) => router.current === 'home')")
-        page.wait_for_timeout(300)
-        g2 &= active_screen(page) == 'home'  # y reste
-        step('back non-stop matériel (6× go_back) -> home et y reste', g2,
-             f'écran={active_screen(page)}')
+        step('onglet classique : six retours maximum retrouvent la page précédente',
+             exited, ' → '.join(traversed))
+        ctx.close()
+
+        # ---------- G3. PWA simulée : retours matériels bornés à l'accueil ----------
+        standalone = browser.new_context(viewport={'width': 390, 'height': 844},
+                                         reduced_motion='reduce')
+        app = standalone.new_page()
+        app.set_default_timeout(5000)
+        app.add_init_script(SEED)
+        app.add_init_script("Object.defineProperty(navigator, 'standalone', { configurable: true, value: true })")
+        app.on('console', lambda message: errors.append(message.text) if message.type == 'error' else None)
+        app.on('pageerror', lambda error: errors.append(str(error)))
+        app.goto(PREVIOUS_PAGE, wait_until='domcontentloaded')
+        app.goto(BASE, wait_until='domcontentloaded')
+        assert wait_screen(app, 'home', 8000)
+        app.click('.mode-card[data-mode="challenge"]')
+        assert wait_screen(app, 'config')
+        app.go_back()
+        bounded = wait_screen(app, 'home')
+        for _ in range(6):
+            app.go_back()
+            app.wait_for_timeout(150)
+            bounded = bounded and app.url == BASE and active_screen(app) == 'home'
+        step('mode installé simulé : six retours matériels restent à l’accueil', bounded,
+             f'url={app.url} écran={active_screen(app)}')
+        standalone.close()
 
         # ---------- Synthèse ----------
         n_err = len(errors)
@@ -457,8 +520,10 @@ def run():
 
         fails = [r for r in results if r[1] == 'FAIL']
         print()
-        print(f'RÉSULTAT : {len(results) - len(fails)}/{len(results)} OK'
-              + (f' — ÉCHECS : {[r[0] for r in fails]}' if fails else ' — AUCUNE RÉGRESSION'))
+        passed = len(results) - len(fails)
+        print(f'RÉSULTAT : {passed} OK, {len(fails)} FAIL, 0 SKIP')
+        if fails:
+            print('ÉCHECS :', [r[0] for r in fails])
         return 1 if fails or n_err else 0
 
 

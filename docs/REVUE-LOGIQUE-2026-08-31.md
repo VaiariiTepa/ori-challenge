@@ -1,5 +1,7 @@
 # REVUE DE LOGIQUE — 2026-08-31
 
+> **Archive datée.** Ce document décrit une revue antérieure. Pour les défauts ouverts, les correctifs actuels et les tests réellement exécutés, lire [STATUS.md](STATUS.md). Les mentions de clôture ci-dessous restent limitées à leur date et à leur périmètre.
+
 > **Mode d'analyse : lecture du code uniquement.** Aucune exécution sur
 > appareil, aucun relevé de test automatisé. Tout ce qui suit est déduit du
 > source (`modules/`, `build.js`, `tools/camera-geom.js`) relu à la main.

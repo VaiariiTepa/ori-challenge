@@ -1,9 +1,9 @@
 /* ============================================================
-   ORI-CHALLENGE — STORAGE (v3.1 : persistance non régressive)
+   ORI-CHALLENGE — STORAGE (réconciliation durable, schéma IDB 3)
    Source : ROADMAP (module storage.js), PLAN-REFONTE §6.4/§6.2
-   localStorage = source de lecture SYNCHRONE (historique, réglages,
-   progression) ; IndexedDB = miroir durable de l'historique (fusion
-   par id, jamais de clear() aveugle) + vidéos.
+   localStorage et mémoire = vue SYNCHRONE ; IndexedDB et localStorage
+   sont réconciliés avec révisions et suppressions durables. Un quota
+   localStorage ne masque pas une session sauvegardée en IndexedDB.
    Audit 2026-10-29 (lot E) : progression persistée (records, XP,
    sessions, meilleure série, succès), validation de forme à la
    relecture, réglages stockés en écarts aux défauts, import borné et
@@ -11,10 +11,12 @@
    ============================================================ */
 
 import { normalizeCalibration } from './calibration.js';
+import { COUNTING_METRIC_VERSION, FUN_METRIC_VERSION } from './measurement-version.js';
 
 /* ---------- localStorage ---------- */
 
 const KEYS = {
+  historyJournal: 'faarapu-history-journal', // suppressions/révision + progression de secours
   history: 'faarapu-history',        // historique des sessions (source synchrone)
   calibration: 'faarapu-calibration', // dernière calibration (schéma v2)
   calibrations: 'faarapu-calibrations', // calibrations indexées par caméra réelle
@@ -54,7 +56,8 @@ function set(key, value) {
 function remove(key) {
   try {
     localStorage.removeItem(key);
-  } catch (e) { /* ignore */ }
+    return localStorage.getItem(key) === null;
+  } catch { return false; }
 }
 
 function isPlainObject(v) {
@@ -77,9 +80,11 @@ function emitDocumentEvent(type, detail) {
 /* ---------- IndexedDB (historique + vidéos) ---------- */
 
 const DB_NAME = 'ori-challenge-db';
-const DB_VERSION = 2; // TÂCHE 1 : bump pour créer le store `history` (inchangé)
+const DB_VERSION = 3; // v3 : journal durable de suppression et progression
 const STORE_VIDEOS = 'videos';
 const STORE_HISTORY = 'history';
+const STORE_STATE = 'state';
+const HISTORY_STATE_ID = 'history';
 const DB_OPEN_TIMEOUT_MS = 5000;
 const MAX_HISTORY = 200;
 const MAX_VIDEOS = 5;
@@ -122,6 +127,9 @@ function openDB() {
         const historyStore = db.createObjectStore(STORE_HISTORY, { keyPath: 'id' });
         historyStore.createIndex('date', 'date', { unique: false });
         historyStore.createIndex('mode', 'mode', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(STORE_STATE)) {
+        db.createObjectStore(STORE_STATE, { keyPath: 'id' });
       }
       // Migration v1 → v2 : copie de l'historique localStorage. DAT-20 : la
       // lecture localStorage elle-même est dans le try (elle peut lever :
@@ -209,32 +217,85 @@ async function _trimStore(store, max) {
   return toDelete.length;
 }
 
-/**
- * Miroir IDB de l'historique par FUSION (DAT-06) : put par id, suppressions
- * explicites uniquement, `clearAll` réservé aux purges demandées. Le store
- * est borné comme le localStorage (DAT-19).
- */
-function _idbWriteHistory(sessions = [], { deleteIds = [], clearAll = false } = {}) {
-  const valid = sessions.filter(_hasValidId);
-  return _runTx(STORE_HISTORY, 'readwrite', async (store) => {
-    if (clearAll) store.clear();
-    for (const id of deleteIds) {
-      store.delete(String(id));
-      const asNumber = Number(id);
-      if (Number.isFinite(asNumber) && String(asNumber) === String(id)) store.delete(asNumber);
+/* ---------- Historique : réconciliation des deux copies ---------- */
+
+// Chaque suppression est un fait durable. La copie IDB et la copie LS portent
+// le même journal : une ancienne copie ne peut pas réintroduire une session
+// effacée. Les révisions ne sont pas les dates de danse (un import est ancien
+// mais son écriture est nouvelle). Les anciennes sessions ont la révision 0.
+let _revisionClock = 0;
+let _journalFallback = null;
+let _pendingHistory = new Map();
+let _historyQueue = Promise.resolve();
+let _storageGeneration = 0;
+
+// Horloge logique locale : conserver aussi un entier futur valide après une
+// correction de l'horloge système. Le prochain compteur le dépassera.
+// Infinity, fractions et entiers non représentables sont des corruptions.
+function _validRevision(value) {
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+function _revision(s) { return _validRevision(s?._revision); }
+function _emptyJournal() { return { id: HISTORY_STATE_ID, clearBefore: 0, deleted: Object.create(null), progress: null }; }
+function _sanitizeJournal(raw) {
+  const j = _emptyJournal();
+  if (!isPlainObject(raw)) return j;
+  j.clearBefore = _validRevision(raw.clearBefore);
+  if (isPlainObject(raw.deleted)) {
+    for (const [id, rev] of Object.entries(raw.deleted)) {
+      const valid = _validRevision(rev);
+      if (valid > j.clearBefore) j.deleted[id] = valid;
     }
-    for (const s of valid) store.put(s);
-    if (!clearAll || valid.length) await _trimStore(store, MAX_HISTORY);
-  });
+  }
+  j.progress = _sanitizeProgress(raw.progress);
+  if (j.progress) j.progress.epoch = j.clearBefore;
+  return j;
 }
-
-/* ---------- Historique : lecture/écriture localStorage ---------- */
-
-function _byDate(a, b) {
-  return String(a.date || '').localeCompare(String(b.date || ''));
+function _mergeJournal(...sources) {
+  const journals = sources.map(_sanitizeJournal);
+  const out = _emptyJournal();
+  out.clearBefore = Math.max(0, ...journals.map((j) => j.clearBefore));
+  for (const j of journals) {
+    for (const [id, rev] of Object.entries(j.deleted)) {
+      if (rev > out.clearBefore) out.deleted[id] = Math.max(out.deleted[id] || 0, rev);
+    }
+  }
+  const progress = journals.filter((j) => j.clearBefore === out.clearBefore).map((j) => j.progress).filter(Boolean);
+  out.progress = progress.length ? _mergeProgressObjects(...progress) : null;
+  if (out.progress) out.progress.epoch = out.clearBefore;
+  return out;
 }
-
-/** DAT-08 : lecture validée (tableau d'objets uniquement). */
+function _localJournal() { return _mergeJournal(get(KEYS.historyJournal, null), _journalFallback); }
+function _writeJournal(journal) {
+  const ok = set(KEYS.historyJournal, journal);
+  _journalFallback = ok ? null : journal;
+  return ok;
+}
+function _nextRevision(journal = _localJournal()) {
+  let latest = Math.max(Date.now() - 1, _validRevision(_revisionClock), journal.clearBefore);
+  for (const rev of Object.values(journal.deleted)) latest = Math.max(latest, rev);
+  for (const session of [..._readLSHistory(), ..._pendingHistory.values()]) latest = Math.max(latest, _revision(session));
+  const next = latest + 1;
+  if (!Number.isSafeInteger(next)) throw new Error('Métadonnées de stockage invalides : révision maximale atteinte.');
+  _revisionClock = next;
+  return next;
+}
+function _isLive(s, journal) {
+  const rev = _revision(s);
+  return (!journal.clearBefore || rev > journal.clearBefore)
+    && (!journal.deleted[String(s.id)] || rev > journal.deleted[String(s.id)]);
+}
+function _byDate(a, b) { return String(a.date || '').localeCompare(String(b.date || '')); }
+function _mergeHistory(journal, ...lists) {
+  const byId = new Map();
+  for (const list of lists) for (const s of list || []) {
+    if (!_hasValidId(s) || !_isLive(s, journal)) continue;
+    const id = String(s.id);
+    const previous = byId.get(id);
+    if (!previous || _revision(s) >= _revision(previous)) byId.set(id, { ...s, id, _revision: _revision(s) });
+  }
+  return [...byId.values()].sort(_byDate).slice(-MAX_HISTORY);
+}
 function _readLSHistory() {
   try {
     const raw = localStorage.getItem(KEYS.history);
@@ -242,42 +303,96 @@ function _readLSHistory() {
     return Array.isArray(arr) ? arr.filter(isPlainObject) : [];
   } catch { return []; }
 }
-
-/** Écrit l'historique ; renvoie { ok, quota } sans émettre d'événement. */
 function _writeLSHistory(list) {
   try {
     localStorage.setItem(KEYS.history, JSON.stringify(list));
     return { ok: true, quota: false };
   } catch (error) {
-    console.warn('[storage] écriture de l\'historique échouée', error);
+    console.warn('[storage] écriture de l’historique échouée', error);
     return { ok: false, quota: isQuotaError(error) };
   }
 }
-
-/**
- * Historique complet (≤ 200 sessions), tri chronologique croissant. Lecture
- * SYNCHRONE : les records (§9.1), stats et écrans en dépendent à chaud.
- */
 function getHistory() {
-  const list = _readLSHistory();
-  list.sort(_byDate);
-  return list;
+  return _mergeHistory(_localJournal(), _readLSHistory(), [..._pendingHistory.values()]);
+}
+function getHistorySync() { return getHistory(); }
+
+function _publishHistory(list, journal) {
+  const mergedJournal = _mergeJournal(journal, _localJournal());
+  // Une action plus récente a pu survenir pendant l'accès IDB : elle prime.
+  const merged = _mergeHistory(mergedJournal, list, getHistory());
+  const ls = _writeLSHistory(merged);
+  if (ls.ok) _pendingHistory.clear();
+  else _pendingHistory = new Map(merged.map((s) => [String(s.id), s]));
+  _writeJournal(mergedJournal);
+  if (mergedJournal.progress) set(KEYS.progress, mergedJournal.progress);
+  emitDocumentEvent('ori-data-changed', { key: KEYS.history, source: 'recovery' });
+  return ls;
 }
 
-/** Alias sémantique pour stats.js (même source synchrone). */
-function getHistorySync() {
-  return getHistory();
+/** Réconciliation atomique historique/journal dans IDB ; aucune suppression
+ * sans tombstone, aucune fusion fondée seulement sur « LS est vide ». */
+async function _reconcileIDB(localList, localJournal, { countNew = [] } = {}) {
+  const db = await openDB();
+  const tx = db.transaction([STORE_HISTORY, STORE_STATE], 'readwrite');
+  const done = _txDone(tx, 'historique');
+  const historyStore = tx.objectStore(STORE_HISTORY);
+  const stateStore = tx.objectStore(STORE_STATE);
+  try {
+    const [remoteList, remoteRaw] = await Promise.all([
+      _req(historyStore.getAll()), _req(stateStore.get(HISTORY_STATE_ID))
+    ]);
+    const remoteJournal = _sanitizeJournal(remoteRaw);
+    const journal = _mergeJournal(remoteJournal, localJournal);
+    const list = _mergeHistory(journal, remoteList, localList);
+    // Le calcul dans la transaction évite de perdre des incréments lorsque
+    // deux onglets terminent chacun une session à peu près simultanément.
+    let durableProgress = remoteJournal.clearBefore === journal.clearBefore
+      ? _mergeProgressObjects(remoteJournal.progress, _progressFromHistory(_mergeHistory(journal, remoteList)))
+      : _emptyProgress();
+    durableProgress.epoch = journal.clearBefore;
+    const knownIds = new Set((remoteList || []).map((s) => String(s.id)));
+    for (const s of countNew) {
+      if (!knownIds.has(String(s.id)) && _isLive(s, journal)) {
+        _addSessionToProgress(durableProgress, s);
+        knownIds.add(String(s.id));
+      }
+    }
+    journal.progress = _mergeProgressObjects(journal.progress, durableProgress, _progressFromHistory(list));
+    journal.progress.epoch = journal.clearBefore;
+    const kept = new Set(list.map((s) => String(s.id)));
+    for (const s of remoteList || []) if (!kept.has(String(s.id)) || typeof s.id !== 'string') historyStore.delete(s.id);
+    for (const s of list) historyStore.put(s);
+    stateStore.put(journal);
+    await done;
+    return { list, journal };
+  } catch (error) {
+    try { tx.abort(); } catch { /* déjà terminée */ }
+    done.catch(() => {});
+    throw error;
+  }
+}
+function _enqueueHistory(list, journal, options) {
+  const generation = _storageGeneration;
+  const run = _historyQueue.catch(() => {}).then(async () => {
+    if (generation !== _storageGeneration) return { list: [], journal: _emptyJournal() };
+    const result = await _reconcileIDB(list, journal, options);
+    if (generation === _storageGeneration) _publishHistory(result.list, result.journal);
+    return result;
+  });
+  _historyQueue = run.catch(() => {});
+  return run;
 }
 
 /* ---------- Progression persistée (DAT-02 / DAT-03) ---------- */
 
-const PROGRESS_VERSION = 1;
+const PROGRESS_VERSION = 2;
 const METRIC_KEY_RE = /^[a-z]+:[A-Za-z0-9:._-]{1,80}$/;
 const ACHIEVEMENT_ID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const MAX_ACHIEVEMENT_IDS = 64;
 
 function _emptyProgress() {
-  return { version: PROGRESS_VERSION, records: {}, xp: 0, totalSessions: 0, bestStreak: 0, achievements: [] };
+  return { version: PROGRESS_VERSION, epoch: 0, records: {}, xp: 0, totalSessions: 0, totalDuration: 0, durationIncomplete: false, bestStreak: 0, achievements: [] };
 }
 
 function _nonNegative(v) {
@@ -295,6 +410,9 @@ function _sanitizeProgress(raw) {
       if (METRIC_KEY_RE.test(k) && Number.isFinite(n) && n > 0) p.records[k] = Math.min(n, IMPORT_LIMITS.score);
     }
   }
+  p.epoch = _nonNegative(raw.epoch);
+  p.totalDuration = _nonNegative(raw.totalDuration);
+  p.durationIncomplete = raw.durationIncomplete === true;
   p.xp = _nonNegative(raw.xp);
   p.totalSessions = Math.floor(_nonNegative(raw.totalSessions));
   p.bestStreak = Math.floor(_nonNegative(raw.bestStreak));
@@ -313,19 +431,26 @@ function sessionXP(s) {
 
 function _sessionKeys(s) {
   const derived = metricKeyOf(s);
-  return s.metricKey && s.metricKey !== derived ? [s.metricKey, derived] : [derived];
+  return [derived]; // la clé recalculée isole aussi les versions du moteur
 }
 
 function _addSessionToProgress(p, s) {
   const score = Number(s.score);
-  if (Number.isFinite(score) && score > 0) {
+  if (s.completed !== false && Number.isFinite(score) && score > 0) {
     for (const key of _sessionKeys(s)) {
       if (METRIC_KEY_RE.test(key)) p.records[key] = Math.max(p.records[key] || 0, score);
     }
   }
   p.xp += sessionXP(s);
   p.totalSessions += 1;
+  p.totalDuration += _sessionDuration(s);
   return p;
+}
+
+function _sessionDuration(session) {
+  const configured = Math.max(0, Number(session.duration) || 0);
+  return Number.isFinite(session.elapsedDuration)
+    ? Math.min(configured, Math.max(0, session.elapsedDuration)) : configured;
 }
 
 function _progressFromHistory(list) {
@@ -339,6 +464,9 @@ function _mergeProgressObjects(...items) {
   for (const p of items) {
     if (!p) continue;
     for (const [k, v] of Object.entries(p.records || {})) out.records[k] = Math.max(out.records[k] || 0, v);
+    out.epoch = Math.max(out.epoch, p.epoch || 0);
+    out.totalDuration = Math.max(out.totalDuration, p.totalDuration || 0);
+    out.durationIncomplete ||= p.durationIncomplete === true;
     out.xp = Math.max(out.xp, p.xp || 0);
     out.totalSessions = Math.max(out.totalSessions, p.totalSessions || 0);
     out.bestStreak = Math.max(out.bestStreak, p.bestStreak || 0);
@@ -356,187 +484,200 @@ function _isEmptyProgress(p) {
  * l'historique courant) quand la clé n'existe pas encore.
  */
 function _loadProgress(historyForMigration = null) {
-  const stored = _sanitizeProgress(get(KEYS.progress, null));
-  if (stored) return stored;
-  const migrated = _progressFromHistory(historyForMigration || _readLSHistory());
-  if (!_isEmptyProgress(migrated)) set(KEYS.progress, migrated);
-  return migrated;
+  const journal = _localJournal();
+  const raw = get(KEYS.progress, null);
+  const stored = _sanitizeProgress(raw);
+  const eligible = stored?.epoch === journal.clearBefore ? stored : null;
+  const history = historyForMigration || getHistory();
+  if (eligible && raw?.totalDuration === undefined && eligible.totalSessions > history.length) eligible.durationIncomplete = true;
+  const migrated = _progressFromHistory(history);
+  const progress = _mergeProgressObjects(eligible, journal.progress, migrated);
+  progress.epoch = journal.clearBefore;
+  if (!_isEmptyProgress(progress) && JSON.stringify(progress) !== JSON.stringify(stored)) set(KEYS.progress, progress);
+  return progress;
 }
-
-/** Lecture publique : max(persisté, recalculé depuis l'historique courant). */
-function getProgress() {
-  const history = _readLSHistory();
-  const stored = _loadProgress(history);
-  const merged = _mergeProgressObjects(stored, _progressFromHistory(history));
-  if (!_isEmptyProgress(merged) && JSON.stringify(merged) !== JSON.stringify(stored)) set(KEYS.progress, merged);
-  return merged;
+function getProgress() { return _loadProgress(getHistory()); }
+function _persistProgress(progress, journal = _localJournal()) {
+  progress.epoch = journal.clearBefore;
+  const lsOk = set(KEYS.progress, progress);
+  journal.progress = progress;
+  _writeJournal(journal);
+  return lsOk;
 }
-
-/**
- * Fusionne (au max / par union) un patch de progression — utilisé par stats.js
- * pour la meilleure série et les succès débloqués. Jamais de régression.
- */
 function mergeProgress(patch) {
   const current = getProgress();
   const merged = _mergeProgressObjects(current, _sanitizeProgress(patch));
-  if (JSON.stringify(merged) !== JSON.stringify(current)) set(KEYS.progress, merged);
+  merged.epoch = current.epoch;
+  if (JSON.stringify(merged) !== JSON.stringify(current)) {
+    _persistProgress(merged);
+    if (_idbAvailable()) void _enqueueHistory(getHistory(), _localJournal()).catch(() => {});
+  }
   return merged;
 }
 
 /* ---------- Sessions ---------- */
 
 async function saveSession(session) {
+  if (_idbAvailable() && !_migrationDone) await _waitForInitialHistory();
+  const journal = _localJournal();
   const record = {
-    id: session.id || String(Date.now()),
-    mode: session.mode,
-    score: session.score ?? 0,
-    pointsFun: session.pointsFun ?? 0,
-    cadence: session.cadence ?? 0,
-    regularity: session.regularity ?? 0,
-    count: session.count ?? 0,
-    peak: session.peak ?? 0,
-    shared: !!session.shared,
-    corrected: !!session.corrected,
-    challengesWon: session.challengesWon ?? 0,
-    duration: session.duration ?? 0,
-    date: session.date || new Date().toISOString(),
-    recordBreak: !!session.recordBreak,
-    tempo: session.tempo,
-    speed: session.speed,
-    metric: session.metric,
-    metricKey: session.metricKey || metricKeyOf(session)
+    id: String(session.id || Date.now()), mode: session.mode,
+    score: session.score ?? 0, pointsFun: session.pointsFun ?? 0,
+    cadence: session.cadence ?? 0, regularity: session.regularity ?? 0,
+    count: session.count ?? 0, peak: session.peak ?? 0,
+    shared: !!session.shared, corrected: !!session.corrected,
+    challengesWon: session.challengesWon ?? 0, duration: session.duration ?? 0,
+    elapsedDuration: _sessionDuration(session), completed: session.completed !== false,
+    date: session.date || new Date().toISOString(), recordBreak: !!session.recordBreak,
+    tempo: session.tempo, speed: session.speed, metric: session.metric,
+    metricVersion: normalizedMetricVersion(session), _revision: _nextRevision(journal)
   };
-  // Écriture locale SYNCHRONE : le score est visible immédiatement (records
-  // §9.1 relus à chaud dans le même tick que la sauvegarde).
-  const previous = _readLSHistory();
-  const isNew = !previous.some((s) => String(s.id) === String(record.id));
-  // Progression chargée AVANT l'ajout : une migration éventuelle ne compte
-  // pas la nouvelle session deux fois.
-  const progress = isNew ? _loadProgress(previous) : null;
-  const list = previous.filter((s) => String(s.id) !== String(record.id));
-  list.push(record);
-  list.sort(_byDate);
-  if (list.length > MAX_HISTORY) list.splice(0, list.length - MAX_HISTORY);
+  if (session.mode === 'fun' && [1, 1.25, 1.5, 2].includes(session.boostMultiplier)) record.boostMultiplier = session.boostMultiplier;
+  record.metricKey = metricKeyOf(record);
+  const previous = getHistory();
+  const isNew = !previous.some((s) => String(s.id) === record.id);
+  const progress = _loadProgress(previous);
+  const list = _mergeHistory(journal, previous, [record]);
   const ls = _writeLSHistory(list);
-  let progressCounted = false;
-  if (ls.ok && progress) {
-    set(KEYS.progress, _addSessionToProgress(progress, record));
-    progressCounted = true;
-  }
-  // I7 : localStorage plein → alerte dédiée (la lecture synchrone ne verra pas
-  // la session). Un échec du SEUL miroir IndexedDB ne déclenche plus d'alerte.
-  if (!ls.ok && ls.quota) emitDocumentEvent('ori-storage-error', { kind: 'history-quota' });
-  let idbOk = true;
+  if (!ls.ok) _pendingHistory.set(record.id, record);
+  if (isNew) _addSessionToProgress(progress, record);
+  _persistProgress(progress, journal);
+  let idbOk = false;
   try {
-    await _idbWriteHistory([record]);
-  } catch (e) {
-    idbOk = false;
-    console.warn('[storage] miroir IDB de saveSession échoué', e);
-  }
-  if (!ls.ok && idbOk && progress && !progressCounted) {
-    set(KEYS.progress, _addSessionToProgress(progress, record));
-  }
-  if (!ls.ok && !ls.quota && !idbOk) emitDocumentEvent('ori-storage-error', { kind: 'history' });
+    await _enqueueHistory(list, journal, { countNew: isNew ? [record] : [] });
+    idbOk = true;
+  } catch (error) { if (_idbAvailable()) console.warn('[storage] copie durable de la session indisponible', error); }
+  if (ls.ok && _revision(_pendingHistory.get(record.id)) <= record._revision) _pendingHistory.delete(record.id);
+  if (!ls.ok) emitDocumentEvent('ori-storage-error', { kind: ls.quota ? 'history-quota' : 'history', saved: idbOk });
+  emitDocumentEvent('ori-data-changed', { key: KEYS.history, source: 'save' });
+  if (!ls.ok && !idbOk) throw new Error('Score non sauvegardé : aucun stockage disponible.');
   return record;
 }
 
-/**
- * Synchronisation au démarrage (DAT-19, une fois par page) : fusionne
- * l'historique localStorage dans IndexedDB (put par id, non destructif) ;
- * si le localStorage est vide (quota dépassé puis rechargement, nettoyage
- * navigateur), le réhydrate depuis IndexedDB.
- */
 let _migrationDone = false;
 let _migrationPromise = null;
 function ensureMigration() {
   if (_migrationDone) return Promise.resolve();
   if (_migrationPromise) return _migrationPromise;
-  const lsAtStart = _readLSHistory();
-  _migrationPromise = (async () => {
-    try {
-      if (lsAtStart.length > 0) await _idbWriteHistory(lsAtStart);
-      else await _rehydrateHistoryFromDB();
-      _migrationDone = true;
-    } catch { /* IDB indisponible : le localStorage seul continue d'assurer le service */ }
-    finally { _migrationPromise = null; }
-  })();
+  const generation = _storageGeneration;
+  const history = getHistory();
+  const journal = _localJournal();
+  // Conserver aussi les agrégats v1 (records/XP au-delà des 200 détails),
+  // pas seulement les sessions encore présentes dans la vue locale.
+  journal.progress = _loadProgress(history);
+  _migrationPromise = _enqueueHistory(history, journal)
+    .then(() => { if (generation === _storageGeneration) _migrationDone = true; })
+    .catch(() => { /* LS reste utilisable ; une prochaine tentative peut réussir */ })
+    .finally(() => { if (generation === _storageGeneration) _migrationPromise = null; });
   return _migrationPromise;
 }
-
-async function _rehydrateHistoryFromDB() {
-  if (_readLSHistory().length > 0) return;
-  const sessions = await _runTx(STORE_HISTORY, 'readonly', (store) => _req(store.getAll()));
-  // Une session a pu être écrite pendant l'attente : ne jamais l'écraser.
-  if (_readLSHistory().length > 0) return;
-  const valid = (Array.isArray(sessions) ? sessions : []).filter(_hasValidId).sort(_byDate).slice(-MAX_HISTORY);
-  if (valid.length > 0) _writeLSHistory(valid); // quota toujours plein : l'IDB reste la copie durable
-}
-
 async function trimHistory(max = MAX_HISTORY) {
-  try {
-    const sorted = getHistory();
-    if (sorted.length > max) _writeLSHistory(sorted.slice(sorted.length - max));
-    await _runTx(STORE_HISTORY, 'readwrite', (store) => _trimStore(store, max));
-  } catch { /* ignore trim errors */ }
+  if (_idbAvailable() && !_migrationDone) await _waitForInitialHistory();
+  const list = getHistory();
+  for (const s of list.slice(0, Math.max(0, list.length - max))) await deleteSession(s.id);
+  await ensureMigration();
+}
+function _idbAvailable() { return typeof indexedDB !== 'undefined'; }
+
+/** La première copie IDB peut porter un compteur logique supérieur à celui
+ * de LS (quota puis correction de l'horloge). L'observer avant d'émettre une
+ * mutation ; une lecture getHistory reste entièrement synchrone. */
+async function _waitForInitialHistory() {
+  const generation = _storageGeneration;
+  await ensureMigration();
+  if (generation !== _storageGeneration) {
+    throw Object.assign(new Error('Stockage réinitialisé pendant la préparation.'), { name: 'AbortError' });
+  }
 }
 
-function _idbAvailable() {
-  return typeof indexedDB !== 'undefined';
+async function deleteSession(id) {
+  if (_idbAvailable() && !_migrationDone) await _waitForInitialHistory();
+  const journal = _localJournal();
+  journal.progress = _loadProgress();
+  journal.deleted[String(id)] = _nextRevision(journal);
+  const marked = _writeJournal(journal);
+  _pendingHistory.delete(String(id));
+  const list = _mergeHistory(journal, getHistory());
+  const local = _writeLSHistory(list);
+  let durable = false;
+  try { await _enqueueHistory(list, journal); durable = true; } catch { /* résultat explicite */ }
+  const ok = (marked && local.ok) || durable;
+  emitDocumentEvent('ori-data-changed', { key: KEYS.history, source: 'delete' });
+  if (!ok) throw new Error('Suppression non enregistrée : stockage indisponible.');
+  return { ok, localStorage: marked && local.ok, indexedDB: durable };
 }
 
-function deleteSession(id) {
-  const key = String(id);
-  _writeLSHistory(_readLSHistory().filter((s) => String(s.id) !== key));
-  return _idbWriteHistory([], { deleteIds: [id] }).catch(() => { /* miroir best-effort */ });
+/** Vider l'historique remet aussi XP, durée cumulée, records et boosts Fun à
+ * zéro. Le journal minimal est conservé pour empêcher une ancienne copie de
+ * ressusciter les données lors de la prochaine ouverture. */
+async function clearHistory() {
+  if (_idbAvailable() && !_migrationDone) await _waitForInitialHistory();
+  const journal = _emptyJournal();
+  journal.clearBefore = _nextRevision();
+  journal.progress = _emptyProgress();
+  journal.progress.epoch = journal.clearBefore;
+  const marked = _writeJournal(journal);
+  _pendingHistory.clear();
+  const historyRemoved = remove(KEYS.history);
+  const progressRemoved = remove(KEYS.progress);
+  const funRemoved = remove(KEYS.funTotal);
+  let durable = false;
+  try { await _enqueueHistory([], journal); durable = true; } catch { /* résultat explicite */ }
+  const localStorage = marked && historyRemoved && progressRemoved && funRemoved;
+  const ok = localStorage && (durable || !_idbAvailable());
+  emitDocumentEvent('ori-data-changed', { key: KEYS.history, source: 'clear' });
+  emitDocumentEvent('ori-data-changed', { key: KEYS.funTotal, source: 'clear' });
+  return { ok, localStorage, indexedDB: durable };
 }
 
-/**
- * « Vider l'historique » : purge réelle de l'historique ET de la progression
- * persistée (action explicite de l'utilisateur, pas une éviction).
- * Résout { ok } : ok=false si le miroir IndexedDB n'a pas pu être vidé.
- */
-function clearHistory() {
-  remove(KEYS.history);
-  remove(KEYS.progress);
-  return _idbWriteHistory([], { clearAll: true })
-    .then(() => ({ ok: true }), () => ({ ok: !_idbAvailable() }));
-}
-
-/** Patch une session existante (ex. shared: true après un partage réussi). */
 async function updateSession(id, patch) {
-  const key = String(id);
-  const list = _readLSHistory();
-  const idx = list.findIndex((s) => String(s.id) === key);
-  if (idx === -1) return;
-  list[idx] = { ...list[idx], ...patch };
-  _writeLSHistory(list);
-  await _idbWriteHistory([list[idx]]).catch(() => { /* miroir best-effort */ });
+  if (_idbAvailable() && !_migrationDone) await _waitForInitialHistory();
+  const list = getHistory();
+  const current = list.find((s) => String(s.id) === String(id));
+  if (!current) return { ok: false, reason: 'missing' };
+  const journal = _localJournal();
+  journal.progress = _loadProgress();
+  const updated = { ...current, ...patch, id: current.id, _revision: _nextRevision(journal) };
+  updated.metricKey = metricKeyOf(updated);
+  const merged = _mergeHistory(journal, list, [updated]);
+  const local = _writeLSHistory(merged);
+  if (!local.ok) _pendingHistory.set(String(id), updated);
+  let durable = false;
+  try { await _enqueueHistory(merged, journal); durable = true; } catch { /* résultat explicite */ }
+  if (local.ok) _pendingHistory.delete(String(id));
+  emitDocumentEvent('ori-data-changed', { key: KEYS.history, source: 'update' });
+  if (!local.ok && !durable) throw new Error('Modification non enregistrée : stockage indisponible.');
+  return { ok: true, localStorage: local.ok, indexedDB: durable };
 }
 
 /* ---------- Clés composites de records (§9.1) ---------- */
 
+function normalizedMetricVersion(s) {
+  const currentVersion = s?.mode === 'fun' ? FUN_METRIC_VERSION : COUNTING_METRIC_VERSION;
+  return Number(s?.metricVersion) === currentVersion ? currentVersion : 1;
+}
 function metricKeyOf(s) {
   const dur = s.duration || 30000;
+  const suffix = normalizedMetricVersion(s) > 1 ? `:v${normalizedMetricVersion(s)}` : '';
   if (s.mode === 'challenge') {
-    if (!s.tempo) return `challenge:legacy:${dur}:${s.metric || 'count'}`;
-    return `challenge:${s.tempo}:${dur}:${s.speed || 'standard'}:${s.metric || 'count'}`;
+    if (!s.tempo) return `challenge:legacy:${dur}:${s.metric || 'count'}${suffix}`;
+    return `challenge:${s.tempo}:${dur}:${s.speed || 'standard'}:${s.metric || 'count'}${suffix}`;
   }
-  if (s.mode === 'fun') return `fun:${dur}:points`;
-  if (s.mode === 'rythme') return `rythme:${dur}:count`;
+  if (s.mode === 'fun') return `fun:${dur}:points${suffix}`;
+  if (s.mode === 'rythme') return `rythme:${dur}:count${suffix}`;
   return `${s.mode}:legacy`;
 }
-
 function defaultMetricKey(mode) {
-  if (mode === 'challenge') return 'challenge:sprint:15000:standard:count';
-  if (mode === 'fun') return 'fun:30000:points';
-  if (mode === 'rythme') return 'rythme:30000:count';
+  if (mode === 'challenge') return `challenge:sprint:15000:standard:count:v${COUNTING_METRIC_VERSION}`;
+  if (mode === 'fun') return `fun:30000:points:v${FUN_METRIC_VERSION}`;
+  if (mode === 'rythme') return `rythme:30000:count:v${COUNTING_METRIC_VERSION}`;
   return `${mode}:legacy`;
 }
 
 /** Record = max(record persisté, record recalculé depuis l'historique). */
 function getRecord(mode, key) {
   const h = getHistory();
-  const filtered = h.filter((s) => s.mode === mode && (!key || s.metricKey === key || metricKeyOf(s) === key));
+  const filtered = h.filter((s) => s.mode === mode && s.completed !== false && (!key || metricKeyOf(s) === key));
   const recomputed = filtered.reduce((max, s) => (typeof s.score === 'number' && s.score > max ? s.score : max), 0);
   const records = _loadProgress(h).records;
   let persisted = 0;
@@ -553,12 +694,15 @@ function getRecord(mode, key) {
    de calibration.js appellent eux-mêmes getCalibration/saveCalibration : les
    appeler d'ici provoquerait une récursion infinie. */
 
+let _calibrationCleared = false;
 function _getCalibrationMap() {
+  if (_calibrationCleared) return {};
   const map = get(KEYS.calibrations, {});
   return isPlainObject(map) ? map : {};
 }
 
 function getCalibration() {
+  if (_calibrationCleared) return null;
   return normalizeCalibration(get(KEYS.calibration, null));
 }
 
@@ -566,6 +710,7 @@ function saveCalibration(cal) {
   const value = normalizeCalibration(isPlainObject(cal) ? { ...cal, timestamp: Date.now() } : null);
   if (!value) return false;
   const primaryOk = set(KEYS.calibration, value);
+  if (primaryOk) _calibrationCleared = false;
   const cameraId = value.deviceId || value.cameraKey;
   if (!cameraId) return primaryOk;
   const map = _getCalibrationMap();
@@ -583,8 +728,12 @@ function getCalibrationForCamera(camera = {}) {
 }
 
 function clearCalibration() {
-  remove(KEYS.calibration);
-  remove(KEYS.calibrations);
+  // Même si removeItem échoue, une calibration explicitement invalidée ne
+  // sera pas réutilisée pendant cette ouverture. L'échec durable est signalé.
+  _calibrationCleared = true;
+  const primary = remove(KEYS.calibration);
+  const cameras = remove(KEYS.calibrations);
+  return primary && cameras;
 }
 
 /* ---------- Settings (DAT-10 : écarts aux défauts uniquement) ---------- */
@@ -656,7 +805,7 @@ function trySaveSettings(patch) {
   const diff = _settingsDiff(merged);
   let ok = true;
   if (Object.keys(diff).length) ok = set(KEYS.settings, diff);
-  else remove(KEYS.settings);
+  else ok = remove(KEYS.settings);
   return { ok, settings: merged };
 }
 
@@ -698,29 +847,26 @@ function setName(name) {
 
 /* ---------- Vidéos IndexedDB (DAT-14) ---------- */
 
-function _putVideo(id, blob, meta) {
-  return _runTx(STORE_VIDEOS, 'readwrite', (store) => {
-    store.put({ id, blob, date: Date.now(), meta });
+/** Création et éviction partagent une transaction : si le nouveau Blob ne
+ * peut pas être écrit, aucun ancien replay n'est supprimé. */
+function _saveVideoAtomic(id, blob, meta, freeFirst = false) {
+  return _runTx(STORE_VIDEOS, 'readwrite', async (store) => {
+    if (freeFirst) {
+      const keys = await _req(store.index('date').getAllKeys());
+      const candidates = keys.filter((key) => String(key) !== String(id));
+      for (const key of candidates.slice(0, Math.max(1, Math.ceil(candidates.length / 2)))) store.delete(key);
+    }
+    await _req(store.put({ id: String(id), blob, date: Date.now(), meta }));
+    await _trimStore(store, MAX_VIDEOS);
   });
 }
-
-function _countVideos() {
-  return _runTx(STORE_VIDEOS, 'readonly', (store) => _req(store.count()));
-}
-
-/**
- * Enregistre une vidéo en respectant la borne MAX_VIDEOS dès l'écriture ;
- * en cas de quota, libère les plus anciennes puis réessaie une fois.
- */
 async function saveVideo(id, blob, meta = {}) {
-  if ((await _countVideos()) >= MAX_VIDEOS) await trimVideos(MAX_VIDEOS - 1);
-  try {
-    await _putVideo(id, blob, meta);
-  } catch (error) {
+  try { await _saveVideoAtomic(id, blob, meta); }
+  catch (error) {
     if (!isQuotaError(error)) throw error;
-    const n = await _countVideos();
-    await trimVideos(Math.floor(n / 2));
-    await _putVideo(id, blob, meta);
+    // Le second essai libère de l'espace DANS la transaction. En cas de
+    // nouvel échec IndexedDB annule aussi les suppressions préalables.
+    await _saveVideoAtomic(id, blob, meta, true);
   }
   return true;
 }
@@ -802,8 +948,8 @@ function formatBytes(bytes) {
 /* ---------- Export / import (DAT-11 / DAT-12 / SEC-10) ---------- */
 
 const EXPORT_FORMAT = 'ori-challenge-stats';
-const EXPORT_VERSION = 2;
-const SUPPORTED_IMPORT_VERSIONS = [1, 2];
+const EXPORT_VERSION = 3;
+const SUPPORTED_IMPORT_VERSIONS = [1, 2, 3];
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
 const IMPORT_FUTURE_TOLERANCE_MS = 86400000;
 const IMPORT_LIMITS = {
@@ -826,6 +972,7 @@ function _readFunTotal() {
 }
 
 async function exportStatsPayload() {
+  await ensureMigration();
   const calibrations = {};
   for (const [k, v] of Object.entries(_getCalibrationMap())) {
     const norm = normalizeCalibration(v);
@@ -836,13 +983,13 @@ async function exportStatsPayload() {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
-    history: getHistory(),
+    history: getHistory().map(({ _revision, ...session }) => session),
     settings: _settingsDiff(getSettings()),
     calibration: getCalibration(),
     calibrations,
     name: storedName || null,
     funTotal: _readFunTotal(),
-    progress: getProgress()
+    progress: (({ epoch, ...progress }) => progress)(getProgress())
   };
 }
 
@@ -867,7 +1014,7 @@ async function readStatsFile(file) {
 const SESSION_FIELDS = new Set([
   'id', 'mode', 'score', 'pointsFun', 'cadence', 'regularity',
   'count', 'peak', 'shared', 'corrected', 'challengesWon',
-  'duration', 'date', 'recordBreak', 'tempo', 'speed', 'metric', 'metricKey'
+  'duration', 'elapsedDuration', 'completed', 'date', 'recordBreak', 'tempo', 'speed', 'metric', 'metricKey', 'metricVersion', 'boostMultiplier'
 ]);
 
 /* Compteur monotone : garantit l'unicité des ids générés même quand deux
@@ -896,6 +1043,7 @@ function normalizeImportedSession(s, index) {
   const session = {
     id: _cut(rawId, IMPORT_LIMITS.idLength) || `import-${Date.now()}-${_importSeq++}-${index}`,
     mode: s.mode,
+    metricVersion: normalizedMetricVersion(s),
     score: _bounded(s.score, IMPORT_LIMITS.score),
     pointsFun: _bounded(s.pointsFun, IMPORT_LIMITS.pointsFun),
     cadence: _bounded(s.cadence, IMPORT_LIMITS.cadence),
@@ -906,12 +1054,15 @@ function normalizeImportedSession(s, index) {
     corrected: s.corrected === true,
     challengesWon: Math.floor(_bounded(s.challengesWon, IMPORT_LIMITS.challengesWon)),
     duration: _bounded(s.duration, IMPORT_LIMITS.duration),
+    completed: s.completed !== false,
     date: _importDate(s.date),
     recordBreak: s.recordBreak === true,
     tempo: _cut(s.tempo, IMPORT_LIMITS.tagLength),
     speed: _cut(s.speed, IMPORT_LIMITS.tagLength),
     metric: _cut(s.metric, IMPORT_LIMITS.tagLength)
   };
+  session.elapsedDuration = _sessionDuration({ ...s, duration: session.duration });
+  if (s.mode === 'fun' && [1, 1.25, 1.5, 2].includes(s.boostMultiplier)) session.boostMultiplier = s.boostMultiplier;
   session.metricKey = metricKeyOf(session);
   for (const k of Object.keys(session)) {
     if (!SESSION_FIELDS.has(k)) delete session[k];
@@ -922,90 +1073,105 @@ function normalizeImportedSession(s, index) {
 function _isImportableSession(s) {
   return isPlainObject(s)
     && VALID_MODES.includes(s.mode)
+    && (s.metricVersion === undefined || [1, s.mode === 'fun' ? FUN_METRIC_VERSION : COUNTING_METRIC_VERSION].includes(s.metricVersion))
     && Number.isFinite(Number(s.score))
     && _importDate(s.date) !== null;
 }
 
-/**
- * Import d'un export. Toute la liste est construite et validée AVANT de
- * toucher au stockage ; un échec d'écriture lève une erreur explicite sans
- * rien avoir effacé. Résout { ok, merged, replaced, imported }.
- */
-async function importStatsPayload(payload, { merge = false } = {}) {
+/** Valide tout le fichier avant d'afficher un choix ou de toucher aux données. */
+function _validatedImport(payload) {
   if (!isPlainObject(payload)) throw new Error('Fichier de statistiques invalide.');
-  if (payload.format !== EXPORT_FORMAT) throw new Error('Ce fichier n\'est pas un export Ori Challenge.');
+  if (payload.format !== EXPORT_FORMAT) throw new Error('Ce fichier n’est pas un export Ori Challenge.');
   if (!SUPPORTED_IMPORT_VERSIONS.includes(payload.version)) throw new Error('Version de fichier non prise en charge.');
   if (!Array.isArray(payload.history)) throw new Error('Fichier de statistiques invalide.');
   if (payload.history.length > MAX_HISTORY) throw new Error(`Le fichier contient trop de sessions (maximum ${MAX_HISTORY}).`);
   if (!payload.history.every(_isImportableSession)) throw new Error('Certaines sessions importées sont incomplètes.');
-  const imported = payload.history.map((s, i) => normalizeImportedSession(s, i));
-
+  const seen = new Set();
+  return payload.history.map(normalizeImportedSession)
+    .filter((s) => seen.has(s.id) ? false : (seen.add(s.id), true));
+}
+async function previewStatsImport(payload) {
+  const imported = _validatedImport(payload);
+  await ensureMigration();
   const existing = getHistory();
-  const progressBefore = getProgress();
-  let list;
-  let additions;
-  if (merge) {
-    const ids = new Set(existing.map((s) => String(s.id)));
-    additions = [];
-    for (const s of imported) {
-      if (ids.has(String(s.id))) continue;
-      ids.add(String(s.id));
-      additions.push(s);
-    }
-    list = existing.concat(additions);
-  } else {
-    const seen = new Set();
-    list = imported.filter((s) => (seen.has(String(s.id)) ? false : seen.add(String(s.id))));
-    additions = list;
-  }
-  list.sort(_byDate);
-  if (list.length > MAX_HISTORY) list.splice(0, list.length - MAX_HISTORY);
+  const ids = new Set(existing.map((s) => String(s.id)));
+  const additions = imported.filter((s) => !ids.has(String(s.id)));
+  return { existing: existing.length, imported: imported.length, added: additions.length,
+    duplicates: imported.length - additions.length,
+    evicted: Math.max(0, existing.length + additions.length - MAX_HISTORY) };
+}
 
-  const ls = _writeLSHistory(list);
-  if (!ls.ok) {
-    throw new Error(ls.quota
-      ? 'Stockage plein : import impossible. Libère de l\'espace (vidéos) puis réessaie.'
+// localStorage n'a pas de transaction : repli avec snapshot/restauration si
+// IDB est indisponible. La copie précédente est gardée si un quota est atteint.
+function _writeLocalImport(list, journal) {
+  const entries = [[KEYS.history, list], [KEYS.historyJournal, journal], [KEYS.progress, journal.progress]];
+  const before = [];
+  try {
+    for (const [key] of entries) before.push([key, localStorage.getItem(key)]);
+    for (const [key, value] of entries) localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch (error) {
+    let restored = true;
+    for (const [key, raw] of before) {
+      try {
+        if (localStorage.getItem(key) === raw) continue;
+        if (raw === null) localStorage.removeItem(key); else localStorage.setItem(key, raw);
+      }
+      catch { restored = false; }
+    }
+    if (!restored) throw new Error('Import interrompu : le stockage a refusé une partie de la restauration. Vérifie et exporte tes données avant de réessayer.');
+    throw new Error(isQuotaError(error)
+      ? 'Stockage local plein : import impossible. Exporte tes données puis libère le stockage du site.'
       : 'Stockage local indisponible : import impossible.');
   }
-  try {
-    await (merge ? _idbWriteHistory(additions) : _idbWriteHistory(list, { clearAll: true }));
-  } catch (e) {
-    console.warn('[storage] miroir IDB de l\'import échoué', e);
-  }
+}
 
-  // Progression : jamais de régression, fusion au max avec le fichier validé.
-  const progress = _mergeProgressObjects(progressBefore, _progressFromHistory(list), _sanitizeProgress(payload.progress));
-  set(KEYS.progress, progress);
+async function importStatsPayload(payload, { merge = false } = {}) {
+  const imported = _validatedImport(payload);
+  await _waitForInitialHistory();
+  const existing = getHistory();
+  const progressBefore = getProgress();
+  const journal = merge ? _localJournal() : _emptyJournal();
+  if (!merge) journal.clearBefore = _nextRevision();
+  const ids = new Set(existing.map((s) => String(s.id)));
+  const additions = imported.filter((s) => !merge || !ids.has(String(s.id)))
+    .map((s) => ({ ...s, _revision: _nextRevision(journal) }));
+  const list = _mergeHistory(journal, merge ? existing : [], additions);
+  const retainedIds = new Set(list.map((s) => String(s.id)));
+  const retainedAdditions = additions.filter((s) => retainedIds.has(String(s.id)));
+  const progress = merge ? { ...progressBefore, records: { ...progressBefore.records }, achievements: [...progressBefore.achievements] } : _emptyProgress();
+  // Un vieux backup peut contenir une session déjà évincée (ou supprimée
+  // localement, mais déjà comptée dans le cumul). Ne pas la compter à nouveau.
+  // Pour les détails anciens indisponibles, les agrégats restent au maximum
+  // connu ; aucune union exacte de sessions disparues n'est inventée.
+  for (const s of retainedAdditions) if (!merge || !journal.deleted[String(s.id)]) _addSessionToProgress(progress, s);
+  const importedProgress = _sanitizeProgress(payload.progress);
+  if (importedProgress && payload.progress.totalDuration === undefined && importedProgress.totalSessions > imported.length) importedProgress.durationIncomplete = true;
+  journal.progress = _mergeProgressObjects(progress, importedProgress, _progressFromHistory(list));
+  journal.progress.epoch = journal.clearBefore;
+  let durable = false;
+  try { await _enqueueHistory(list, journal); durable = true; }
+  catch { _writeLocalImport(list, journal); _journalFallback = null; _pendingHistory.clear(); }
 
+  const warnings = [];
+  const write = (key, value) => { if (!set(key, value)) warnings.push(key); };
   const fileFunTotal = _bounded(payload.funTotal, IMPORT_LIMITS.funTotal);
-  if (fileFunTotal > _readFunTotal()) {
-    set(KEYS.funTotal, fileFunTotal);
-    emitDocumentEvent('ori-data-changed', { key: KEYS.funTotal, source: 'import' });
-  }
-
+  write(KEYS.funTotal, merge ? Math.max(fileFunTotal, _readFunTotal()) : fileFunTotal);
   if (!merge) {
-    if (typeof payload.name === 'string') setName(payload.name);
-    if (isPlainObject(payload.settings)) {
-      const diff = _settingsDiff(_sanitizeSettings(payload.settings));
-      if (Object.keys(diff).length) set(KEYS.settings, diff);
-      else remove(KEYS.settings);
-    }
-    if (isPlainObject(payload.calibrations)) {
-      // Calibrations : ajout non destructif (une calibration locale prime).
-      const map = _getCalibrationMap();
-      let changed = false;
-      for (const [k, v] of Object.entries(payload.calibrations)) {
-        const norm = normalizeCalibration(v);
-        if (norm && typeof k === 'string' && k.length <= IMPORT_LIMITS.idLength * 2 && !map[k]) {
-          map[k] = norm;
-          changed = true;
-        }
-      }
-      if (changed) set(KEYS.calibrations, map);
-    }
+    // Un profil restauré reprend nom/réglages, jamais une calibration physique
+    // acquise avec un autre appareil ou une ancienne version du signal.
+    const name = _cleanName(payload.name);
+    if (name) { if (!setName(name)) warnings.push(KEYS.name); }
+    else if (!remove(KEYS.name)) warnings.push(KEYS.name);
+    write(KEYS.settings, _settingsDiff(_sanitizeSettings(payload.settings)));
+    if (!clearCalibration()) warnings.push(KEYS.calibration);
   }
   emitDocumentEvent('ori-data-changed', { key: KEYS.history, source: 'import' });
-  return { ok: true, merged: !!merge, replaced: merge ? 0 : existing.length, imported: additions.length };
+  emitDocumentEvent('ori-data-changed', { key: KEYS.settings, source: 'import' });
+  emitDocumentEvent('ori-data-changed', { key: KEYS.funTotal, source: 'import' });
+  return { ok: true, merged: !!merge, replaced: merge ? 0 : existing.length,
+    imported: retainedAdditions.length, evicted: Math.max(0, (merge ? existing.length : 0) + additions.length - MAX_HISTORY),
+    indexedDB: durable, warnings, calibrationReset: !merge };
 }
 
 function clearVideos() {
@@ -1013,45 +1179,43 @@ function clearVideos() {
 }
 
 function clearCameraPreferences() {
-  remove(KEYS.cameraPreference);
-  remove(KEYS.cameraIntroSeen);
+  const preference = remove(KEYS.cameraPreference);
+  const intro = remove(KEYS.cameraIntroSeen);
+  return preference && intro;
 }
 
 async function purgeAllData() {
+  if (_idbAvailable() && !_migrationDone) await _waitForInitialHistory();
+  _calibrationCleared = true;
   let videosCleared = true;
-  try {
-    await clearVideos();
-  } catch {
-    videosCleared = false;
-  }
-  let historyCleared = true;
-  try {
-    // P1-6 : on veut SAVOIR si l'IDB n'a pas été vidée (pas de best-effort).
-    remove(KEYS.history);
-    await _idbWriteHistory([], { clearAll: true });
-  } catch {
-    historyCleared = false;
-  }
-  remove(KEYS.calibration);
-  remove(KEYS.calibrations);
-  remove(KEYS.settings);
-  remove(KEYS.onboarding);
-  remove(KEYS.name);
-  remove(KEYS.funTotal);
-  remove(KEYS.progress);
-  clearCameraPreferences();
-  const ok = videosCleared && historyCleared;
-  return { ok, videosCleared, historyCleared };
+  try { await clearVideos(); } catch { videosCleared = !_idbAvailable(); }
+  let history;
+  try { history = await clearHistory(); }
+  catch { history = { ok: false, localStorage: false, indexedDB: false }; }
+  const keys = [KEYS.calibration, KEYS.calibrations, KEYS.settings, KEYS.onboarding,
+    KEYS.name, KEYS.funTotal, KEYS.progress, KEYS.cameraPreference, KEYS.cameraIntroSeen];
+  const failedKeys = keys.filter((key) => !remove(key));
+  const localStorageCleared = history.localStorage && failedKeys.length === 0;
+  const historyCleared = history.ok;
+  const ok = videosCleared && historyCleared && localStorageCleared;
+  emitDocumentEvent('ori-data-changed', { key: null, source: 'purge' });
+  return { ok, videosCleared, historyCleared, localStorageCleared, failedKeys };
 }
 
 /* ---------- DAT-21 : écritures d'un autre onglet ---------- */
 
-const WATCHED_KEYS = new Set([KEYS.history, KEYS.funTotal, KEYS.progress, KEYS.settings, KEYS.name]);
+const WATCHED_KEYS = new Set([KEYS.historyJournal, KEYS.history, KEYS.funTotal, KEYS.progress, KEYS.settings, KEYS.name]);
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   try {
     window.addEventListener('storage', (event) => {
       // key === null : localStorage.clear() dans un autre onglet.
       if (!event || (event.key !== null && !WATCHED_KEYS.has(event.key))) return;
+      if (event.key === KEYS.historyJournal || event.key === KEYS.history || event.key === null) {
+        _pendingHistory.clear();
+        _journalFallback = null;
+        _migrationDone = false;
+        void ensureMigration();
+      }
       emitDocumentEvent('ori-data-changed', { key: event.key, source: 'external' });
     });
   } catch { /* environnement sans fenêtre */ }
@@ -1059,7 +1223,9 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 
 // Synchronisation en tâche de fond au chargement du module (après toutes les
 // déclarations : aucune constante en zone morte temporelle).
-try { void ensureMigration(); } catch { /* démarrage best-effort */ }
+try {
+  if (typeof indexedDB !== 'undefined' || typeof localStorage !== 'undefined') void ensureMigration();
+} catch { /* démarrage best-effort */ }
 
 export {
   KEYS, get, set, remove,
@@ -1073,15 +1239,21 @@ export {
   getName, setName,
   saveVideo, listVideos, deleteVideo, trimVideos, clearVideos, getVideoStorageUsage,
   requestPersistentStorage, getStorageEstimate, formatBytes,
-  exportStatsPayload, importStatsPayload, parseStatsFile, readStatsFile, MAX_IMPORT_BYTES,
+  exportStatsPayload, importStatsPayload, previewStatsImport, parseStatsFile, readStatsFile, MAX_IMPORT_BYTES,
   purgeAllData, clearCameraPreferences
 };
 
 /** Reset des caches — utilisé par les tests pour isoler chaque scénario. */
 export function _resetDBForTests() {
+  _storageGeneration++;
+  _historyQueue = Promise.resolve();
+  _journalFallback = null;
+  _pendingHistory.clear();
+  _revisionClock = 0;
   _dbPromise = null;
   _migrationDone = false;
   _migrationPromise = null;
+  _calibrationCleared = false;
   _persistPromise = null;
 }
 
