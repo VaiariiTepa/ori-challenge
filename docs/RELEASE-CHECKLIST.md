@@ -77,3 +77,37 @@ base déjà migrée : ne jamais promettre un rollback de données transparent.
 En cas d'incident, suspendre la diffusion, préserver les données, analyser la
 compatibilité et préférer une correction en avant à un retour aveugle.
 Aucun déploiement ni vérification d'un domaine réel n'a été exécuté dans ce lot.
+
+## Vérifier le paquet avant transfert et tester les moteurs
+
+Depuis le checkout candidat, après préparation du paquet :
+
+~~~sh
+python tools/verify_release.py output/candidate-040
+python -m playwright install chromium firefox webkit
+python tools/check_browser_compat.py output/candidate-040
+~~~
+
+Passer si possible le SHA complet de confiance à --expected-commit pour les
+deux commandes de vérification. Conserver le manifeste SHA256SUMS original
+issu de la préparation ; si les fichiers et le manifeste sont remplacés
+ensemble, le vérificateur n'authentifie pas la livraison.
+
+Le vérificateur refuse également tout fichier ou dossier supplémentaire
+dans public/, les liens symboliques, les empreintes manquantes/dupliquées et
+les métadonnées incohérentes. Le test multi-navigateurs sert **uniquement**
+le dossier public/ du paquet, sur loopback, et attend la fin des transitions
+avant de vérifier les écrans. Il est volontairement limité à la navigation,
+sans accès caméra. Il complète et ne remplace pas la suite Chromium étendue.
+WebKit headless ne signifie pas Safari sur un iPhone réel.
+
+La matrice comporte six cas par défaut. Pour afficher le plan sans navigateur :
+
+~~~sh
+python tools/check_browser_compat.py --list
+~~~
+
+On peut cibler --engine webkit --prefix /ori-challenge/ par exemple.
+Un navigateur manquant compte comme FAIL (ou NOT RUN global si l'import de
+Playwright échoue), pas comme PASS. Le runner reste manuel jusqu'à une
+première exécution réelle concluante et une décision sur le coût CI.

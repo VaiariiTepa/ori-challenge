@@ -129,3 +129,10 @@ terrain. Les anciens rapports d’audit sont des instantanés datés.
 Les ressources tierces et leur provenance sont inventoriées dans
 [THIRD_PARTY.md](THIRD_PARTY.md). La licence générale du code applicatif reste à
 définir par son propriétaire ; les ressources tierces conservent leurs conditions.
+
+### Contrôles complémentaires
+
+Après préparation d'un paquet, utiliser le [vérificateur d'intégrité et
+le test de compatibilité](docs/RELEASE-CHECKLIST.md#vérifier-le-paquet-avant-transfert-et-tester-les-moteurs).
+La [revue du guidage de calibration](docs/CALIBRATION-PEDAGOGY.md) documente
+les améliorations de contenu à intégrer et à valider avec un enseignant.

@@ -208,3 +208,39 @@ reste en échec ; les étapes des jobs ne sont pas disponibles. Ne pas attribuer
 un PASS distant ni annoncer la fusion ou le déploiement. Les essais physiques,
 la validation culturelle et les contrôles sur l'hébergement cible restent
 à réaliser.
+
+## Lot complémentaire — vérification du paquet et compatibilité
+
+Aucun changement du runtime v0.4.0. Le paquet préparé dispose maintenant
+d'une vérification indépendante (liste exacte de fichiers, empreintes,
+métadonnées, provenance et refus de fichiers supplémentaires/liés).
+[verify_release.py](../tools/verify_release.py) contrôle l'intégrité par rapport
+au manifeste de confiance, pas une signature cryptographique.
+
+[check_browser_compat.py](../tools/check_browser_compat.py) prépare une
+matrice de six scénarios de navigation : Chromium, Firefox, WebKit à la
+racine et sous /ori-challenge/. Chaque scénario utilise uniquement public/
+du paquet vérifié. Les transitions doivent être terminées, les écrans
+inactifs masqués et inertes, et les erreurs JS non gérées absentes.
+Un moteur indisponible ou un échec ne produit pas de validation verte.
+
+[test-release-verification.py](../tests/test-release-verification.py) :
+15 tests de fixtures exécutés sous Python 3.13.5 (Linux), aucun échec et
+aucun ignoré. Les tests portent sur l'intégrité, la détection d'anomalies et
+l'orchestration simulée des scénarios, pas sur un moteur navigateur réel.
+Le listing de la matrice a aussi été exécuté. Le clonage complet échoue
+toujours dans l'environnement d'exécution (résolution github.com).
+Les six scénarios réels, le paquet réel et la suite intégrale restent à
+exécuter sur un checkout accessible. La matrice reste manuelle pour éviter
+d'augmenter sans validation le coût de la CI.
+
+La [revue pédagogique](CALIBRATION-PEDAGOGY.md) contient les textes proposés
+et les consignes précises d'intégration. Le guide actuel existe bien dans
+camera-controller.js ; ses quatre étapes sont créées au runtime. Le besoin
+concerne le contenu (immobilité avant le mouvement, cible de 5 cycles,
+minimum conditionnel de 3, et messages cohérents). L'intégration applicative
+et la validation culturelle restent ouvertes.
+
+Dernier push contrôlé avant ce lot :
+[47277659071](https://github.com/VaiariiTepa/ori-challenge/actions/runs/47277659071)
+terminé en échec. Aucun nouveau PASS distant revendiqué.
