@@ -125,4 +125,5 @@ class FieldTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    result = unittest.main(exit=False).result
+    raise SystemExit(1 if not result.wasSuccessful() else 77 if result.skipped else 0)
