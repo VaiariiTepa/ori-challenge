@@ -43,6 +43,25 @@ une obligation de changer le moteur si le profilage ne justifie aucun gain.
 Toute nouvelle régression P1 reproductible prime sur une extension visuelle.
 Les critères détaillés et la recette sont dans la consigne de reprise.
 
+## Refonte UI/UX Ahi Flow — direction retenue
+
+Référence : [AHI-FLOW-UI-UX.md](AHI-FLOW-UI-UX.md). Décision du propriétaire
+du 9 décembre 2026 : Ahi Performance adouci, formes arrondies inspirées
+d'iOS, ergonomie à faible charge cognitive, confiance et personnalité.
+Ne pas confondre direction retenue et réalisation effective.
+
+| Lot | Travail | État |
+|---|---|---|
+| AHF-0 | Baseline des parcours et confrontation indépendante des cinq Skills locaux ; arbitrage documenté | À faire |
+| AHF-1 | Tokens, composants arrondis, navigation, thèmes et mouvement accessible | À faire |
+| AHF-2 | Accueil, trois modes, caméra, calibration, direct et récupération | À faire |
+| AHF-3 | Résultats, progression, historique, réglages, fenêtres et partage | À faire |
+| AHF-4 | Revues croisées finales, tests, mesures de friction et paquet vérifié | À faire |
+
+Coordonner ces lots avec L8/L9/L10 ; préserver les preuves L5/L6/L7 et
+les contrats techniques. L11 demeure nécessaire pour la validation humaine
+et la diffusion. Aucun changement de moteur ou de données implicite.
+
 ## Validation avant diffusion large
 
 - Protocole pilote [48 essais](FIELD-VALIDATION.md) : appareils, scénarios,
