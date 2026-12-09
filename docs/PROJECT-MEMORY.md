@@ -124,6 +124,22 @@ la PR, ni intervenir sur la facturation, sur la seule base de cette mémoire.
 Voir les critères détaillés et ordre dans [ROADMAP.md](ROADMAP.md) et
 [LOCAL-AGENT-HANDOFF.md](LOCAL-AGENT-HANDOFF.md).
 
+## Direction UI/UX retenue — Ahi Flow
+
+Décision propriétaire du 9 décembre 2026 : Ahi Performance évolue en Ahi
+Flow, avec boutons capsules et cartes généreusement arrondies inspirés
+d'iOS, palette volcan/corail/or/nacre, personnalité polynésienne sportive,
+et priorité absolue au confort cognitif. Voir le
+[cahier des charges canonique Ahi Flow](AHI-FLOW-UI-UX.md).
+Le style cible est décidé ; la réalisation et les validations restent
+à effectuer. Le propriétaire rapporte l'installation locale des cinq
+Skills Impeccable, UI/UX Pro Max, Taste Skill, Frontend Design et Emil
+Kowalski : vérifier leur présence/versions, produire cinq revues
+indépendantes et contradictoires, puis arbitrer et intégrer un seul
+design cohérent (AHF-0 à AHF-4). Respecter L6 déjà intégré et les
+contrats de mesure, données, confidentialité et accessibilité.
+Le choix de direction ne vaut ni preuve de tests ni accord de déploiement.
+
 ## Comment maintenir cette mémoire
 
 À chaque reprise, vérifier HEAD, PR et commits concurrents ; marquer ce qui est
