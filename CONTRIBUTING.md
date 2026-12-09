@@ -2,7 +2,7 @@
 
 ## Point d’entrée
 
-Lire [docs/STATUS.md](docs/STATUS.md) et vérifier le commit de départ. Les anciens
+Lire [AGENTS.md](AGENTS.md), [la mémoire](docs/PROJECT-MEMORY.md), [la consigne de reprise locale](docs/LOCAL-AGENT-HANDOFF.md), puis [docs/STATUS.md](docs/STATUS.md) et vérifier le commit de départ. Les anciens
 audits indiquent leur date et ne constituent pas une liste de bugs actuels.
 Le registre de décembre 2026 utilise les IDs POSE, DATA, SW, UX et QA.
 

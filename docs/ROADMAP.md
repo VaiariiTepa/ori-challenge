@@ -1,46 +1,73 @@
-# Roadmap · Ori-Challenge
+# Roadmap active · Ori-Challenge v0.4.0
 
-État opérationnel : [STATUS.md](STATUS.md). Référence de l’audit de décembre :
-`7f496323eac3d5d1d565b59ccc7683e938c1245b`. Les anciennes estimations, listes
-d’anomalies et mentions de fermeture sont conservées dans
-[la roadmap historique](archive/ROADMAP_avant_2026-12.md).
+Actualisation du relais : 9 décembre 2026. État : [STATUS.md](STATUS.md),
+mémoire : [PROJECT-MEMORY.md](PROJECT-MEMORY.md), exécution :
+[LOCAL-AGENT-HANDOFF.md](LOCAL-AGENT-HANDOFF.md). Base de l'audit :
+7f496323eac3d5d1d565b59ccc7683e938c1245b. Branche de travail
+fix/fiabilisation-audit-2026-12, [PR #1](https://github.com/VaiariiTepa/ori-challenge/pull/1).
+Dernier snapshot technique avant relais : f420fa3. Vérifier le HEAD réel.
+Les [anciens plans](archive/ROADMAP_avant_2026-12.md) restent historiques.
 
-## Phase de fiabilisation 0.4
+## Lots de fiabilisation réalisés
 
-| Lot | Objectif | Registre |
+| Lot | Objectif / IDs | État |
 |---|---|---|
-| L0 | CI sur les branches de travail, tests navigateur et résultats exacts | QA-01/02/03/04 |
-| L1 | Données récupérables, imports explicites et parcours préparés | DATA-01 à 06, UX-00/02/03/04/05 |
-| L2 | Installation complète et modèles hors ligne durables | SW-01/02 |
-| L3 | Comptage, fraîcheur des poses et interruptions cohérentes | POSE-01 à 07, QA-05 |
-| L4 | Défis comparables, progression lisible, orientation et accessibilité | UX-01/06/07 |
+| L0 | CI, tests et preuves — QA-01/02/03/04 | Implémenté ; CI distante à rétablir |
+| L1 | Données, imports et parcours — DATA-01 à 06, UX-00/02/03/04/05 | Implémenté, tests historiques locaux |
+| L2 | Installation complète, modèle hors ligne — SW-01/02 | Implémenté, tests historiques locaux |
+| L3 | Comptage, poses fraîches, interruptions — POSE-01 à 07, QA-05 | Implémenté, tests synthétiques et navigateur |
+| L4 | Défis, statistiques et accessibilité — UX-01/06/07 | Implémenté, tests historiques locaux |
+| L4a | Paquet public et évaluation terrain | Implémenté, 8 tests de fixtures ; vrai paquet à produire |
+| L4b | Vérificateur, banc multi-navigateurs, spécification pédagogique | Implémentation outils, 15 tests de fixtures ; scénarios réels et UI pédagogique ouverts |
 
-Le statut de chaque ID et les vérifications réalisées sont dans STATUS.md.
-« Implémenté » ne signifie pas « validé sur tous les téléphones ».
+Les 28 constats du registre sont traités en code. Les états de tests complets
+sont ceux du snapshot indiqué dans STATUS.md, et non une nouvelle exécution.
+La PR n'est pas fusionnée. Aucune certification de précision sur danse réelle.
+
+## Priorités actives et ordre de reprise
+
+| Lot / priorité | Travail | Dépendance | Critère de sortie | État |
+|---|---|---|---|---|
+| L5 / P0 | Clone correct, ressources réelles, baseline Node/Python/Chromium, CI | Accès local | Commandes et codes de sortie, SHA testé, blocages classés | À faire en premier |
+| L6 / P1 | Pédagogie intégrée aux trois modes et tutoriel | L5 ; [spécification](CALIBRATION-PEDAGOGY.md) | Guide 4 repères, 5 cycles cible / 3 minimum, messages/action, tests UI et build | Spécification prête ; runtime à modifier |
+| L7 / P1 | Paquet réel, intégrité, 6 scénarios navigateur | L5, commit propre ; [livraison](RELEASE-CHECKLIST.md) | Paquet vérifié, résultats distincts Chromium/Firefox/WebKit × 2 chemins, refus skip | Outils prêts ; exécution à faire |
+| L8 / P2 | Diagnostic technique exportable sans données superflues | L5, contrat privacy | Export opt-in local, liste blanche, tests données privées et réseau | À concevoir/implémenter |
+| L9 / P1/P2 | Concurrence multi-onglets (reproduction avant correctif) | L5, isolation des modifications storage | Matrice partagée, suppression/purge/import/écriture cohérents, défauts confirmés corrigés | À investiguer |
+| L10 / P2 | Profilage adaptatif et optimisation démontrée | L5, idéalement L8 | Mesures comparables, régressions moteur/score absentes ; pas de seuil baissé sans preuve | À mesurer |
+| L11 / barrière de diffusion | Appareils, corpus, culture, sécurité et hébergement | L5–L10 selon impact, décisions propriétaire | Preuves terrain, paquet de préproduction vérifié, autorisations/licences et CI | Ouvert ; humain + agent |
+
+L5 ouvre les autres lots. L6/L7 peuvent être menés en parallèle sur des
+worktrees distincts, puis intégrés et retestés. L9 devient prioritaire P1
+si un défaut de perte/réapparition des données est reproduit. L10 n'est pas
+une obligation de changer le moteur si le profilage ne justifie aucun gain.
+Toute nouvelle régression P1 reproductible prime sur une extension visuelle.
+Les critères détaillés et la recette sont dans la consigne de reprise.
 
 ## Validation avant diffusion large
 
-- Constituer un premier corpus de 40 à 60 séquences autorisées, annotées avec
-  plusieurs pratiquants et un enseignant de ’ori. Mesurer cycles vrais, manqués
-  et faux positifs par cadence et condition, pas seulement une moyenne globale.
-- Tester calibration lente, accélération, décélération, arrêt, sortie de cadre,
-  réacquisition, bruit et différentes distances/tenues/lumières.
-- Consigner les versions d’un iPhone/Safari, d’un Android courant et d’un
-  Android plus modeste. Vérifier caméra, audio, reprise et autonomie.
-- Valider installation puis mode avion, téléchargement interrompu et mise à
-  jour depuis une ancienne version, avec le modèle Précis déjà téléchargé.
-- Vérifier VoiceOver/TalkBack, clavier, agrandissement du texte, paysage tactile
-  et réduction des animations.
-- Vérifier l’hébergement réel : HTTPS, types MIME, CSP des Workers et ressources
-  publiées. Le serveur de test ne certifie pas cette configuration.
+- Protocole pilote [48 essais](FIELD-VALIDATION.md) : appareils, scénarios,
+  modèles et plusieurs pratiquants ; mesures indépendantes, invalides
+  conservés, aucune vidéo obligatoire. Si nécessaire, corpus autorisé avec
+  annotation temporelle pour distinguer faux positifs et cycles manqués.
+- Calibration lente/accélération/décélération/arrêt/reprise, sortie du cadre,
+  bruit, distances et lumières ; cibles historiques à confirmer avant essais.
+- iPhone/Safari et deux Android de capacités différentes, caméra/audio,
+  interruptions, installation et autonomie, VoiceOver/TalkBack, zoom,
+  clavier, paysage, mouvements réduits.
+- Mode avion après téléchargement complet, téléchargement interrompu,
+  mise à jour depuis une version précédente, Précis déjà acquis, restauration.
+- Hébergement HTTPS de test réel : CSP du document et Worker, types MIME,
+  cache, trafic et fichiers privés absents. Pas de publication du clone.
+- Autorisations des ressources, licence de l'application, choix du domaine,
+  métadonnées sociales, relecture par un enseignant et accord de diffusion.
 
-## Produit et décisions humaines
+## Gouvernance de la roadmap
 
-Une démonstration pédagogique et une relecture des termes culturels doivent être
-validées et créditées par leurs contributeurs. Les mesures de cadence restent
-distinctes d’une évaluation artistique. Le choix de licence du code et le domaine
-de production appartiennent au propriétaire du projet.
-
-Une fois la fiabilité documentée, prioriser les améliorations d’usage à partir
-des observations des pratiquants. Conserver la base locale et simple tant qu’elle
-répond aux besoins ; les fonctions nouvelles doivent avoir un critère mesurable.
+Statuts recommandés : À faire / En cours / Implémenté non testé / Validé
+localement (SHA et environnement) / Bloqué (raison) / Terrain à faire /
+Validé sur terrain (preuves). Ne jamais remplacer « non exécuté » par « validé ».
+Actualiser ce fichier, la mémoire et STATUS après chaque lot ; conserver
+les preuves historiques. Préférer les petites corrections justifiées aux
+réécritures, conserver la simplicité locale et séparer pratique ludique et
+jugement artistique. Pas de fusion ou déploiement automatique tant que la
+validation de diffusion n'est pas décidée.

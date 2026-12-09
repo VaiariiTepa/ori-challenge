@@ -1,5 +1,13 @@
 # TEST-PLAN — Ori-Challenge
 
+> **Relais décembre 2026 :** les tableaux A–E et leurs anciennes coches sont
+> des critères et résultats historiques ; ne pas les prendre pour les résultats
+> du HEAD actuel. Pour les preuves 0.4.0 voir [STATUS.md](STATUS.md), pour le
+> backlog et la recette active [ROADMAP.md](ROADMAP.md) et
+> [LOCAL-AGENT-HANDOFF.md](LOCAL-AGENT-HANDOFF.md). Les cibles de précision
+> et la validation culturelle/terrain restent ouvertes. La procédure F et G
+> ci-dessous est actualisée.
+
 > Plan de tests et de validation qualité (Phase 11).
 > Source des critères : PLAN-REFONTE.md §15 (155 critères : 31 principaux + 124 détaillés).
 > Légende : ✅ vérifié en navigateur (desktop) · 🔲 à vérifier sur device (HTTPS) · ⚠️ partiel
@@ -325,57 +333,47 @@
 | 5-7 | Replay complet, partage vidéo, historique replay | iOS + Android |
 | 8-10 | Import musique, mapping BPM en Rythmé | iOS + Android |
 | 11-13 | Offline (mode avion), installation PWA, modèle local | device |
-| 14-15 | Calibration 3 mouvements, re-calibrer | device |
+| 14-15 | Calibration : cible 5, minimum conditionnel 3, re-calibrer (actualisé 0.4.0) | device |
 | 16-17 | Mode Magique (pack, déclencheurs) + Fun exagéré | device |
 | 18-20 | Réduced motion, contraste, haptique + batterie | device |
 
 ---
 
-## F. PROCÉDURE DE BUMP DE VERSION (à chaque release)
+## F. Procédure de version et de build (actualisée décembre 2026)
 
-La version affichée a **une seule source de vérité** : `VERSION` dans `modules/settings.js`. Le bump doit rester synchronisé partout — la procédure ci-dessous est vérifiée automatiquement par le test anti-régression (SV-05).
+Source unique de version applicative : package.json. Le template HTML reçoit
+la version et la balise meta application-version par le build. settings.js
+lit cette balise ; ne pas y coder un numéro de version. Version de mesure et
+version de signal de calibration restent distinctes de la version applicative.
 
-### Étapes
+- Modifier package.json uniquement si une nouvelle version applicative a été
+  décidée. Pour un correctif de texte, ne pas changer de version de mesure.
+- Modifier index.template.html, sw.template.js, les CSS sources et modules
+  selon le besoin ; jamais éditer directement les fichiers générés.
+- npm run build génère index.html, styles/app.css et sw.js ; hash du cache
+  calculé à partir des sources et ressources. Ne pas bumper le cache à la main.
+- npm run build:check vérifie l'identité des artefacts, puis npm run test:ci.
+- python tests/_run_browser_ci.py --prefix /ori-challenge/ et
+  python tests/_run_browser_ci.py --all (avec Playwright et Chromium).
+  test-version.py fait partie du socle ; les runners fournissent ORI_BASE
+  et un serveur local. XAMPP n'est pas requis pour ces commandes.
 
-1. **`modules/settings.js`** — source unique, à modifier en premier :
-   ```js
-   const VERSION = '0.4.0';
-   ```
-   → Splashscreen (`main.js` surcharge `.splash-version`) et Réglages (`renderSettings` → `#set-version`) affichent `v0.4.0` automatiquement.
+## G. Recette active des lots complémentaires
 
-2. **`index.html`** — synchroniser le **fallback statique** (affiché uniquement si le JS ne charge pas) :
-   ```html
-   <div class="splash-version">v0.4.0</div>
-   ```
-   ⚠️ **Oubli fréquent** : le test échoue si ce fallback diverge de `VERSION`.
+| Contrôle | Commande / document | État à vérifier sur le HEAD |
+|---|---|---|
+| Baseline reproductible | npm run test:ci + npm run test:mediapipe | À réexécuter |
+| Chromium | _run_browser_ci.py --all + --prefix /ori-challenge/ | À réexécuter |
+| Tests outils | tests/test-release-field-tools.py, tests/test-release-verification.py | Fixtures antérieures 8 + 15 cas |
+| Vrai paquet | tools/package_release.py puis tools/verify_release.py | À exécuter sur commit propre |
+| Navigation 3 moteurs × 2 chemins | tools/check_browser_compat.py | Six scénarios préparés, non exécutés en réel |
+| Pédagogie | CALIBRATION-PEDAGOGY.md ; tests ciblés des 3 modes | À intégrer et tester |
+| Diagnostic | Tests liste blanche, export, aucune requête externe | À développer |
+| Concurrence | Deux pages même contexte ; stockage, purge et rétention | À reproduire et tester |
+| Profilage | Scheduler, worker, cadence réelle, latence, fuites | À mesurer avant optimisation |
+| Terrain | FIELD-VALIDATION.md ; vrais appareils, observations indépendantes | Non exécuté |
+| Préproduction | RELEASE-CHECKLIST.md ; HTTPS/MIME/CSP et paquet | Non exécuté |
 
-3. **`sw.js`** — **plus de bump manuel** : le cache est calculé automatiquement
-   par `build.js` (empreinte sha256 du contenu des sources). Après tout
-   changement de module/CSS/index.html, régénérer les artefacts :
-   ```bash
-   npm run build        # régénère sw.js + styles/app.css (bundle CSS 7→1)
-   ```
-   → `CACHE = 'ori-challenge-v<hash>'` change dès qu'un fichier source change ;
-   `skipWaiting()` + purge des anciens caches à l'`activate` : les utilisateurs
-   reçoivent les fichiers à jour. `sw.js` est un **artefact généré** : éditer
-   `sw.template.js` pour la logique SW, jamais `sw.js` directement.
-   La CI (`.github/workflows/test.yml`) bloque si `npm run build` n'a pas été
-   lancé (`build:check` échoue).
-
-4. **Vérification automatisée** (serveur XAMPP actif) :
-   ```bash
-   python tests/test-version.py
-   ```
-   → Vérifie splash + réglages + fallback index.html = `VERSION`, et 0 erreur console. Exit 0 = cohérent, exit 1 = incohérence (message explicite).
-
-### Checklist rapide
-
-- [ ] `VERSION` bumpée dans `modules/settings.js`
-- [ ] Fallback `.splash-version` synchronisé dans `index.html`
-- [ ] `CACHE` bumpé dans `sw.js` si un fichier SHELL a changé
-- [ ] `python tests/test-version.py` → exit 0
-- [ ] Test rapide en navigateur : splash + Réglages affichent `v{version}`
-
----
-
-*Mis à jour le 2026-08-05 — Ori-Challenge • Paea, Tahiti.*
+Les commandes détaillées, les limites et la procédure de retour au propriétaire
+sont dans [LOCAL-AGENT-HANDOFF.md](LOCAL-AGENT-HANDOFF.md). Ne pas effacer les
+preuves historiques et ne jamais comptabiliser un SKIP/NOT_RUN comme PASS.

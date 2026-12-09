@@ -122,6 +122,8 @@ domaine réellement publié. Aucune URL de production n’est présumée par ce 
 
 ## Contribuer et reprendre le travail
 
+**Agent local : lire [AGENTS.md](AGENTS.md), puis la [mémoire projet](docs/PROJECT-MEMORY.md) et la [mission détaillée de reprise](docs/LOCAL-AGENT-HANDOFF.md).** Reprendre la branche de la PR #1 après vérification de son état réel, pas la branche par défaut.
+
 Lire [CONTRIBUTING.md](CONTRIBUTING.md), puis [l’état courant](docs/STATUS.md).
 La [roadmap](docs/ROADMAP.md) sépare les travaux techniques et les validations
 terrain. Les anciens rapports d’audit sont des instantanés datés.

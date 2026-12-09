@@ -244,3 +244,30 @@ et la validation culturelle restent ouvertes.
 Dernier push contrôlé avant ce lot :
 [47277659071](https://github.com/VaiariiTepa/ori-challenge/actions/runs/47277659071)
 terminé en échec. Aucun nouveau PASS distant revendiqué.
+
+## Relais de reprise locale — 9 décembre 2026
+
+Dernier snapshot technique contrôlé : f420fa38c65904d13dec0b9b1bf055dbc1d8d3b5
+(5 commits et 140 fichiers dans la PR #1 avant ce relais). PR ouverte, non
+fusionnée. Run [48415054811](https://github.com/VaiariiTepa/ori-challenge/actions/runs/48415054811)
+en échec : les jobs test et navigateur racine/sous-chemin sont en échec,
+les étapes détaillées ne sont pas disponibles via le connecteur, et le job
+étendu est ignoré sur push. Le blocage de compte antérieur est documenté ;
+rechercher la cause réelle du run actuel avant de la réattribuer.
+
+Le relais ajoute [AGENTS.md](../AGENTS.md), [la mémoire projet canonique](PROJECT-MEMORY.md)
+et [la consigne de reprise ultra détaillée](LOCAL-AGENT-HANDOFF.md).
+La [roadmap](ROADMAP.md), le [plan de tests](TEST-PLAN.md), README,
+CONTRIBUTING et les références d'archive de progress.md sont actualisés.
+L'ancienne référence WorkBuddy non présente dans l'arbre Git est remplacée.
+La procédure de version obsolète (settings.js et fallback HTML manuel) est
+corrigée : package.json, templates, build automatique.
+
+Périmètre de ce commit : documentation seulement ; aucun fichier applicatif,
+artefact généré, script de test ou outil runtime modifié. Aucun nouveau test
+applicatif exécuté. Les résultats historiques ci-dessus restent attachés
+aux snapshots indiqués. Priorité pour le clone local : L5 baseline, L6
+intégration pédagogique réelle, L7 paquet vérifié et six scénarios navigateur,
+puis L8 diagnostic exportable, L9 concurrence et L10 profilage selon preuves.
+Les essais physiques, les droits de diffusion, le choix de licence/domaine,
+la fusion et la production restent ouverts.
