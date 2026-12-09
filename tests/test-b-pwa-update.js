@@ -124,6 +124,21 @@ console.log('Test LOT B — flux de mise à jour PWA');
   assert('le bouton reste fonctionnel après un premier clic', env.posts.length === 2, `posts=${env.posts.length}`);
 }
 
+/* --- 2b. Première installation ≠ mise à jour : pas de bannière (WebKit) --- */
+{
+  const env = await setup({ controller: false, waiting: false });
+  assert('première installation : pas de bannière au chargement', env.banner.hidden === true);
+  const worker = new FakeTarget();
+  worker.state = 'installing';
+  env.reg.installing = worker;
+  env.reg.dispatch('updatefound');
+  // WebKit : « installed » peut arriver après la prise de contrôle.
+  env.sw.controller = {};
+  worker.state = 'installed';
+  worker.dispatch('statechange');
+  assert('première installation : toujours pas de bannière après installed', env.banner.hidden === true);
+}
+
 /* --- 3. Clic pendant la session → mémorisé ; fin de session → SKIP_WAITING différé, jamais de reload synchrone --- */
 {
   const env = await setup({ controller: true, waiting: true });

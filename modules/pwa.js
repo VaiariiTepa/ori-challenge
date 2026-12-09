@@ -122,7 +122,12 @@ function registerSW() {
         const worker = reg.installing;
         if (!worker) return;
         worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+          // hadController : la page était déjà contrôlée au chargement, donc
+          // ce worker installé est une vraie mise à jour. Sans contrôleur
+          // initial, il s'agit de la première installation — WebKit peut
+          // signaler « installed » après la prise de contrôle, ce qui
+          // affichait une fausse bannière bloquant la navigation.
+          if (worker.state === 'installed' && hadController && navigator.serviceWorker.controller) {
             showUpdateAvailable();
           }
         });
