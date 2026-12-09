@@ -271,3 +271,75 @@ intégration pédagogique réelle, L7 paquet vérifié et six scénarios navigat
 puis L8 diagnostic exportable, L9 concurrence et L10 profilage selon preuves.
 Les essais physiques, les droits de diffusion, le choix de licence/domaine,
 la fusion et la production restent ouverts.
+
+## Reprise locale — L5 baseline, L6 pédagogie, L7 paquet et matrice
+
+Reprise exécutée le 9 décembre 2026 sur un clone Windows existant, branche
+`fix/fiabilisation-audit-2026-12`. SHA de départ : `eaa37e7c98fa354583b634c0e9839745f6540bcd`
+(= `origin/fix/fiabilisation-audit-2026-12` et tête de la PR #1, confirmée
+ouverte via l'API GitHub). Environnement : Windows, Node **v24.12.0**
+(`engines >= 20` ; l'exécution historique de référence reste Node 20),
+npm 11.6.2, Python **3.12.10**, Git 2.56.1. Playwright Python d'abord en
+1.60.0, puis aligné sur l'épingle `requirements-dev.txt` **1.62.0** avec
+Chromium, Firefox et WebKit installés par la procédure officielle.
+
+### L5 — Baseline réelle (sur `eaa37e7`, avant toute modification)
+
+| Contrôle | Résultat |
+|---|---|
+| `npm run build:check` | Exit 0 — cache `ori-challenge-ve56e53564c`, 64 assets shell, 7 CSS |
+| `npm run lint:modules` | Exit 0 — 43 modules |
+| `npm run test:mediapipe` | PASS — empreintes 1.0.1 conformes, binaires réels |
+| `npm run test:unit` | Exit 0 — 56 suites, 1 502 assertions |
+| `npm run test:py:static` / `test:ci` | Exit 1 — 5 OK, **1 SKIP** : cas symlink de `test-release-verification.py` impossible sous Windows non élevé |
+| Chromium socle `/ori-challenge/` | 8 PASS, 0 FAIL, 0 SKIP |
+| Chromium complet racine | 23 PASS, 0 FAIL, 0 SKIP |
+
+Le SKIP est une validation incomplète d'environnement, pas un échec du
+produit. Aucune anomalie P1 nouvelle : la baseline reproduit les comptes
+historiques du snapshot `d0b7f8a`.
+
+### L6 — Pédagogie de calibration intégrée (commit `1f0d097`)
+
+Guide en quatre repères (installer, cadrer, attendre immobile, viser la
+cible) et note « ne juge pas ta danse » rendus depuis
+[cal-constants.js](../modules/cal-constants.js) ; les nombres dérivent de
+`TARGET_CYCLES`/`MIN_CYCLES`, aucun seuil ni version de mesure modifié.
+Messages d'état harmonisés dans Challenge, Fun et Rythmé via `CAL_STATUS` :
+plus d'invitation à bouger avant le signal, cadrage/lumière actionnables,
+mains levées conditionnées à une calibration valide (Fun sans raccourci),
+pas de réécriture `aria-live` quand le message est identique. Onboarding
+aligné ; l'accès « Revoir le tutoriel » existait déjà dans Réglages.
+Nouveau [test-calibration-pedagogy.js](../tests/test-calibration-pedagogy.js)
+(31 assertions) ; attentes navigateur mises à jour sans affaiblissement.
+Preuves sur ce commit : build `ori-challenge-v4120051dc7`, 57 suites /
+1 533 assertions, Chromium 8/8 et 23/23. Revue visuelle réelle à 390 et
+320 px (caméra simulée) : guide et note lisibles, contrôles accessibles.
+La relecture culturelle par un enseignant reste **ouverte**.
+
+### L7 — Paquet réel, vérification et matrice six scénarios
+
+- `test-release-field-tools.py` harmonisé sur le contrat de sortie 77
+  (commit `08ee567`) ; nouveau `test-release-exit-codes.js`. Sur ce poste
+  Windows, `test:py:static` signale désormais honnêtement **2 SKIP** et
+  `test:ci` sort à 1 ; sur un hôte avec symlinks, les deux suites passent.
+- Première matrice sur le paquet de `08ee567` : **5 PASS, 1 FAIL** —
+  WebKit sous `/ori-challenge/` : la bannière de mise à jour PWA
+  s'affichait dès la première installation (état « installed » signalé
+  après la prise de contrôle) et bloquait la navigation basse, sans aucun
+  worker en attente. Corrigé dans `pwa.js` (commit `edfe02f`,
+  garde `hadController`, régression unitaire ajoutée).
+- Paquet final `candidate-edfe02ff25a3` depuis
+  `edfe02ff25a341515416b4a8312f0dba984f0162` : **66 fichiers publics,
+  ≈ 38 Mo**, `verify_release.py --expected-commit` OK, aucun fichier
+  privé. Matrice : **6 PASS, 0 FAIL** (Chromium/Firefox/WebKit × racine
+  et sous-chemin). WebKit headless ne prouve pas Safari/iOS réel.
+- Sur le HEAD final : 58 suites / 1 537 assertions, Chromium 8/8 et
+  23/23 (Playwright 1.62.0). Un premier passage complet a donné 22/23 :
+  `test-worker-cap.py` à 0 rejet sous charge (assertion sensible au
+  timing), repassé seul à 11/11 puis 23/23 au passage suivant — classé
+  instable d'environnement, sans seuil modifié.
+
+La CI distante du nouveau HEAD reste à relire dans GitHub Actions après
+push ; aucun PASS distant n'est revendiqué ici. Lots suivants : L8
+diagnostic exportable, L9 concurrence multi-onglets, L10 profilage.

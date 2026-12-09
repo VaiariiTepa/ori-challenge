@@ -1,10 +1,11 @@
 # Calibration et accompagnement du fa'arapu
 
-État : proposition de contenu et spécification d'intégration, issue de la
-revue du commit 827a903. **Pas encore intégrée au runtime**. La reconstruction
-complète nécessite le checkout, dont les binaires MediaPipe. Ne pas confondre
-ce document avec une nouvelle fonctionnalité livrée ou une validation par un
-enseignant de 'ori Tahiti.
+État : **intégrée au runtime** par le lot L6 (commit `1f0d097`, textes
+partagés dans `modules/cal-constants.js`, guide rendu par
+`camera-controller.js`, messages harmonisés des trois modes, test
+`tests/test-calibration-pedagogy.js`). Preuves locales dans STATUS.md.
+Cela ne vaut toujours pas validation par un enseignant de 'ori Tahiti :
+la relecture culturelle des formulations reste ouverte.
 
 ## Constats vérifiés
 

@@ -28,9 +28,9 @@ La PR n'est pas fusionnée. Aucune certification de précision sur danse réelle
 
 | Lot / priorité | Travail | Dépendance | Critère de sortie | État |
 |---|---|---|---|---|
-| L5 / P0 | Clone correct, ressources réelles, baseline Node/Python/Chromium, CI | Accès local | Commandes et codes de sortie, SHA testé, blocages classés | À faire en premier |
-| L6 / P1 | Pédagogie intégrée aux trois modes et tutoriel | L5 ; [spécification](CALIBRATION-PEDAGOGY.md) | Guide 4 repères, 5 cycles cible / 3 minimum, messages/action, tests UI et build | Spécification prête ; runtime à modifier |
-| L7 / P1 | Paquet réel, intégrité, 6 scénarios navigateur | L5, commit propre ; [livraison](RELEASE-CHECKLIST.md) | Paquet vérifié, résultats distincts Chromium/Firefox/WebKit × 2 chemins, refus skip | Outils prêts ; exécution à faire |
+| L5 / P0 | Clone correct, ressources réelles, baseline Node/Python/Chromium, CI | Accès local | Commandes et codes de sortie, SHA testé, blocages classés | Validé localement le 9 déc. 2026 sur `eaa37e7` (Windows, Playwright 1.62) ; réserve : 2 cas symlink SKIP sous Windows non élevé |
+| L6 / P1 | Pédagogie intégrée aux trois modes et tutoriel | L5 ; [spécification](CALIBRATION-PEDAGOGY.md) | Guide 4 repères, 5 cycles cible / 3 minimum, messages/action, tests UI et build | Validé localement (commit `1f0d097`) ; relecture culturelle ouverte |
+| L7 / P1 | Paquet réel, intégrité, 6 scénarios navigateur | L5, commit propre ; [livraison](RELEASE-CHECKLIST.md) | Paquet vérifié, résultats distincts Chromium/Firefox/WebKit × 2 chemins, refus skip | Validé localement (paquet `edfe02f`, matrice 6/6) ; WebKit headless ≠ Safari réel |
 | L8 / P2 | Diagnostic technique exportable sans données superflues | L5, contrat privacy | Export opt-in local, liste blanche, tests données privées et réseau | À concevoir/implémenter |
 | L9 / P1/P2 | Concurrence multi-onglets (reproduction avant correctif) | L5, isolation des modifications storage | Matrice partagée, suppression/purge/import/écriture cohérents, défauts confirmés corrigés | À investiguer |
 | L10 / P2 | Profilage adaptatif et optimisation démontrée | L5, idéalement L8 | Mesures comparables, régressions moteur/score absentes ; pas de seuil baissé sans preuve | À mesurer |

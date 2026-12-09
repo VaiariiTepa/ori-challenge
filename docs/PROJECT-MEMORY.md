@@ -108,6 +108,15 @@ L8 : diagnostic local exportable et minimisé. L9 : concurrence multi-onglets
 à reproduire avant correction. L10 : profilage et éventuelle optimisation
 adaptative sur preuves. L11 : préproduction et validations humaines.
 
+**Relais local du 9 décembre 2026 (suite)** : L5, L6 et L7 exécutés sur
+clone Windows depuis `eaa37e7` — baseline complète reproduite (réserve :
+cas symlink SKIP sous Windows non élevé), pédagogie intégrée (commit
+`1f0d097`), paquet réel vérifié et matrice 6/6 (commit `edfe02f`, après
+correction d'une fausse bannière de mise à jour PWA sous WebKit détectée
+par la matrice). Preuves détaillées dans STATUS.md (« Reprise locale »).
+Restent L8, L9, L10, puis L11 ; la CI distante du nouveau HEAD est à
+relire après push, sans PASS revendiqué par avance.
+
 Le propriétaire a demandé une amélioration complète réalisable par agent IA.
 Priorité au code/test réel plutôt qu'aux listes répétées ; les lots humains
 restent à préparer sans déclarer leur réussite. Ne pas fusionner ni déployer
