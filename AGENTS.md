@@ -4,6 +4,25 @@
 aux agents locaux (Codex, Claude Code, Antigravity, OpenCode, WorkBuddy, etc.).
 Il ne remplace pas la vérification de l'état Git réel.
 
+## Direction artistique active : Ahi Flow (9 décembre 2026)
+
+**Lire impérativement [AHI-FLOW-UI-UX.md](docs/AHI-FLOW-UI-UX.md) avant tout travail UI/UX.**
+C'est le cahier des charges cible choisi par le propriétaire : Ahi Performance
+adouci, formes arrondies façon iOS, réduction de la friction cognitive,
+navigation simple, confiance, accessibilité et conservation des fonctionnalités.
+Il prévaut sur les anciennes orientations esthétiques du DESIGN-SYSTEM, sans
+annuler leurs contrats techniques ou les preuves existantes.
+
+Mission AHF-0 à AHF-4 : confronter les cinq Skills installés localement
+(Impeccable, UI/UX Pro Max, Taste Skill, Frontend Design, Emil Kowalski),
+vérifier leur disponibilité réelle, consigner les revues indépendantes et
+arbitrages dans docs/AHI-FLOW-SKILLS-REVIEW.md, puis réaliser une refonte
+cohérente des 13 écrans, fenêtres et états. Ne pas simuler l'utilisation
+d'un Skill, supprimer de fonction ou modifier les mesures pour embellir l'UI.
+Les lots L5/L6/L7 sont documentés comme exécutés localement ; vérifier les
+preuves et le HEAD, poursuivre L8/L9/L10 et coordonner la refonte sans
+régression. Ne pas partir d'une ancienne baseline par inadvertance.
+
 ## 1. Reprendre au bon endroit
 
 - Dépôt : https://github.com/VaiariiTepa/ori-challenge
