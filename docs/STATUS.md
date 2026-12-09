@@ -340,6 +340,10 @@ La relecture culturelle par un enseignant reste **ouverte**.
   timing), repassé seul à 11/11 puis 23/23 au passage suivant — classé
   instable d'environnement, sans seuil modifié.
 
-La CI distante du nouveau HEAD reste à relire dans GitHub Actions après
-push ; aucun PASS distant n'est revendiqué ici. Lots suivants : L8
-diagnostic exportable, L9 concurrence multi-onglets, L10 profilage.
+Après push de `cdec87e`, le run GitHub Actions
+[48428918868](https://github.com/VaiariiTepa/ori-challenge/actions/runs/48428918868)
+a échoué en quelques secondes : les quatre jobs ont `steps: []` et aucun
+runner attribué, comme le blocage de compte historiquement documenté.
+Ce n'est pas un échec du code ; aucun PASS distant n'est revendiqué et
+la facturation n'a pas été touchée. Lots suivants : L8 diagnostic
+exportable, L9 concurrence multi-onglets, L10 profilage.
