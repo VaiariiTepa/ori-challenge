@@ -24,6 +24,39 @@ export const CAL = Object.freeze({
   NO_MOVE_RETRY_MS: 1500    // délai avant de relancer après « Aucun mouvement détecté »
 });
 
+/* Textes pédagogiques de calibration (docs/CALIBRATION-PEDAGOGY.md).
+   Les nombres sont dérivés de TARGET_CYCLES/MIN_CYCLES pour ne pas
+   dupliquer les seuils du moteur. Aucun seuil n'est modifié ici. */
+export function calibrationGuideSteps() {
+  return [
+    'Pose ton téléphone de façon stable. Choisis un espace dégagé et ajuste le recul pour voir ta tête et tes pieds.',
+    'Oriente-toi face à la caméra, avec une lumière régulière. Suis les indications si tu dois avancer ou reculer.',
+    'Reste immobile un instant, jusqu’au signal qui t’invite à commencer.',
+    `Fais des fa’arapu naturels et réguliers, à une vitesse confortable. Vise ${CAL.TARGET_CYCLES} cycles et attends « Calibration réussie ».`
+  ];
+}
+
+export function calibrationGuideNote() {
+  return `Un cycle correspond ici à un tour complet estimé par le compteur. ${CAL.MIN_CYCLES} cycles peuvent suffire selon la stabilité du signal ; la calibration définit un repère pour cet appareil et ne juge pas ta danse.`;
+}
+
+export const CAL_STATUS = Object.freeze({
+  wait: 'Préparation de la caméra et de l’analyse. Attends le signal avant de commencer.',
+  framing: 'Ajuste ta position pour voir ta tête, tes hanches et tes pieds dans le cadre.',
+  tooSmall: 'Rapproche-toi un peu, tout en gardant ton corps entier dans le cadre.',
+  angle: 'Place-toi davantage face à la caméra.',
+  light: 'Éclaire ton corps de façon régulière et évite une fenêtre lumineuse derrière toi.',
+  unstable: 'Reste immobile un instant : on prépare ton repère de mouvement.',
+  irregular: 'Le signal n’est pas assez régulier. Recommence tranquillement avec des mouvements naturels.',
+  noCycle: 'Aucun cycle exploitable détecté. Vérifie le cadrage et la lumière, puis réessaie sans forcer.',
+  success: 'Calibration réussie ! Prépare-toi au départ.',
+  handsUpNeedsCalibration: 'Si tu as déjà une calibration valide, tu peux lever les mains pour partir. Sinon, suis d’abord les étapes de calibration.'
+});
+
+export function calibrationStartMessage(handsHint = '') {
+  return `C’est parti ! Vise ${CAL.TARGET_CYCLES} fa’arapu réguliers et confortables${handsHint}.`;
+}
+
 export const RUN = Object.freeze({
   MIN_VIS: 0.35,            // visibilité minimale pour compter en run
   PARTIAL_BODY_MS: 500,     // durée de visibilité insuffisante avant d'afficher « corps partiel »

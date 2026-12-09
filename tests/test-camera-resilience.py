@@ -102,7 +102,7 @@ def test_flip_failure_is_caught_without_uncaught_error(browser):
 
     open_challenge(page)
     assert wait_screen(page, 'calibration', 10000)
-    page.wait_for_function("() => (document.querySelector('#cal-status')?.textContent || '').includes('Fais 3')", timeout=20000)
+    page.wait_for_function("() => (document.querySelector('#cal-status')?.textContent || '').includes('Attends le signal')", timeout=20000)
     page.locator('#cal-flip').click()
     page.wait_for_timeout(800)
 

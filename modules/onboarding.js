@@ -6,6 +6,7 @@
    ============================================================ */
 
 import { isOnboardingDone, markOnboardingDone } from './storage.js';
+import { CAL } from './cal-constants.js';
 import { openModal, closeModal } from './modal.js';
 
 const $ = (s) => document.querySelector(s);
@@ -19,7 +20,7 @@ const STEPS = [
   {
     icon: '🌊',
     title: 'Prépare ton repère',
-    text: 'La calibration observe 3 fa’arapu à ton rythme naturel. Le compteur estime les cycles de mouvement visibles ; il n’évalue pas la qualité de la danse. Si tu débutes en ’ori, apprends le geste avec une personne enseignante avant ce défi.'
+    text: `La calibration vise ${CAL.TARGET_CYCLES} fa’arapu à ton rythme naturel ; ${CAL.MIN_CYCLES} peuvent suffire si le signal est stable. Le compteur estime les cycles de mouvement visibles ; il n’évalue pas la qualité de la danse. Si tu débutes en ’ori, apprends le geste avec une personne enseignante avant ce défi.`
   },
   {
     icon: '🏆',

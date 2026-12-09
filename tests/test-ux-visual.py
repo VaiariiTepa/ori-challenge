@@ -54,11 +54,23 @@ def main():
         check('permission caméra débloquée après accord', page.locator('#camera-intro').is_hidden())
         check('caméra demandée en frontale par défaut', page.evaluate("window.__cameraConstraints[0]?.video?.facingMode?.ideal === 'user'"))
         check('guide calibration détaillé affiché', page.locator('#cal-guide-list li').count() == 4)
+        check('repère immobilité avant mouvement', 'immobile' in page.locator('#cal-guide-list li').nth(2).inner_text())
+        check('repère calibration vise 5 cycles', '5 cycles' in page.locator('#cal-guide-list li').nth(3).inner_text())
+        check('note guide : repère appareil, pas un jugement', 'ne juge pas ta danse' in page.locator('#cal-guide-note').inner_text())
         check('indicateur caméra live présent', page.locator('#run-camera-state').count() == 1)
         check('refus caméra expliqué', 'Caméra refusée' in page.locator('#cal-status').inner_text())
 
         page.click('#cal-back')
         page.click('#config-back')
+
+        # Réentrée : le guide doit rester rendu exactement une fois.
+        page.click('.mode-card[data-mode="challenge"]')
+        page.click('#config-cta')
+        page.wait_for_selector('#cal-status')
+        check('guide toujours rendu une seule fois après réentrée', page.locator('#cal-guide-list li').count() == 4)
+        page.click('#cal-back')
+        page.click('#config-back')
+
         page.click('[data-action="settings"]')
         page.wait_for_selector('#screen-settings.active')
         check('contrôles audio présents', page.locator('#set-music-volume').count() == 1 and page.locator('#set-effects-volume').count() == 1)

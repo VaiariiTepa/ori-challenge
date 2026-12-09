@@ -47,7 +47,7 @@ import {
   startWatchdog, fpsFrom
 } from './session-core.js';
 import { setPwaSessionActive } from './pwa.js';
-import { CAL, RUN } from './cal-constants.js';
+import { CAL, RUN, CAL_STATUS, calibrationStartMessage } from './cal-constants.js';
 import {
   finalizeSession, shareFeedback, epochFromPerf, sessionTiming, centuryBonus,
   createPartialBodyTracker, renderPartialBody
@@ -322,7 +322,7 @@ function enterFunCalibration(replace = false) {
       setCalStatus('Caméra interrompue. Réessaie.', true);
       return;
     }
-    setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    setCalStatus(CAL_STATUS.wait);
     updateCalSkip();
     calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
@@ -399,6 +399,12 @@ function drawOverlay(isCalibrating = false) {
 function setCalStatus(msg, isErr = false) {
   const el = $('#cal-status');
   if (!el) return;
+  // Même message de guidage déjà affiché : ne pas réécrire le texte
+  // (aria-live ne doit pas répéter la même annonce à chaque frame).
+  if (!isErr && el.textContent === msg) {
+    $('#cal-retry')?.classList.toggle('hidden', !(isErr || retryPinned));
+    return;
+  }
   el.textContent = msg;
   el.style.color = isErr ? 'var(--primary)' : 'var(--text-muted)';
   $('#cal-retry')?.classList.toggle('hidden', !(isErr || retryPinned));
@@ -437,7 +443,7 @@ function tickCal(t) {
     calReadySince = null;
     stillSince = null;
     calCenter = null;
-    setCalStatus('Recule un peu pour voir tout ton corps.');
+    setCalStatus(CAL_STATUS.framing);
     return;
   }
   const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
@@ -523,25 +529,25 @@ function tickCal(t) {
     calReadySince = null;
     stillSince = null;
     calCenter = null;
-    setCalStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
-      : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
-        : 'Place-toi davantage face à la caméra.');
+    setCalStatus(!checks.pose ? CAL_STATUS.framing
+      : !checks.frame ? CAL_STATUS.framing
+        : CAL_STATUS.angle);
     return;
   }
   if (!checks.light) {
-    setCalStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    setCalStatus(CAL_STATUS.light);
     return;
   }
   if (!checks.size) {
-    setCalStatus('Rapproche-toi : ton corps est trop petit dans l’image pour une calibration fiable.');
+    setCalStatus(CAL_STATUS.tooSmall);
     return;
   }
   if (!bodyFramedStable) {
-    setCalStatus('Recule-toi un peu pour voir les pieds et la tête.');
+    setCalStatus(CAL_STATUS.framing);
   }
   if (!calReady) {
     if (!checks.still) {
-      setCalStatus('Reste immobile un instant pour stabiliser la calibration.');
+      setCalStatus(CAL_STATUS.unstable);
       calReadySince = null;
       return;
     }
@@ -549,7 +555,7 @@ function tickCal(t) {
     calReadySince = t;
     // MOD-01 : le délai de calibration ne court qu'une fois le cadrage valide.
     calStart = t;
-    setCalStatus('C’est bon. Fais 3 à 5 fa’arapu amples et réguliers.');
+    setCalStatus(calibrationStartMessage());
   }
   if (calReadySince === null) calReadySince = t;
   if (t - calReadySince < CAL.VALID_MS) return; // fenêtre stable insuffisante
@@ -569,7 +575,7 @@ function tickCal(t) {
     if (!summary.ok) {
       // médiane invalide → on recommence proprement
       calPhase = 'failed';
-      setCalStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
+      setCalStatus(CAL_STATUS.irregular, true);
       const failTok = calSessionToken;
       setTimeout(() => {
         if (failTok === calSessionToken && router.current === 'calibration') enterFunCalibration(true);
@@ -579,7 +585,7 @@ function tickCal(t) {
     counter.setCalibration(summary.amplitude);
     // P2-2 : calibration schemaVersion 2 (cameraKey + quality) comme Challenge
     saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
-    setCalStatus('Calibration réussie ! Lancement…');
+    setCalStatus(CAL_STATUS.success);
     const okToken = calSessionToken;
     setTimeout(() => {
       if (okToken !== calSessionToken || router.current !== 'calibration') return; // session périmée
@@ -589,7 +595,7 @@ function tickCal(t) {
     // MOD-01 : boucle relancée après le délai ; « Réessayer » reste visible.
     calPhase = 'retrying';
     retryPinned = true;
-    setCalStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+    setCalStatus(CAL_STATUS.noCycle, true);
     const failToken = calSessionToken;
     setTimeout(() => {
       if (failToken !== calSessionToken || router.current !== 'calibration' || calPhase !== 'retrying') return;
@@ -597,7 +603,7 @@ function tickCal(t) {
       counter.reset();
       resetCalibrationTracking();
       calStart = performance.now(); // réarmé de nouveau quand le cadrage redevient valide
-      setCalStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+      setCalStatus(CAL_STATUS.wait);
       stopCalLoop();
       startCalLoop();
     }, CAL.NO_MOVE_RETRY_MS);

@@ -44,7 +44,7 @@ import {
   stopRunLoop as coreStopRunLoop,
   startWatchdog, fpsFrom
 } from './session-core.js';
-import { CAL, RUN } from './cal-constants.js';
+import { CAL, RUN, CAL_STATUS, calibrationStartMessage } from './cal-constants.js';
 import {
   finalizeSession, shareFeedback, epochFromPerf, sessionTiming, createPartialBodyTracker, renderPartialBody
 } from './session-logic.js';
@@ -89,6 +89,12 @@ function setStatus(msg, isErr = false) {
   // P2.2 — Hystérésis 600 ms sur les messages de guidage pour éviter le
   // clignotement quand la pose hésite à la limite du cadre. Les messages
   // d'erreur sont affichés immédiatement.
+  // Même message de guidage déjà affiché : ne pas réécrire le texte
+  // (aria-live ne doit pas répéter la même annonce à chaque frame).
+  if (!isErr && el.textContent === msg) {
+    $('#cal-retry')?.classList.toggle('hidden', !(isErr || retryPinned));
+    return;
+  }
   const now = performance.now();
   if (!isErr && lastGuidanceMsg === msg && now - lastGuidanceAt < GUIDANCE_HYSTERESIS_MS) return;
   if (!isErr && lastGuidanceMsg !== msg) {
@@ -353,7 +359,7 @@ function enterCalibration(replace = false) {
     }
     updateCalSkip();
     canHandsUpLaunch = hasValidCalibration();
-    setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    setStatus(CAL_STATUS.wait);
     calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
@@ -491,7 +497,7 @@ function tickCalibration(t) {
     stillSince = null;
     calCenter = null;
     handSince = null;
-    setStatus('Recule un peu pour voir tout ton corps.');
+    setStatus(CAL_STATUS.framing);
     scheduleOverlayDraw();
     return;
   }
@@ -571,27 +577,27 @@ function tickCalibration(t) {
     stillSince = null;
     calCenter = null;
     handSince = null;
-    setStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
-      : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
-        : 'Place-toi davantage face à la caméra.');
+    setStatus(!checks.pose ? CAL_STATUS.framing
+      : !checks.frame ? CAL_STATUS.framing
+        : CAL_STATUS.angle);
     scheduleOverlayDraw();
     return;
   }
   if (!checks.light) {
-    setStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    setStatus(CAL_STATUS.light);
     scheduleOverlayDraw();
     return;
   }
   // P1-4 : le sujet doit occuper assez de pixels pour une calibration fiable.
   checks.size = sig.bodyPx >= CAL_MIN_BODY_PX;
   if (!checks.size) {
-    setStatus('Rapproche-toi : ton corps est trop petit dans l’image pour une calibration fiable.');
+    setStatus(CAL_STATUS.tooSmall);
     scheduleOverlayDraw();
     return;
   }
   if (!bodyFramedStable) {
     // Tolérance : on ne bloque pas encore, on guide seulement.
-    setStatus('Recule-toi un peu pour voir les pieds et la tête.');
+    setStatus(CAL_STATUS.framing);
   }
 
   // Hands-Free Launch FPS-indépendant — MOD-05 : même garde que « cal-skip »
@@ -608,7 +614,7 @@ function tickCalibration(t) {
         startCountdown();
         return;
       }
-      setStatus('Calibration requise : fais d’abord 3 fa’arapu amples.');
+      setStatus(CAL_STATUS.handsUpNeedsCalibration);
     }
   } else {
     handSince = null;
@@ -617,7 +623,7 @@ function tickCalibration(t) {
   const handsHint = canHandsUpLaunch ? ' ou lève les 2 mains 🙌 pour lancer' : '';
   if (!calReady) {
     if (!checks.still) {
-      setStatus(`Reste immobile${handsHint}.`);
+      setStatus(`Reste immobile un instant${handsHint} : on prépare ton repère de mouvement.`);
       calReadySince = null;
       scheduleOverlayDraw();
       return;
@@ -627,7 +633,7 @@ function tickCalibration(t) {
     // MOD-01 : le délai de calibration ne court qu'une fois le cadrage valide
     // (l'installation devant la caméra ne consomme plus les 12 s).
     calStart = t;
-    setStatus(`Fais 3 fa’arapu amples${handsHint}.`);
+    setStatus(calibrationStartMessage(handsHint));
   }
   if (calReadySince === null) calReadySince = t;
   if (t - calReadySince < CAL.VALID_MS) {
@@ -650,7 +656,7 @@ function tickCalibration(t) {
     const summary = summarizeCalibrationCycles(counter.cycles);
     if (!summary.ok) {
       calibrationPhase = 'failed';
-      setStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
+      setStatus(CAL_STATUS.irregular, true);
       const failTok = calSessionToken;
       setTimeout(() => {
         if (failTok === calSessionToken && router.current === 'calibration') enterCalibration(true);
@@ -662,7 +668,7 @@ function tickCalibration(t) {
     // §6.2 : calibration versionnée schemaVersion 2 (cameraKey + quality).
     saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
     session.calibrationOk = true;
-    setStatus('Calibration réussie ! Lancement…');
+    setStatus(CAL_STATUS.success);
     const okToken = calSessionToken;
     setTimeout(() => {
       if (okToken !== calSessionToken || router.current !== 'calibration') return; // session périmée
@@ -673,7 +679,7 @@ function tickCalibration(t) {
     // le délai et « Réessayer » reste visible pendant toute la nouvelle tentative.
     calibrationPhase = 'retrying';
     retryPinned = true;
-    setStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+    setStatus(CAL_STATUS.noCycle, true);
     const reToken = calSessionToken;
     setTimeout(() => {
       if (reToken !== calSessionToken || router.current !== 'calibration' || calibrationPhase !== 'retrying') return;
@@ -681,7 +687,7 @@ function tickCalibration(t) {
       counter.reset();
       resetCalibrationTracking();
       calStart = performance.now(); // réarmé de nouveau quand le cadrage redevient valide
-      setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+      setStatus(CAL_STATUS.wait);
       stopCalLoop();
       startCalLoop();
     }, CAL.NO_MOVE_RETRY_MS);

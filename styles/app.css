@@ -3080,6 +3080,7 @@ html[data-motion="reduced"] .result-record {
 }
 
 .cal-guide ol { margin: 6px 0 0 18px; padding: 0; color: var(--text-muted); }
+.cal-guide-note { margin: 6px 0 0; color: var(--text-muted); }
 .cal-guide li + li { margin-top: 2px; }
 
 /* --- COUNTDOWN --- */

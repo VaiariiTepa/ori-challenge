@@ -4,7 +4,7 @@
  * shell et lié au runtime + SHA-256 du modèle (vendor/README.md).
  * Une mise à jour attend SKIP_WAITING ; elle ne coupe jamais une session.
  */
-const CACHE = 'ori-challenge-ve56e53564c';
+const CACHE = 'ori-challenge-v4120051dc7';
 const SHELL = [
   './',
   './index.html',
