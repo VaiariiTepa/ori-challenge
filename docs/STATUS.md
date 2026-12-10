@@ -421,3 +421,40 @@ AHF-4 reste ouvert. Traiter D05 (transitions), D21 (corail) et D22
 (iconographie SVG), compléter la matrice des 13 écrans et de leurs
 variantes, les revues des Skills, puis refaire le paquet et les six
 scénarios cross-browser. Aucune modification d'un fichier servi par la PWA.
+
+## AHF-4 — correctif de finition préparé (D05/D21/D22)
+
+Relecture au commit `4daa9e1` : le texte blanc sur le corail #EA603D donne
+3,37:1 ; #171717 sur ce même fond donne 5,33:1. L'ancienne borne #D9522F
+donne seulement 4,44:1 avec l'encre sombre. Ces ratios sont calculés selon
+la luminance relative WCAG, sans prétendre valider le rendu composé.
+Le nouveau script `tools/prepare_ahi_flow_finish.py` contient une première
+passe de finition exécutable : fond corail uni et encre sombre sur les
+sélections concernées, hero sobre avec action capsule, défi secondaire
+neutre, arcs décoratifs, transitions ciblées, suppression des pulsations
+décoratives permanentes, 12 occurrences d'icônes SVG inline (navigation,
+réglages, caméra, packs, confidentialité). Les noms accessibles sont
+conservés. Les pictogrammes dynamiques et autres emojis restent à auditer.
+
+Le script est commité, **pas appliqué à l'application**. Il refuse des
+sources dont les empreintes diffèrent de la baseline, prévisualise sans
+écrire par défaut, exige un checkout propre pour appliquer, contrôle le
+build initial, lance le vrai build puis build:check et restaure les cinq
+fichiers concernés si une exception survient. Ne pas contourner le garde-fou
+si l'agent local a modifié ces sources ; réconcilier les différences.
+
+    python tools/prepare_ahi_flow_finish.py
+    python tools/prepare_ahi_flow_finish.py --apply
+
+Vérifications réellement effectuées : compilation Python 3.13.5, parsing XML
+des 12 fragments SVG du dictionnaire, test de hash Git et des ancres uniques,
+calcul des contrastes. Le blob publié correspond au script contrôlé.
+L'application, la reconstruction et les navigateurs n'ont pas été exécutés :
+le clone GitHub échoue dans cet environnement (DNS indisponible). Les cinq
+Skills locaux n'ont pas été exécutés ici. D05/D21/D22 restent ouverts tant
+que le correctif n'est pas appliqué, ajusté et validé. Après application,
+relancer tests statiques/unitaires, audit-a11y, captures v2 sur les profils
+Ahi clair/sombre et autres palettes, navigation/clavier, reduced motion,
+forced colors, mesure de surface corail, puis matrice complète. Vérifier
+les règles d'animation et les tests existants avant de modifier les délais.
+Ne pas confondre une revue du code avec une recette sur appareil.

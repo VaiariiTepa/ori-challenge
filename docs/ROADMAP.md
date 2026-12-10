@@ -56,7 +56,7 @@ Ne pas confondre direction retenue et réalisation effective.
 | AHF-1 | Tokens, composants arrondis, navigation, thèmes et mouvement accessible | Implémenté, validé localement (build, 58 suites / 1 537 assertions, 8 scénarios navigateur) |
 | AHF-2 | Accueil, trois modes, caméra, calibration, direct et récupération | Implémenté partiellement : accueil, configurations, calibration (affichage), compte à rebours, direct ; D05/D21 reportés |
 | AHF-3 | Résultats, progression, historique, réglages, fenêtres et partage | Implémenté partiellement : résultat, progression, historique, réglages, packs ; sprite SVG non fait |
-| AHF-4 | Revues croisées finales, tests, mesures de friction et paquet vérifié | En cours : garde-fou des captures v2 intégré ; exécution navigateur, D05/D21/D22, revues finales, terrain et paquet à faire |
+| AHF-4 | Revues croisées finales, tests, mesures de friction et paquet vérifié | En cours : garde-fou des captures v2 intégré ; exécution navigateur, D05/D21/D22 (correctif exécutable préparé, application et recette à faire), revues finales, terrain et paquet à faire |
 
 Coordonner ces lots avec L8/L9/L10 ; préserver les preuves L5/L6/L7 et
 les contrats techniques. L11 demeure nécessaire pour la validation humaine

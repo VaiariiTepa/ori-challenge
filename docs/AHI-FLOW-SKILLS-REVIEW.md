@@ -207,3 +207,7 @@ pas une preuve de couverture v2. Les 18 cas de fixtures sont intégrés ;
 le producteur et les captures réelles restent à tester sur checkout complet.
 Cette relecture ne constitue pas une nouvelle exécution des cinq Skills.
 D05, D21 et D22 restent ouverts.
+
+### Finition D05/D21/D22 — correctif prêt à appliquer
+
+Voir STATUS.md et tools/prepare_ahi_flow_finish.py. Correctif exécutable non appliqué, contrôles statiques partiels seulement. La mesure de contraste montre un défaut réel des couples de couleurs Ahi. Aucun nouveau passage des cinq Skills ni validation graphique indépendante. Les décisions restent ouvertes jusqu'à application et recette.
