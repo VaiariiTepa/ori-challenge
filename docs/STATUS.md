@@ -347,3 +347,29 @@ runner attribué, comme le blocage de compte historiquement documenté.
 Ce n'est pas un échec du code ; aucun PASS distant n'est revendiqué et
 la facturation n'a pas été touchée. Lots suivants : L8 diagnostic
 exportable, L9 concurrence multi-onglets, L10 profilage.
+
+## Refonte Ahi Flow — 9 décembre 2026 (AHF-0 à AHF-3, partielle)
+
+Environnement : Windows, Node 24.12.0, npm 11.6.2, Python 3.12.10,
+Playwright 1.62.0. Base de référence : `81e2f26` (worktree séparé pour la
+baseline). Aucune modification de moteur, de mesure, de stockage ou de format
+d'export.
+
+| Contrôle | Résultat |
+|---|---|
+| `npm run build` / `build:check` | Exit 0 — 8 CSS bundlés |
+| `npm run lint:modules` | Exit 0 — 43 modules |
+| `npm run test:unit` | Exit 0 — 58 suites, 1 537 assertions, 0 échec |
+| `python tests/audit-css.py` | Exit 0 — 313 classes, 33 keyframes, 0 morte, 0 non définie |
+| `python tests/audit-a11y.py` (statique) | 6/6 OK, dont A5b étendu aux 5 palettes |
+| `python tests/_run_browser_ci.py` (socle) | 8 PASS, 0 FAIL, 0 SKIP |
+| `npm run test:py:static` | 2 SKIP connus (cas symlink Windows non élevé) |
+
+Preuves : baseline `output/ahi-flow/before/` (hors Git, 8 profils, 0 erreur) et
+captures après dans `output/ahi-flow/after/`. Outil de captures versionné :
+`tools/capture_ahi_flow.py` (données et caméra synthétiques).
+
+Limites : la revue Impeccable n'était pas terminée ; les transitions
+(`transition: all`, blur animé, `width` animé) et la proportion chromatique de
+l'accueil sont reportées ; aucune mesure de friction sur participants ni
+validation sur appareil réel ; la CI distante reste à constater.

@@ -7,7 +7,7 @@
 import { state, MODES } from './state.js';
 import { FUN_METRIC_VERSION } from './measurement-version.js';
 import { router } from './router.js';
-import { getSettings, getRecord, getHistory, getName, defaultMetricKey, metricKeyOf, requestPersistentStorage } from './storage.js';
+import { getSettings, saveSettings, getRecord, getHistory, getName, defaultMetricKey, metricKeyOf, requestPersistentStorage } from './storage.js';
 import { initChallenge, renderConfig, setChallengeConfig } from './challenge.js';
 import { initRythme, renderRythmeConfig, setRythmeConfig } from './rythme.js';
 import { initFun, renderFunConfig, setFunConfig } from './fun.js';
@@ -252,8 +252,12 @@ function bindActions() {
           openHistory(origin);
           break;
         }
+        case 'nav-dance':
+          // Destination « Danser » : retour à l'accueil.
+          goToHome();
+          break;
         case 'nav-magic':
-          // Ouvre le sélecteur de pack d'effets (Mode Magique)
+          // Ouvre le sélecteur de pack d'effets (Mode Magique).
           openPackSheet();
           break;
         case 'nav-back':
@@ -272,10 +276,44 @@ function goToHome() {
   router.show('home', { transition: 'forward' });
 }
 
+/* ---------- Ahi Flow : direction par défaut des nouveaux profils ---------- */
+
+/** Vrai si le profil n'a encore aucune donnée ni réglage enregistré. */
+function isFreshProfile() {
+  try {
+    return !localStorage.getItem('ori-settings')
+      && !localStorage.getItem('faarapu-history')
+      && !localStorage.getItem('faarapu-calibration')
+      && !localStorage.getItem('ori-name');
+  } catch { return false; }
+}
+
+/** Nouveaux profils uniquement : Ahi Flow devient la palette explicite.
+    Les profils existants conservent la leur (aucune préférence écrasée). */
+function applyAhiFlowDefaults() {
+  if (!isFreshProfile()) return;
+  const next = saveSettings({ palette: 'ahi' });
+  document.documentElement.dataset.palette = 'ahi';
+  applySettingsEffects(next);
+}
+
+/** Le passeport (XP, niveau) vit dans Progression : l'accueil garde l'action
+    dominante. Les identifiants sont conservés, seul le conteneur change. */
+function relocatePassport() {
+  const passport = document.getElementById('home-passport');
+  const note = document.querySelector('#screen-home .home-practice-note');
+  const host = document.querySelector('#screen-stats .stats-scroll');
+  if (!host) return;
+  if (passport) host.insertBefore(passport, host.firstChild);
+  if (note) host.insertBefore(note, passport ? passport.nextSibling : host.firstChild);
+}
+
 function init() {
   const s = getSettings();
   document.documentElement.dataset.theme = s.darkMode === false ? 'light' : 'dark';
   applySettingsEffects(s);
+  applyAhiFlowDefaults();
+  relocatePassport();
 
   // Déverrouille l'AudioContext au premier geste utilisateur (impératif iOS) :
   // le premier appel audio arrive après le countdown (hors geste), sans unlock

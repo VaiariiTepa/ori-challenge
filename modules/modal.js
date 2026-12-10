@@ -76,6 +76,17 @@ function onKeyDown(event) {
   }
 }
 
+/** Rend l'écran actif inerte pendant qu'une modale est ouverte (le focus ne
+ *  peut plus fuir vers l'arrière-plan). Jamais si la modale vit dans l'écran. */
+function setBackgroundInert(root, value) {
+  // Garde-fou : les tests unitaires exécutent ce module avec un DOM minimal.
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+  const screen = document.querySelector('.screen.active');
+  if (!screen || (root && screen.contains(root))) return;
+  if (value) screen.setAttribute('inert', '');
+  else screen.removeAttribute('inert');
+}
+
 function openModal(root, { initialFocus = null, onEscape = null } = {}) {
   if (!root) return;
   const index = stack.findIndex((entry) => entry.root === root);
@@ -91,6 +102,7 @@ function openModal(root, { initialFocus = null, onEscape = null } = {}) {
     }
     if (stack.length === 0) window.addEventListener('keydown', onKeyDown, true);
     stack.push({ root, previous, onEscape });
+    setBackgroundInert(root, true);
   }
   focusInitial(root, initialFocus);
 }
@@ -106,7 +118,10 @@ function closeModal(root, { restore = true } = {}) {
     const above = stack[index];
     if (above && (!above.previous || root.contains?.(above.previous))) above.previous = entry.previous;
   }
-  if (stack.length === 0) window.removeEventListener('keydown', onKeyDown, true);
+  if (stack.length === 0) {
+    window.removeEventListener('keydown', onKeyDown, true);
+    setBackgroundInert(null, false);
+  }
   if (!wasTop || !restore) return;
   if (canRestoreFocus(entry.previous)) {
     entry.previous.focus({ preventScroll: true });

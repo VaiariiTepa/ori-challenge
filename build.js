@@ -46,7 +46,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 // fragment SVG inline, donc la concaténation est sûre).
 const CSS_ORDER = [
   'design-system.css', 'components.css', 'screens.css', 'animations.css',
-  'feature2.css', 'feature5.css', 'feature6.css'
+  'feature2.css', 'feature5.css', 'feature6.css', 'ahi-flow.css'
 ];
 
 // Assets racine précachés (hors CSS/modules/vendor, découverts séparément).

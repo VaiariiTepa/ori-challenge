@@ -142,6 +142,7 @@
           <span class="home-streak-icon" aria-hidden="true">🌺</span>
           <span class="home-streak-text" id="home-streak-count">0 j</span>
         </div>
+        <button class="btn-icon" data-action="nav-magic" aria-label="Packs d'effets du Mode Magique">✨</button>
         <button class="btn-icon" data-action="settings" aria-label="Réglages">⚙️</button>
       </div>
     </header>
@@ -181,7 +182,7 @@
         <button class="home-start" data-action="start" aria-label="Danser maintenant, ouvrir la configuration Fa'arapu">
           <span class="home-start-kicker">Ton moment de danse</span>
           <span class="home-start-title">Danser maintenant <span aria-hidden="true">→</span></span>
-          <span class="home-start-note">15 secondes pour commencer, à ton rythme.</span>
+          <span class="home-start-note">Un Sprint de 15 secondes pour commencer, à ton rythme.</span>
         </button>
         <button class="daily-challenge" data-action="daily">
           <div class="daily-header-row">
@@ -209,17 +210,17 @@
 
     <nav class="home-footer glass-spectral-anim" aria-label="Navigation">
       <span class="glass-shimmer" aria-hidden="true"></span>
-      <button class="nav-item" data-action="nav-stats" aria-label="Stats">
-        <span class="nav-icon">📊</span>
-        <span>Stats</span>
+      <button class="nav-item is-current" data-action="nav-dance" aria-label="Danser" aria-current="page">
+        <span class="nav-icon" aria-hidden="true">🔥</span>
+        <span>Danser</span>
+      </button>
+      <button class="nav-item" data-action="nav-stats" aria-label="Progression">
+        <span class="nav-icon" aria-hidden="true">📊</span>
+        <span>Progression</span>
       </button>
       <button class="nav-item" data-action="nav-history" aria-label="Historique">
-        <span class="nav-icon">🕘</span>
+        <span class="nav-icon" aria-hidden="true">🕘</span>
         <span>Historique</span>
-      </button>
-      <button class="nav-item" data-action="nav-magic" aria-label="Magique">
-        <span class="nav-icon">✨</span>
-        <span>Magique</span>
       </button>
     </nav>
   </section>
@@ -257,6 +258,14 @@
           <span class="config-row-sub">Effets visuels pendant le run</span>
         </div>
         <button class="toggle" id="config-magic" role="switch" aria-checked="false" aria-label="Mode Magique"></button>
+      </div>
+
+      <div class="config-row">
+        <div class="config-row-text">
+          <span class="config-row-title">Packs d'effets</span>
+          <span class="config-row-sub">Style des particules du Mode Magique</span>
+        </div>
+        <button class="btn-secondary" data-pack-open aria-label="Choisir le pack d'effets">Choisir</button>
       </div>
     </div>
 
@@ -377,7 +386,8 @@
 
   <!-- ==================== COUNTDOWN ==================== -->
   <section id="screen-countdown" class="screen" hidden inert aria-hidden="true">
-    <div class="countdown-num" id="countdown-num">3</div>
+    <div class="countdown-num" id="countdown-num" role="timer" aria-live="assertive" aria-atomic="true">3</div>
+    <button class="btn-secondary countdown-cancel" id="countdown-cancel" data-action="nav-back">Annuler</button>
   </section>
 
   <!-- ==================== RUN ==================== -->
@@ -435,8 +445,10 @@
       </div>
 
       <div class="result-replay hidden" id="result-replay">
-        <video id="replay-video" playsinline muted loop></video>
-        <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+        <div class="result-replay-frame">
+          <video id="replay-video" playsinline muted loop></video>
+          <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+        </div>
         <div class="replay-speeds" id="replay-speeds" role="group" aria-label="Vitesse du ralenti">
           <button class="speed-pill is-active" data-speed="1" aria-pressed="true">1.0x</button>
           <button class="speed-pill" data-speed="0.5" aria-pressed="false">0.5x Ralenti 🎬</button>
@@ -471,7 +483,7 @@
     <header class="config-header">
       <button class="btn-icon" id="stats-back" aria-label="Retour">←</button>
       <div class="config-title-wrap">
-        <h2 class="config-title">Stats</h2>
+        <h2 class="config-title">Progression</h2>
         <span class="config-record">Ta progression</span>
       </div>
     </header>
@@ -673,6 +685,10 @@
           <button type="button" class="palette-swatch" data-palette="fetia" role="radio" aria-checked="false" tabindex="-1">
             <span class="swatch-dot" style="--dot:#8B5CF6" aria-hidden="true"></span>
             <span class="palette-swatch-name">Fetia</span>
+          </button>
+          <button type="button" class="palette-swatch" data-palette="ahi" role="radio" aria-checked="false" tabindex="-1">
+            <span class="swatch-dot" style="--dot:#EA603D" aria-hidden="true"></span>
+            <span class="palette-swatch-name">Ahi Flow</span>
           </button>
         </div>
       </div>

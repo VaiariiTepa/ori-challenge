@@ -32,6 +32,11 @@ function triggerTiareCelebration() {
   const host = $('#screen-result');
   if (!host) return;
 
+  // Réduction des animations : aucune pétale (le score reste affiché).
+  const reduce = document.documentElement.dataset.motion === 'reduced'
+    || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (reduce) return;
+
   const container = document.createElement('div');
   container.className = 'tiare-celebration';
   host.appendChild(container);

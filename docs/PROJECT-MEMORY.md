@@ -140,6 +140,19 @@ design cohérent (AHF-0 à AHF-4). Respecter L6 déjà intégré et les
 contrats de mesure, données, confidentialité et accessibilité.
 Le choix de direction ne vaut ni preuve de tests ni accord de déploiement.
 
+**Réalisation du 9 décembre 2026 (AHF-0 à AHF-3, partielle)** : baseline capturée
+sur `81e2f26` dans un worktree séparé (8 profils, 0 erreur) ; quatre revues
+indépendantes reçues (Taste, UI/UX Pro Max, Frontend Design, Emil Kowalski),
+arbitrages consignés dans [AHI-FLOW-SKILLS-REVIEW.md](AHI-FLOW-SKILLS-REVIEW.md).
+Implémentation : couche `styles/ahi-flow.css` (tokens, rayons, surfaces pleines,
+palette additive `ahi`, mouvement), navigation à trois destinations, compte à
+rebours annoncé et annulable, inertie des modales, replay accessible, focus
+visible. Décisions structurantes : Ahi Flow est une **cinquième palette** (les
+quatre existantes et leurs identifiants stockés sont intacts) et le **matériau**
+(plus de blur, plus de reflet animé) est migré pour toutes les palettes.
+La revue Impeccable, les courbes de transition, la proportion chromatique et les
+mesures de friction restent à faire (AHF-4).
+
 ## Comment maintenir cette mémoire
 
 À chaque reprise, vérifier HEAD, PR et commits concurrents ; marquer ce qui est

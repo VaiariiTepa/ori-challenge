@@ -49,12 +49,18 @@ def main():
         page.click('[data-action="settings"]')
         page.wait_for_selector('#screen-settings.active')
 
+        # La pastille cochée dépend du profil (hibiscus historique, Ahi Flow pour
+        # un profil neuf) : on vérifie le passage à la pastille SUIVANTE, pas un nom.
+        before = page.evaluate("() => document.querySelector('.palette-swatch[aria-checked=\"true\"]')?.dataset.palette")
         page.locator('.palette-swatch[aria-checked="true"]').focus()
         page.keyboard.press('ArrowRight')
-        check('Palette radios support arrow keys and focus', page.evaluate("""() => {
+        check('Palette radios support arrow keys and focus', page.evaluate("""(before) => {
+          const all = [...document.querySelectorAll('.palette-swatch')];
+          const i = all.findIndex((b) => b.dataset.palette === before);
+          const expected = all[(i + 1) % all.length]?.dataset.palette;
           const chosen = document.querySelector('.palette-swatch[aria-checked="true"]');
-          return chosen?.dataset.palette === 'moana' && chosen === document.activeElement;
-        }"""))
+          return chosen?.dataset.palette === expected && chosen === document.activeElement;
+        }""", before))
 
         haptics = page.evaluate("""async () => {
           const storage = await import('./modules/storage.js');

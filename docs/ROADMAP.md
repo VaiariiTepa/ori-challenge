@@ -52,10 +52,10 @@ Ne pas confondre direction retenue et réalisation effective.
 
 | Lot | Travail | État |
 |---|---|---|
-| AHF-0 | Baseline des parcours et confrontation indépendante des cinq Skills locaux ; arbitrage documenté | À faire |
-| AHF-1 | Tokens, composants arrondis, navigation, thèmes et mouvement accessible | À faire |
-| AHF-2 | Accueil, trois modes, caméra, calibration, direct et récupération | À faire |
-| AHF-3 | Résultats, progression, historique, réglages, fenêtres et partage | À faire |
+| AHF-0 | Baseline des parcours et confrontation indépendante des cinq Skills locaux ; arbitrage documenté | Implémenté : baseline 8 profils sur `81e2f26`, quatre revues reçues sur cinq, matrice dans [AHI-FLOW-SKILLS-REVIEW.md](AHI-FLOW-SKILLS-REVIEW.md) ; revue Impeccable en cours |
+| AHF-1 | Tokens, composants arrondis, navigation, thèmes et mouvement accessible | Implémenté, validé localement (build, 58 suites / 1 537 assertions, 8 scénarios navigateur) |
+| AHF-2 | Accueil, trois modes, caméra, calibration, direct et récupération | Implémenté partiellement : accueil, configurations, calibration (affichage), compte à rebours, direct ; D05/D21 reportés |
+| AHF-3 | Résultats, progression, historique, réglages, fenêtres et partage | Implémenté partiellement : résultat, progression, historique, réglages, packs ; sprite SVG non fait |
 | AHF-4 | Revues croisées finales, tests, mesures de friction et paquet vérifié | À faire |
 
 Coordonner ces lots avec L8/L9/L10 ; préserver les preuves L5/L6/L7 et

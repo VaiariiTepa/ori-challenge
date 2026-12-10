@@ -69,8 +69,9 @@ def main():
         check('enregistrement replay désactivable', page.evaluate("JSON.parse(localStorage.getItem('ori-settings')).recordReplay === false"))
 
         # --- Palettes (2026-08-16) : sélecteur visible hors panneau avancé ---
-        check('sélecteur de palette présent (4 pastilles)',
-              page.locator('.palette-swatch').count() == 4)
+        check('sélecteur de palette présent (5 pastilles, dont Ahi Flow)',
+              page.locator('.palette-swatch').count() == 5
+              and page.locator('.palette-swatch[data-palette="ahi"]').count() == 1)
         check('hibiscus actif par défaut',
               page.locator('.palette-swatch[data-palette="hibiscus"]').get_attribute('aria-checked') == 'true')
         page.click('.palette-swatch[data-palette="fetia"]')

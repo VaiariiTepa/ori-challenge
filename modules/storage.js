@@ -759,7 +759,7 @@ const DEFAULT_SETTINGS = {
 
 // Valeurs admises pour poseModel — toute autre valeur retombe sur 'lite'.
 const KNOWN_POSE_MODELS = ['lite', 'full'];
-const KNOWN_PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
+const KNOWN_PALETTES = ['hibiscus', 'moana', 'afi', 'fetia', 'ahi'];
 const MAGIC_PACK_RE = /^[a-z0-9_-]{1,32}$/i;
 const VOLUME_KEYS = ['musicVolume', 'effectsVolume'];
 

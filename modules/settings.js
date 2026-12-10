@@ -32,7 +32,7 @@ const $ = (s) => document.querySelector(s);
 /* Palettes de couleurs (2026-08-16) — cf. design-system.css [data-palette].
    Hibiscus = défaut. L'identifiant sert de clé de stockage ET d'attribut
    data-palette sur <html>. */
-const PALETTES = ['hibiscus', 'moana', 'afi', 'fetia'];
+const PALETTES = ['hibiscus', 'moana', 'afi', 'fetia', 'ahi'];
 
 // Même valeur générée depuis package.json pour le splash et les réglages.
 const VERSION = globalThis.document?.querySelector?.('meta[name="application-version"]')?.content || 'inconnue';

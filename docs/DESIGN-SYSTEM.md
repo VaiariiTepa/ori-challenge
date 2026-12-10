@@ -5,6 +5,26 @@
 
 ---
 
+## 0. AHI FLOW — direction active (9 décembre 2026)
+
+Cette direction **prévaut** sur les choix esthétiques décrits ci-dessous. Elle est
+implémentée par la couche `styles/ahi-flow.css`, chargée après les feuilles
+historiques. Distinction cible / implémentation / preuves :
+
+| Niveau | Contenu |
+|---|---|
+| **Cible** | [AHI-FLOW-UI-UX.md](AHI-FLOW-UI-UX.md) — palette volcan/corail/or/nacre, rayons inspirés d'iOS, surfaces pleines, mouvement intentionnel, trois destinations. |
+| **Implémentation** | Tokens `--af-*` (rayons, espacements, mouvement, ombres), palette additive `[data-palette="ahi"]` (sombre et clair), `--primary-ink`, `--af-focus-ring`, `--glass-blur: none` pour toutes les palettes, boutons capsules, cartes pleines, feuilles et dialogues arrondis, ordre de la calibration, HUD du direct, cadre de replay. Les quatre palettes existantes, leurs identifiants stockés et le mode clair sont conservés. |
+| **Preuves** | `audit-a11y.py` A5b étendu aux 5 palettes (6/6), `audit-css.py` (0 classe morte), 58 suites / 1 537 assertions, 8 scénarios navigateur, captures avant/après dans `output/ahi-flow/` (hors Git). |
+
+Ce que la direction change dans le document ci-dessous : le style « Liquid Glass »
+(§1.1) n'est plus l'orientation par défaut — les surfaces pleines le remplacent ;
+le relief « tapa gravé » (§8.1) est neutralisé par les boutons Ahi Flow ; les
+palettes (§8.2) restent, avec une cinquième entrée `ahi`. Les contrats techniques
+(contraste, focus, reduced-motion, safe areas) restent valides.
+
+---
+
 ## 1. FONDATIONS VISUELLES
 
 ### 1.1 Style : Liquid Glass
