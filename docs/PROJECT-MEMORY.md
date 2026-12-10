@@ -153,6 +153,12 @@ quatre existantes et leurs identifiants stockés sont intacts) et le **matériau
 La revue Impeccable, les courbes de transition, la proportion chromatique et les
 mesures de friction restent à faire (AHF-4).
 
+**Recette AHF-4 :** correction du banc de captures (schéma v2 et vérificateur
+autonome). Voir STATUS.md pour les commandes et les limites. Ne pas traiter
+les anciens rapports v1, qui pouvaient masquer des erreurs, comme une
+nouvelle recette complète. Exécution du producteur, D05/D21/D22 et autres
+critères de sortie restent ouverts.
+
 ## Comment maintenir cette mémoire
 
 À chaque reprise, vérifier HEAD, PR et commits concurrents ; marquer ce qui est

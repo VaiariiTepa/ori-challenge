@@ -196,3 +196,14 @@ du référentiel de qualité (`reference/craft-floor.md`).
   autorisé, avant AHF-4.
 - Aucune mesure de friction sur participants : le protocole du §9 reste à mener.
 - Aucune validation sur appareil réel ; WebKit headless n'est pas Safari.
+
+## 6. Relecture du banc de captures après le push 34b7f7a
+
+Le banc de captures est renforcé : erreurs de Session remontées, échecs de
+patch et profil inconnu signalés, états observés avant/après, feuille départ
+capturée depuis Challenge, vérification autonome de l'intégrité. Voir
+STATUS.md. Les traces historiques v1 sont conservées mais ne constituent
+pas une preuve de couverture v2. Les 18 cas de fixtures sont intégrés ;
+le producteur et les captures réelles restent à tester sur checkout complet.
+Cette relecture ne constitue pas une nouvelle exécution des cinq Skills.
+D05, D21 et D22 restent ouverts.

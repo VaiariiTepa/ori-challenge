@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Captures Ahi Flow avant/après — 13 écrans, fenêtres et états clés.
+"""Captures Ahi Flow avant/après — parcours synthétiques et fenêtres clés.
 
 Données synthétiques uniquement : historique fictif, calibration injectée,
 landmarks MediaPipe simulés par le même seam que tests/test-fun-rythme-e2e.py
@@ -8,9 +8,10 @@ fictive. Aucune vidéo ni donnée privée : sortie dans output/ (ignoré Git).
 
 Usage :
   python tools/capture_ahi_flow.py --tag before
-  python tools/capture_ahi_flow.py --tag after --profiles 390x844:dark
+  python tools/capture_ahi_flow.py --tag after --profiles 390x844-dark-ahi
 """
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -22,6 +23,7 @@ sys.path.insert(0, str(ROOT / 'tests'))
 
 from _browser_support import launch_chromium, serve_app  # noqa: E402
 from playwright.sync_api import sync_playwright  # noqa: E402
+from verify_ahi_flow_capture import selected_profiles, validate  # noqa: E402
 
 FAKE_CAMERA = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
 
@@ -110,6 +112,18 @@ def active_screen(page):
     }""")
 
 
+def dialog_ids(page):
+    return page.evaluate("""() => [...document.querySelectorAll('[role=dialog]')]
+      .filter(el => {
+        const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+        return !el.closest('[hidden], [aria-hidden="true"], .hidden')
+          && (!el.classList.contains('sheet') || el.classList.contains('open'))
+          && s.visibility !== 'hidden' && s.display !== 'none'
+          && r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0
+          && r.top < innerHeight && r.left < innerWidth;
+      }).map(el => el.id || el.closest('[id]')?.id || 'unknown').sort()""")
+
+
 def wait_screen(page, expected, timeout_ms=15000):
     deadline = time.time() + timeout_ms / 1000
     while time.time() < deadline:
@@ -133,7 +147,7 @@ def wait_score(page, timeout_ms=25000):
 class Session:
     def __init__(self, page, out, prefix, report):
         self.page, self.out, self.prefix, self.report = page, out, prefix, report
-        self.errors = []
+        self.errors = report['errors']
 
     def shot(self, name, wait=350):
         page = self.page
@@ -142,14 +156,24 @@ class Session:
         # Mesure AVANT la capture : l'écran peut changer pendant la prise.
         screen = active_screen(page)
         metrics = page.evaluate(METRICS_JS)
+        dialogs = dialog_ids(page)
+        onb_step = page.locator('#onb-count').text_content() if name.startswith('16-onboarding-') else None
+        positive_score = False
+        if name == '09b-run-scoring':
+            positive_score = page.evaluate("""() => parseInt(document.querySelector('#run-score')?.textContent, 10) > 0""")
+        digest = None
         try:
             page.screenshot(path=str(path))
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
             ok = True
         except Exception as exc:
             ok = False
             self.errors.append(f'screenshot {name}: {exc}')
         self.report['shots'].append({'name': name, 'file': path.name, 'ok': ok,
-                                     'screen': screen, 'metrics': metrics})
+                                     'screen': screen, 'screenAfter': active_screen(page),
+                                     'metrics': metrics, 'dialogIds': dialogs,
+                                     'dialogIdsAfter': dialog_ids(page), 'onbStep': onb_step,
+                                     'positiveScore': positive_score, 'sha256': digest})
         return ok
 
     def home(self):
@@ -189,6 +213,14 @@ def full_flow(session):
             page = s.page
             page.wait_for_timeout(700)
             s.shot(name)
+            if name == '03-config-challenge' and s.click('#config-cta'):
+                try:
+                    page.wait_for_selector('#launch-sheet.open', timeout=8000)
+                    s.shot('17-launch-sheet')
+                    page.keyboard.press('Escape')
+                    page.wait_for_selector('#launch-sheet.open', state='detached')
+                except Exception as exc:
+                    s.errors.append(f'launch-sheet: {exc}')
             if name == '13-history':
                 try:
                     page.wait_for_selector('.history-item', timeout=5000)
@@ -207,20 +239,19 @@ def full_flow(session):
     if not s.click('#fun-cta'):
         return
     s.page.wait_for_timeout(500)
-    if s.page.locator('#launch-sheet').is_visible():
-        s.shot('17-launch-sheet')
-        s.click('#launch-direct')
     if wait_screen(s.page, 'countdown', 15000):
         s.shot('08-countdown', wait=250)
     if wait_screen(s.page, 'run', 30000):
         s.shot('09-run', wait=1200)
         if s.click('#magic-packs'):
+            s.page.wait_for_selector('#pack-sheet.open', timeout=8000)
             s.page.wait_for_timeout(500)
             s.shot('10-packs')
             s.page.keyboard.press('Escape')
             s.page.wait_for_timeout(300)
-        wait_score(s.page)
-        s.shot('09b-run-scoring', wait=400)
+        if not wait_score(s.page):
+            s.errors.append('positive run score not observed')
+        s.shot('09b-run-scoring', wait=0)
         s.click('#run-stop')
         if wait_screen(s.page, 'result', 15000):
             s.shot('11-result', wait=900)
@@ -255,8 +286,12 @@ def onboarding_flow(session):
         except Exception as exc:
             s.errors.append(f'goto: {exc}')
             s.page.wait_for_timeout(1000)
-    s.page.wait_for_timeout(1200)
-    if s.page.locator('#onboarding-overlay').is_visible():
+    try:
+        s.page.wait_for_selector('#onboarding-overlay.open', timeout=12000)
+    except Exception as exc:
+        s.errors.append(f'onboarding: {exc}')
+        return
+    if s.page.locator('#onboarding-overlay.open').is_visible():
         s.shot('16-onboarding-1')
         for step in ('2', '3'):
             if s.click('#onb-next'):
@@ -287,22 +322,31 @@ def main():
     parser.add_argument('--out', default=str(ROOT / 'output' / 'ahi-flow'))
     args = parser.parse_args()
 
+    try:
+        names = selected_profiles(args.profiles)
+    except ValueError as exc:
+        parser.error(str(exc))
+    by_name = {profile['name']: profile for profile in PROFILES}
+    profiles = [by_name[name] for name in names]
+    sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
+                         text=True, check=True).stdout.strip()
+    dirty = bool(subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT,
+                                capture_output=True, text=True, check=True).stdout.strip())
     out = Path(args.out) / args.tag
     out.mkdir(parents=True, exist_ok=True)
-    profiles = PROFILES
-    if args.profiles:
-        wanted = {p.strip() for p in args.profiles.split(',') if p.strip()}
-        profiles = [p for p in PROFILES if p['name'] in wanted]
-
-    sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    report = {'tag': args.tag, 'sha': sha, 'python': sys.version.split()[0], 'profiles': []}
+    MODES_SRC.clear()
+    PATCH_FAILED.clear()
+    report = {'schemaVersion': 2, 'tag': args.tag, 'sha': sha, 'dirty': dirty,
+              'python': sys.version.split()[0], 'requestedProfiles': list(names),
+              'patchErrors': ['Capture not finished'], 'profiles': []}
+    (out / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
 
     with serve_app('/') as base, sync_playwright() as p:
         browser = launch_chromium(p, args=FAKE_CAMERA)
         for prof in profiles:
             entry = {'name': prof['name'], 'shots': [], 'errors': [], 'base': base}
             report['profiles'].append(entry)
-            ctx = browser.new_context(viewport={'width': prof['w'], 'height': prof['h']})
+            ctx = browser.new_context(viewport={'width': prof['w'], 'height': prof['h']}, service_workers='block')
             page = ctx.new_page()
             page.set_default_timeout(15000)
             page.on('pageerror', lambda e, entry=entry: entry['errors'].append(f'pageerror: {e}'))
@@ -321,7 +365,7 @@ def main():
             if prof['flow'] == 'full':
                 for kind, fn, onb, cal in (('calibration', calibration_flow, True, False),
                                            ('onboarding', onboarding_flow, False, True)):
-                    ctx2 = browser.new_context(viewport={'width': prof['w'], 'height': prof['h']})
+                    ctx2 = browser.new_context(viewport={'width': prof['w'], 'height': prof['h']}, service_workers='block')
                     page2 = ctx2.new_page()
                     page2.set_default_timeout(15000)
                     page2.add_init_script(seed_js(prof['theme'], onb, cal, prof['palette']))
@@ -329,6 +373,9 @@ def main():
                     page2.route('**/modules/modes.js', modes_handler)
                     sub = {'name': f"{prof['name']}-{kind}", 'shots': [], 'errors': [], 'base': base}
                     report['profiles'].append(sub)
+                    page2.on('pageerror', lambda e, entry=sub: entry['errors'].append(f'pageerror: {e}'))
+                    page2.on('console', lambda m, entry=sub: entry['errors'].append(f'console: {m.text}')
+                             if m.type == 'error' else None)
                     try:
                         fn(Session(page2, out, prof['name'], sub))
                     except Exception as exc:
@@ -339,18 +386,33 @@ def main():
                   flush=True)
         browser.close()
 
+    report['patchErrors'] = list(PATCH_FAILED) or ([] if MODES_SRC else ['modes.js not intercepted'])
+    end_sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True,
+                             text=True, check=True).stdout.strip()
+    report['dirty'] = dirty or bool(subprocess.run(['git', 'status', '--porcelain'], cwd=ROOT,
+                                                   capture_output=True, text=True, check=True).stdout.strip())
+    if end_sha != sha:
+        report['patchErrors'].append('Git HEAD changed during capture')
     (out / 'report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f"[capture] rapport : {out / 'report.json'}")
-    return 0
+    errors = validate(report, out, names)
+    for error in errors:
+        print(f'[capture] FAIL: {error}', file=sys.stderr)
+    print(f'[capture] {len(errors)} verification issue(s); synthetic capture plan only.')
+    return 1 if errors else 0
 
 
 def modes_handler(route):
     url = route.request.url
     if url not in MODES_SRC:
         resp = route.fetch()
+        if not resp.ok:
+            PATCH_FAILED.append(f'modes.js HTTP {resp.status}')
+            route.fulfill(response=resp)
+            return
         body = resp.text()
         for old, new in PATCHES:
-            if old in body:
+            if body.count(old) == 1:
                 body = body.replace(old, new, 1)
             else:
                 PATCH_FAILED.append(old[:60])

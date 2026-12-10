@@ -373,3 +373,51 @@ Limites : la revue Impeccable n'était pas terminée ; les transitions
 (`transition: all`, blur animé, `width` animé) et la proportion chromatique de
 l'accueil sont reportées ; aucune mesure de friction sur participants ni
 validation sur appareil réel ; la CI distante reste à constater.
+
+## Recette Ahi Flow — fiabilisation du banc de captures (9 décembre 2026)
+
+Relecture distante au commit `34b7f7a` : l'ancien outil
+`tools/capture_ahi_flow.py` terminait toujours à 0, ne remontait pas les
+erreurs de clic de `Session` dans le rapport, ignorait les échecs des
+seams de simulation et pouvait attribuer une capture à un autre écran.
+La feuille de départ était recherchée dans Fun, alors que le parcours
+Challenge l'ouvre (cf. `tests/test-modal-flows.py`). Aucun nouveau défaut
+du moteur n'est démontré par ces constats sur le banc.
+
+Corrections de l'outillage uniquement : rapport v2, profils demandés et SHA,
+état de l'arbre, captures avant/après l'état observé, empreintes SHA-256,
+vérification des fenêtres, progression du tutoriel, score positif,
+sélection explicite des profils et retour non nul si recette incomplète.
+Capture de la feuille de départ déplacée dans le parcours Challenge.
+Les service workers sont bloqués **dans le banc synthétique seulement**
+pour empêcher le cache de contourner les interceptions de modules ;
+les tests PWA et hors ligne existants restent indépendants et obligatoires.
+Le vérificateur autonome est `tools/verify_ahi_flow_capture.py`.
+
+Les 18 tests de fixtures du vérificateur avaient été rapportés PASS lors
+de la tentative précédente. Les deux blobs correspondants ont été
+retrouvés et réutilisés sans modification ; leur intégration au producteur
+de captures reste à exécuter sur le poste. Aucun nouveau lancement de la
+suite navigateur, aucune reconstruction du paquet ou des artefacts ici.
+Les PNG historiques et les rapports v1 restent des traces, non une
+nouvelle validation v2. Les captures privées ne doivent pas être committées.
+
+Prochaine exécution locale (checkout complet propre, build et ressources réelles) :
+
+    npm run build:check
+    python tests/test-ahi-flow-capture.py
+    python tools/capture_ahi_flow.py --tag after-v2
+    python tools/verify_ahi_flow_capture.py output/ahi-flow/after-v2/report.json --expected-commit <SHA_COMPLET> --require-clean
+
+Pour une itération ciblée, fournir la même liste `--profiles` aux deux
+commandes ; un sous-ensemble n'est pas la matrice complète. Le PASS
+du vérificateur signifie couverture du plan synthétique, concordance des
+états et intégrité des fichiers (en-tête PNG et empreinte, pas inspection
+des pixels). Il ne certifie pas la présence d'un splash autonome, toutes
+les variantes de fenêtres, la conformité WCAG, la qualité graphique,
+la fiabilité de MediaPipe ni la friction humaine.
+
+AHF-4 reste ouvert. Traiter D05 (transitions), D21 (corail) et D22
+(iconographie SVG), compléter la matrice des 13 écrans et de leurs
+variantes, les revues des Skills, puis refaire le paquet et les six
+scénarios cross-browser. Aucune modification d'un fichier servi par la PWA.
