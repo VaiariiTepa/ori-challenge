@@ -47,9 +47,11 @@ console.log('Test records typés metricType (§9.1 — critère 10)');
   assert('rythme → clé durée:count',
     metricKeyOf({ mode: 'rythme', duration: 30000 }) === 'rythme:30000:count');
   assert('défauts : sprint 15s standard count',
-    defaultMetricKey('challenge') === 'challenge:sprint:15000:standard:count');
-  assert('défaut fun 30s', defaultMetricKey('fun') === 'fun:30000:points');
-  assert('défaut rythme 30s', defaultMetricKey('rythme') === 'rythme:30000:count');
+    defaultMetricKey('challenge') === 'challenge:sprint:15000:standard:count:v2');
+  assert('défaut fun 30s v2', defaultMetricKey('fun') === 'fun:30000:points:v2');
+  assert('fun v2 isolé du même score historique v1',
+    metricKeyOf({ mode: 'fun', duration: 60000, metricVersion: 2 }) === 'fun:60000:points:v2');
+  assert('défaut rythme 30s', defaultMetricKey('rythme') === 'rythme:30000:count:v2');
 }
 
 /* --- 2. Aucune comparaison 15 s vs 60 s (le cœur du critère) --- */

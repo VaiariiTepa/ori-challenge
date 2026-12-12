@@ -13,14 +13,16 @@ Pourquoi headless navigateur (pas Node) :
       synthétique DÉTERMINISTE (hanches 3 Hz, mains mobiles, nez fixe) ;
     - requestVideoFrameCallback est stubé → la boucle run est pilotée frame par
       frame aux timestamps exacts du FPS choisi (une seule frame à la fois) ;
-    - Date.now() est avancé en lockstep avec le temps de trajectoire → les
-      fenêtres de scoreEvent (3 s / 30 s) sont déterministes ;
+    - Date.now() ET performance.now() avancent avec le temps de trajectoire →
+      les échantillons, le départ, le timer et les fenêtres de score utilisent
+      la même horloge (aucune portion rejetée selon la durée du démarrage) ;
     - Math.random = constante → spawn de défi déterministe.
 
-Le 1er run (avant correction du gate) doit montrer l'ÉCART : le gate
-`t - lastMovementT > 150` est quantifié par la grille de frames (~200 ms à
-15 fps vs ~150 ms à 60 fps) → score 15 fps < score 60 fps. Après correction
-(gate par créneaux de trajectoire de 150 ms), l'écart doit tomber à ~0 %.
+Les créneaux de 150 ms bornent le nombre d'événements. Les types de mouvement
+sont stabilisés sur 500 ms : un sommet d'oscillation ne doit pas fabriquer
+une alternance « bassin / combiné » et un bonus de riff selon le FPS.
+Le seuil reste à 1 % sur cette trajectoire déterministe ; il ne prétend pas
+garantir cette précision pour toutes les danses ou fréquences de caméra.
 
 Usage : python tests/test-fun-fps-e2e.py   (exit 0 = score FPS-indépendant)
 Caméra : Chromium --use-fake-device-for-media-stream (flux synthétique).
@@ -31,6 +33,7 @@ import time
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 from playwright._impl._errors import TimeoutError as PWTimeout
 
@@ -70,13 +73,14 @@ window.__oriFakeDetect = (t) => {
 };
 '''
 
-# Stubs d'horloge : VFC piloté + Date.now en lockstep + Math.random constant.
+# Horloges du même run : rVFC, performance.now et Date.now en lockstep.
 CLOCK_JS = r'''
 window.__oriVfcQueue = [];
 window.__oriT = 0;
 const __realNow = Date.now.bind(Date);
 window.__oriBase = __realNow();
 Date.now = () => window.__oriBase + window.__oriT;
+Object.defineProperty(performance, 'now', { value: () => window.__oriT });
 Math.random = () => 0.01;               // défi déterministe (force 1er à 2 s)
 HTMLVideoElement.prototype.requestVideoFrameCallback = function (cb) {
   window.__oriVfcQueue.push(cb);
@@ -86,12 +90,17 @@ HTMLVideoElement.prototype.cancelVideoFrameCallback = function () {};
 window.__oriDrive = (fps, seconds) => {
   const n = Math.round(seconds * fps);
   const dt = 1000 / fps;
-  for (let i = 1; i <= n; i++) {
+  let frames = 0;
+  // Pose initiale identique à t=0, puis exactement `seconds` de mouvement.
+  // La première pose établit la base de vitesse : elle ne rapporte rien.
+  for (let i = 0; i <= n; i++) {
     window.__oriT = i * dt;             // temps de trajectoire = temps Date.now
     const cb = window.__oriVfcQueue.shift();
-    if (cb) cb(window.__oriT);          // tickFun(t) réel, puis re-enregistre
+    if (!cb) throw new Error('Boucle Fun interrompue avant la fin de la trajectoire');
+    cb(window.__oriT);                 // tickFun(t) réel, puis re-enregistre
+    frames++;
   }
-  return window.__oriVfcQueue.length;   // 1 callback encore en attente (loop)
+  return { frames, pending: window.__oriVfcQueue.length, now: performance.now() };
 };
 '''
 
@@ -173,7 +182,7 @@ def run_fun_score(browser, fps):
       localStorage.setItem('ori-onboarding', 'true');
       localStorage.setItem('ori-camera-intro-seen', '1');
       localStorage.setItem('faarapu-calibration',
-        JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+        JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }));
       localStorage.setItem('faarapu-history', JSON.stringify([]));
       localStorage.setItem('ori-settings',
         JSON.stringify({ sound: true, haptics: true, loopVideo: false,
@@ -196,7 +205,9 @@ def run_fun_score(browser, fps):
         ok_run = wait_screen(page, 'run', 30000)
         if not (ok_cd and ok_run):
             return None, f'cd={ok_cd} run={ok_run}'
-        page.evaluate('window.__oriDrive(%d, %d)' % (fps, TRAJ_SECONDS))
+        driven = page.evaluate('window.__oriDrive(%d, %d)' % (fps, TRAJ_SECONDS))
+        if driven != {'frames': fps * TRAJ_SECONDS + 1, 'pending': 1, 'now': TRAJ_SECONDS * 1000}:
+            return None, f'horloge ou boucle incohérente : {driven}'
         click_robust(page, '#run-stop')
         if not wait_screen(page, 'result', 12000):
             return None, 'résultat non atteint après stop'
@@ -207,7 +218,9 @@ def run_fun_score(browser, fps):
         fun = next((x for x in sessions if x.get('mode') == 'fun'), None)
         if not fun:
             return None, 'session fun absente de l’historique'
-        return fun.get('pointsFun'), f'pointsFun={fun.get("pointsFun")}'
+        if fun.get('elapsedDuration') != TRAJ_SECONDS * 1000 or fun.get('completed') is not False:
+            return None, f'durée active incorrecte : {fun.get("elapsedDuration")}, completed={fun.get("completed")}'
+        return fun.get('pointsFun'), f'pointsFun={fun.get("pointsFun")}, durée active={fun.get("elapsedDuration")}ms'
     finally:
         ctx.close()
 
@@ -224,7 +237,7 @@ def step(name, ok, detail=''):
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
+        browser = launch_chromium(p, args=FAKE_CAMERA)
 
         # ---------- Une session Fun par FPS, même trajectoire, contexte neuf ----------
         scores = {}

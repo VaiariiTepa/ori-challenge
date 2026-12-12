@@ -17,7 +17,7 @@ import {
   video, getCameraState, currentVisibleView, estimateLightLevel
 } from './video.js';
 import { scheduler } from './pose-scheduler.js';
-import { backendState, counter } from './modes.js';
+import { backendState, counter, poseAgeMs } from './modes.js';
 
 const REFRESH_MS = 400; // 2,5 Hz : lisible à l'œil, coût négligeable
 
@@ -61,6 +61,7 @@ export function debugSnapshot() {
   const view = currentVisibleView();
   const light = estimateLightLevel(view);
   const thermal = scheduler.getThermalState();
+  const age = poseAgeMs();
   const netPx = view ? 224 * (view.y1 - view.y0) : 0;
 
   return {
@@ -84,7 +85,9 @@ export function debugSnapshot() {
     lightLow: Boolean(light && light.mean < 35),
     backend: backendState,
     infer: `${thermal.avgInferenceMs} ms (p50/p95 ${scheduler.durationPercentiles().p50.toFixed(0)}/${scheduler.durationPercentiles().p95.toFixed(0)})`,
-    hz: `${thermal.targetHz} Hz${thermal.throttled ? ' (bridé)' : ''}`,
+    hz: `${scheduler.inferFps(performance.now()).toFixed(1)} Hz mesurés / cible ${thermal.targetHz}${thermal.throttled ? ' (bridé)' : ''}`,
+    poseAge: Number.isFinite(age) ? `${Math.round(age)} ms` : 'aucune pose',
+    poseStale: age > 250,
     rejets: scheduler.rejectedSamples,
     // P1-2 : rejets du compteur fa'arapu (Counter.push) — distingue « le
     // passage était trop petit » (amplitude) de « venu trop tôt » (intervalle).
@@ -116,6 +119,7 @@ function render() {
     ['lumière', s.light, s.lightLow],
     ['backend', `${s.backend} · ${s.hz}`],
     ['inférence', s.infer],
+    ['âge de pose', s.poseAge, s.poseStale],
     ['rejets', String(s.rejets)],
     ['compteur', `${s.compteur} tours · rejets amp ${s.rejetsCompteur.amplitude} / intervalle ${s.rejetsCompteur.interval}`],
     ['caps', `zoom:${s.canZoom ? 'o' : 'n'} exposition:${s.canExposure ? 'o' : 'n'}`]

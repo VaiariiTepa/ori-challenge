@@ -6,6 +6,7 @@
    au système magique. Accessible depuis les Réglages et le run.
    ============================================================ */
 
+import { triggerHaptic } from './haptics.js';
 import { getSettings, saveSettings } from './storage.js';
 import { magic, PACKS } from './magic.js';
 import { showToast } from './toast.js';
@@ -76,10 +77,7 @@ function playPackChime(packId) {
 
 /** Retour haptique tactile */
 function triggerHaptics() {
-  if (getSettings().haptics === false) return;
-  if (typeof navigator !== 'undefined' && navigator.vibrate) {
-    navigator.vibrate([12, 35, 18]);
-  }
+  triggerHaptic([12, 35, 18]);
 }
 
 /** Explosion d'émojis thématique s'envolant depuis le bouton cliqué vers le haut */

@@ -32,6 +32,8 @@ console.log('Test LOT D — logique pure des sessions');
   const base = { mode: 'challenge', tempo: 'sprint', duration: 15000, metric: 'count', date: '2026-10-29T08:00:00Z' };
   const done = (h) => L.isDailyDone(h, { todayKey: today, target, dayKeyOf });
   assert('Sprint 15 s ≥ cible aujourd’hui → réussi', done([{ ...base, score: 31 }]));
+  assert('Sprint 15 s terminé explicitement → réussi', done([{ ...base, score: 31, completed: true, elapsedDuration: 15000 }]));
+  assert('tentative écourtée malgré la cible atteinte → non réussi', !done([{ ...base, score: 31, completed: false, elapsedDuration: 9000 }]));
   assert('score sous la cible → non réussi', !done([{ ...base, score: 29 }]));
   assert('autre jour → non réussi', !done([{ ...base, score: 40, date: '2026-10-28T08:00:00Z' }]));
   assert('mode Fun (points) → ne valide pas', !done([{ ...base, mode: 'fun', score: 500 }]));

@@ -1,5 +1,7 @@
 # Runbook d'Exécution Chirurgical — 'Ori Challenge (Spécial Agent Flash)
 
+> **Archive datée.** Ce document décrit une revue antérieure. Pour les défauts ouverts, les correctifs actuels et les tests réellement exécutés, lire [STATUS.md](STATUS.md). Les mentions de clôture ci-dessous restent limitées à leur date et à leur périmètre.
+
 Ce document est conçu comme un **guide d'exécution déterministe, étape par étape**, permettant à un agent **Gemini Flash** d'appliquer l'intégralité des correctifs issus de l'audit du 23/10/2026 **sans aucune régression** sur les suites de tests unitaires, statiques et E2E Playwright.
 
 ---

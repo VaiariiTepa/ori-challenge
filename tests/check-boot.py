@@ -7,6 +7,7 @@ import os
 import sys
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 # URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
@@ -19,7 +20,7 @@ def active_screen(page):
     }''')
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = launch_chromium(p)
     page = browser.new_page(viewport={'width': 390, 'height': 844})
     # Onboarding marqué comme terminé → le splash enchaîne directement sur home
     page.add_init_script("localStorage.setItem('ori-onboarding', 'true')")

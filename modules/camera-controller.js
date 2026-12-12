@@ -11,18 +11,12 @@ import {
 } from './video.js';
 import { openModal, closeModal } from './modal.js';
 import { getSettings, getCalibration } from './storage.js';
+import { calibrationGuideSteps, calibrationGuideNote } from './cal-constants.js';
 
 const INTRO_KEY = 'ori-camera-intro-seen';
 const CAMERA_PREFERENCE_KEY = 'ori-camera-preference';
 const DEFAULT_CAMERA_PREFERENCE = 'auto';
 let introPromise = null;
-
-const CALIBRATION_STEPS = [
-  'Ajuste ta distance pour que tout ton corps (pieds et tête) remplisse le cadre — sans distance fixe, fie-toi au guidage.',
-  'Mets-toi face à une lumière régulière, sans contre-jour.',
-  'Garde tout le corps dans le cadre et laisse un peu de marge.',
-  'Fais 3 fa’arapu naturels, amples et réguliers.'
-];
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -144,12 +138,15 @@ function showCameraIntro() {
 
 function renderCalibrationGuide() {
   const list = $('#cal-guide-list');
-  if (!list || list.childElementCount) return;
-  for (const step of CALIBRATION_STEPS) {
-    const li = document.createElement('li');
-    li.textContent = step;
-    list.appendChild(li);
+  if (list && !list.childElementCount) {
+    for (const step of calibrationGuideSteps()) {
+      const li = document.createElement('li');
+      li.textContent = step;
+      list.appendChild(li);
+    }
   }
+  const note = $('#cal-guide-note');
+  if (note && !note.textContent) note.textContent = calibrationGuideNote();
 }
 
 function setEngineStatus(status, detail = '') {
@@ -232,9 +229,10 @@ async function resumeCameraAfterInterruption({ reopenIfMissing = false } = {}) {
   if (!video.srcObject) return reopenIfMissing ? reopen() : false;
   const track = video.srcObject.getVideoTracks?.()[0];
   if (track?.readyState === 'ended') return reopen();
+  if (track?.muted) return false;
   try {
     const play = video.play();
-    if (play?.catch) await play.catch(() => {});
+    if (play?.then) await play;
   } catch { return false; }
   return true;
 }

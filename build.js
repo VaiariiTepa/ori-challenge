@@ -46,7 +46,7 @@ const ROOT = dirname(fileURLToPath(import.meta.url));
 // fragment SVG inline, donc la concaténation est sûre).
 const CSS_ORDER = [
   'design-system.css', 'components.css', 'screens.css', 'animations.css',
-  'feature2.css', 'feature5.css', 'feature6.css'
+  'feature2.css', 'feature5.css', 'feature6.css', 'ahi-flow.css'
 ];
 
 // Assets racine précachés (hors CSS/modules/vendor, découverts séparément).
@@ -151,7 +151,7 @@ function moduleFiles(root) {
 function listHashedFiles(root) {
   const files = [];
   for (const css of CSS_ORDER) files.push(`styles/${css}`);
-  files.push('manifest.json', 'sw.template.js', 'index.template.html');
+  files.push('manifest.json', 'favicon.ico', 'sw.template.js', 'index.template.html');
   for (const f of moduleFiles(root)) files.push(`modules/${f}`);
   // MediaPipe vendored : le contenu des binaires fait partie de l'empreinte
   // (un bump vendor = nouvelle version de cache automatique).

@@ -24,6 +24,57 @@ let sessionActive = false;
 let updateWaitingForSession = false;
 let updateButtonBound = false;
 let deferredApplyTimer = null;
+let offlineModel = 'lite';
+let offlineStatusRequest = 0;
+
+/** Demande au SW ses caches réels, sans déduire l'offline du réglage mémorisé.
+ * Partagé avec le diagnostic L8 ; null si le SW ne répond pas. */
+async function queryOfflineStatus(worker = navigator.serviceWorker?.controller || registration?.active) {
+  let status = null;
+  if (worker?.postMessage && typeof MessageChannel !== 'undefined') {
+    status = await new Promise((resolve) => {
+      const channel = new MessageChannel();
+      const finish = (value) => {
+        clearTimeout(timer);
+        channel.port1.close();
+        channel.port2.close();
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(null), 2500);
+      channel.port1.onmessage = (event) => finish(event.data?.type === 'OFFLINE_STATUS' ? event.data : null);
+      try { worker.postMessage({ type: 'GET_OFFLINE_STATUS' }, [channel.port2]); }
+      catch { finish(null); }
+    });
+  }
+  return status;
+}
+
+async function refreshOfflineStatus(model = offlineModel) {
+  offlineModel = model === 'full' ? 'full' : 'lite';
+  const request = ++offlineStatusRequest;
+  const element = document.querySelector('#set-offline-status');
+  if (!element) return null;
+  element.dataset.ready = 'false';
+  element.textContent = 'Vérification de la disponibilité hors ligne…';
+  const worker = navigator.serviceWorker?.controller || registration?.active;
+  const status = await queryOfflineStatus(worker);
+  if (request !== offlineStatusRequest) return status;
+  element.dataset.ready = String(Boolean(status?.shellReady && (offlineModel !== 'full' || status.fullReady)));
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') {
+    element.textContent = 'Mode hors ligne indisponible dans ce contexte.';
+  } else if (!worker) {
+    element.textContent = 'Préparation hors ligne en cours. Garde l’application ouverte et connectée.';
+  } else if (!status || status.unavailable) {
+    element.textContent = 'Disponibilité hors ligne non vérifiée. Rouvre les réglages après la mise à jour.';
+  } else if (!status.shellReady) {
+    element.textContent = `Hors ligne incomplet : ${status.missingCount} fichier(s) nécessaire(s) absent(s). Reconnecte-toi et recharge l’application.`;
+  } else if (offlineModel === 'full' && !status.fullReady) {
+    element.textContent = 'Modèle Précis indisponible hors ligne. Lance une session en ligne pour le préparer, ou choisis Équilibré.';
+  } else {
+    element.textContent = `Interface et analyse ${offlineModel === 'full' ? 'Précis' : 'Équilibré'} prêtes hors ligne. Le navigateur peut libérer ce stockage.`;
+  }
+  return status;
+}
 
 // Applique la mise à jour : active le SW en attente (le reload suit sur
 // controllerchange) ou, si le nouveau SW contrôle déjà la page, recharge.
@@ -70,12 +121,19 @@ function registerSW() {
     const hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker.register('./sw.js').then((reg) => {
       registration = reg;
+      void refreshOfflineStatus();
+      navigator.serviceWorker.ready?.then(() => refreshOfflineStatus()).catch(() => {});
       if (reg.waiting) showUpdateAvailable();
       reg.addEventListener('updatefound', () => {
         const worker = reg.installing;
         if (!worker) return;
         worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+          // hadController : la page était déjà contrôlée au chargement, donc
+          // ce worker installé est une vraie mise à jour. Sans contrôleur
+          // initial, il s'agit de la première installation — WebKit peut
+          // signaler « installed » après la prise de contrôle, ce qui
+          // affichait une fausse bannière bloquant la navigation.
+          if (worker.state === 'installed' && hadController && navigator.serviceWorker.controller) {
             showUpdateAvailable();
           }
         });
@@ -86,6 +144,7 @@ function registerSW() {
     });
   });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
+    void refreshOfflineStatus();
     if (!reloadOnControllerChange) {
       reloadOnControllerChange = true;
       return;
@@ -98,6 +157,10 @@ function registerSW() {
     }
     window.location.reload();
   });
+  navigator.serviceWorker.addEventListener('message', (event) => {
+    if (event.data?.type === 'OFFLINE_STATUS_CHANGED') void refreshOfflineStatus();
+  });
+  window.addEventListener('online', () => { void refreshOfflineStatus(); });
 }
 
 function setPwaSessionActive(value) {
@@ -148,4 +211,4 @@ async function promptInstall() {
   return promptEvent.userChoice;
 }
 
-export { registerSW, listenInstallPrompt, canInstall, promptInstall, setPwaSessionActive };
+export { registerSW, listenInstallPrompt, canInstall, promptInstall, setPwaSessionActive, refreshOfflineStatus, queryOfflineStatus };

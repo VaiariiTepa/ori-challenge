@@ -5,7 +5,11 @@
    ============================================================ */
 
 import { router } from './router.js';
+import { COUNTING_METRIC_VERSION } from './measurement-version.js';
+import { renderChoicePills } from './ui-controls.js';
+import { formatScore, scoreUnit, renderChallengeConfig, renderChallengeOutcome, formatSessionDuration } from './vs-challenge.js';
 import { state } from './state.js';
+import { sampleTimestamp } from './motion-sample.js';
 import { getRecord, getCalibrationForCamera, saveCalibration, saveSession, updateSession, saveVideo, trimVideos, metricKeyOf, getSettings } from './storage.js';
 import { setSharedLm, getSharedLm, clearSharedLm } from './pose-share.js';
 import {
@@ -13,7 +17,7 @@ import {
 } from './result-effects.js';
 import {
   video, overlay, closeCamera, cameraError, estimateLightLevel, currentVisibleView,
-  startRec, pauseRec, resumeRec, paintRec, stopRec, releaseRecordingBlob,
+  startRec, paintRec, stopRec, releaseRecordingBlob,
   setLastLandmarks, drawSkeleton, drawGhostSkeleton, getCameraState
 } from './video.js';
 import { ghost } from './ghost.js';
@@ -40,9 +44,9 @@ import {
   stopRunLoop as coreStopRunLoop,
   startWatchdog, fpsFrom
 } from './session-core.js';
-import { CAL, RUN } from './cal-constants.js';
+import { CAL, RUN, CAL_STATUS, calibrationStartMessage } from './cal-constants.js';
 import {
-  finalizeSession, shareFeedback, epochFromPerf, createPartialBodyTracker, renderPartialBody
+  finalizeSession, shareFeedback, epochFromPerf, sessionTiming, createPartialBodyTracker, renderPartialBody
 } from './session-logic.js';
 
 /* ---------- État de session ---------- */
@@ -55,7 +59,6 @@ const session = {
   speed: 'standard',
   magic: false,
   startAt: 0,          // MOD-18 : horloge monotone (performance.now)
-  heldAt: null,        // MOD-13 : début du gel pendant la confirmation d'abandon
   raf: null,
   vfc: null,
   fpsWindow: [],
@@ -86,6 +89,12 @@ function setStatus(msg, isErr = false) {
   // P2.2 — Hystérésis 600 ms sur les messages de guidage pour éviter le
   // clignotement quand la pose hésite à la limite du cadre. Les messages
   // d'erreur sont affichés immédiatement.
+  // Même message de guidage déjà affiché : ne pas réécrire le texte
+  // (aria-live ne doit pas répéter la même annonce à chaque frame).
+  if (!isErr && el.textContent === msg) {
+    $('#cal-retry')?.classList.toggle('hidden', !(isErr || retryPinned));
+    return;
+  }
   const now = performance.now();
   if (!isErr && lastGuidanceMsg === msg && now - lastGuidanceAt < GUIDANCE_HYSTERESIS_MS) return;
   if (!isErr && lastGuidanceMsg !== msg) {
@@ -121,7 +130,8 @@ function currentRunKey() {
     tempo: session.tempo,
     duration: session.duration,
     speed: session.speed,
-    metric: tempos[session.tempo].metric
+    metric: tempos[session.tempo].metric,
+    metricVersion: COUNTING_METRIC_VERSION
   });
 }
 
@@ -142,71 +152,57 @@ function resetLaunchButtons() {
   }
 }
 
-/** Rendu d'une rangée de pills sélectionnables (UI-08 : aria-pressed). */
-function renderPills(wrap, items, isSelected, onPick) {
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  for (const item of items) {
-    const selected = isSelected(item.value);
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pill' + (selected ? ' selected' : '');
-    b.setAttribute('aria-pressed', String(selected));
-    b.textContent = item.label;
-    b.dataset.value = item.value;
-    b.addEventListener('click', () => onPick(item.value));
-    wrap.appendChild(b);
-  }
-}
-
 function renderConfig() {
   resetLaunchButtons();
   // §9.1 : le record affiché est celui de la CONFIG COURANTE (tempo + durée +
   // vitesse + métrique) — jamais le max de configs incompatibles.
   const rec = getRecord(MODE, currentRunKey());
-  $('#config-record').textContent = rec > 0 ? `Record : ${rec}` : 'Pas encore de record';
+  const metric = tempos[session.tempo].metric;
+  $('#config-record').textContent = rec > 0
+    ? `Record : ${formatScore(rec, metric)} ${scoreUnit(metric)} · mesure v${COUNTING_METRIC_VERSION}`
+    : `Pas encore de record · ${scoreUnit(metric)} · mesure v${COUNTING_METRIC_VERSION}`;
   renderTempoPills();
   renderDurationPills();
   renderSpeedPills();
   renderMagicToggle();
+  renderChallengeConfig(MODE, renderConfig);
 }
 
 /** MOD-07 : impose une configuration (ex. défi du jour Sprint 15 s). */
 function setChallengeConfig({ tempo, duration, speed } = {}) {
   if (tempo && tempos[tempo]) session.tempo = tempo;
-  if (Number.isFinite(duration) && duration > 0) session.duration = duration;
+  if ([15000, 30000, 60000].includes(duration)) session.duration = duration;
   if (speed && speedProfiles[speed]) session.speed = speed;
 }
 
 function renderTempoPills() {
-  renderPills($('#config-tempo'),
+  renderChoicePills($('#config-tempo'),
     Object.keys(tempos).map((id) => ({ value: id, label: tempos[id].label })),
     (id) => session.tempo === id,
     (id) => {
       session.tempo = id;
       session.duration = tempos[id].dur;
-      renderTempoPills();
-      renderDurationPills();
+      renderConfig();
     });
 }
 
 function renderDurationPills() {
-  renderPills($('#config-duration'),
+  renderChoicePills($('#config-duration'),
     [15, 30, 60].map((d) => ({ value: d, label: `${d}s` })),
     (d) => session.duration === d * 1000,
     (d) => {
       session.duration = d * 1000;
-      renderDurationPills();
+      renderConfig();
     });
 }
 
 function renderSpeedPills() {
-  renderPills($('#config-speed'),
+  renderChoicePills($('#config-speed'),
     Object.keys(speedProfiles).map((id) => ({ value: id, label: speedProfiles[id].label })),
     (id) => session.speed === id,
     (id) => {
       session.speed = id;
-      renderSpeedPills();
+      renderConfig();
     });
 }
 
@@ -265,7 +261,6 @@ function abandonChallenge({ closeCam = true } = {}) {
   stopCalLoop();
   if (runRunning) void stopRec().catch(() => {});
   runRunning = false;
-  session.heldAt = null;
   stopRunLoop();
   calibrationPhase = null;
   retryPinned = false;
@@ -286,14 +281,16 @@ document.addEventListener('ori-visibility-resumed', (event) => {
   if (!isActiveMode()) return;
   const delta = Math.max(0, Number(event.detail?.delta) || 0);
   if (runRunning) {
-    if (session.heldAt !== null) return; // gelé par la confirmation : la reprise viendra de là
     session.startAt += delta;
     counter.shiftClock?.(delta); // MOD-09 (I1)
+    counter.resetTracking(); // trajet non observé pendant la pause
     coreStopRunLoop(session);
     startRunLoop();
   } else if (isCalibrating()) {
     calStart += delta;
     counter.shiftClock?.(delta);
+    counter.resetTracking(); // trajet non observé pendant la pause
+    resetCalibrationTracking(); // recadrage et immobilité à vérifier sur de nouvelles frames
     if (calibrationPhase === 'learning') {
       stopCalLoop();
       startCalLoop();
@@ -323,31 +320,6 @@ document.addEventListener('ori-analysis-error', () => {
     stopCalLoop();
     calibrationPhase = 'failed';
     setStatus('Analyse momentanément indisponible. Réessaie.', true);
-  }
-});
-// MOD-13 : la confirmation d'abandon gèle la session (timer, watchdog, enregistrement).
-document.addEventListener('ori-session-hold', (event) => {
-  if (!isActiveMode()) return;
-  if (event.detail?.held) {
-    if (runRunning && session.heldAt === null) {
-      session.heldAt = performance.now();
-      coreStopRunLoop(session, watchdogRef);
-      pauseRec();
-    } else if (router.current === 'countdown') {
-      countdownTok.value++;
-    }
-    return;
-  }
-  if (runRunning && session.heldAt !== null) {
-    const delta = Math.max(0, performance.now() - session.heldAt);
-    session.heldAt = null;
-    session.startAt += delta;
-    counter.shiftClock?.(delta);
-    resumeRec();
-    startRunWatchdog();
-    startRunLoop();
-  } else if (router.current === 'countdown') {
-    startCountdown();
   }
 });
 // MOD-03 : le CTA redevient actif à chaque retour sur l'écran de config.
@@ -387,7 +359,7 @@ function enterCalibration(replace = false) {
     }
     updateCalSkip();
     canHandsUpLaunch = hasValidCalibration();
-    setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+    setStatus(CAL_STATUS.wait);
     calStart = performance.now(); // P0-1 : même horloge que le tick caméra (rVFC)
     startCalLoop();
   });
@@ -525,7 +497,7 @@ function tickCalibration(t) {
     stillSince = null;
     calCenter = null;
     handSince = null;
-    setStatus('Recule un peu pour voir tout ton corps.');
+    setStatus(CAL_STATUS.framing);
     scheduleOverlayDraw();
     return;
   }
@@ -605,27 +577,27 @@ function tickCalibration(t) {
     stillSince = null;
     calCenter = null;
     handSince = null;
-    setStatus(!checks.pose ? 'Améliore la lumière et garde tout le corps visible.'
-      : !checks.frame ? 'Recule un peu pour garder pieds et épaules dans le cadre.'
-        : 'Place-toi davantage face à la caméra.');
+    setStatus(!checks.pose ? CAL_STATUS.framing
+      : !checks.frame ? CAL_STATUS.framing
+        : CAL_STATUS.angle);
     scheduleOverlayDraw();
     return;
   }
   if (!checks.light) {
-    setStatus('Lumière insuffisante ou contre-jour. Éclaire mieux ton visage.');
+    setStatus(CAL_STATUS.light);
     scheduleOverlayDraw();
     return;
   }
   // P1-4 : le sujet doit occuper assez de pixels pour une calibration fiable.
   checks.size = sig.bodyPx >= CAL_MIN_BODY_PX;
   if (!checks.size) {
-    setStatus('Rapproche-toi : ton corps est trop petit dans l’image pour une calibration fiable.');
+    setStatus(CAL_STATUS.tooSmall);
     scheduleOverlayDraw();
     return;
   }
   if (!bodyFramedStable) {
     // Tolérance : on ne bloque pas encore, on guide seulement.
-    setStatus('Recule-toi un peu pour voir les pieds et la tête.');
+    setStatus(CAL_STATUS.framing);
   }
 
   // Hands-Free Launch FPS-indépendant — MOD-05 : même garde que « cal-skip »
@@ -642,7 +614,7 @@ function tickCalibration(t) {
         startCountdown();
         return;
       }
-      setStatus('Calibration requise : fais d’abord 3 fa’arapu amples.');
+      setStatus(CAL_STATUS.handsUpNeedsCalibration);
     }
   } else {
     handSince = null;
@@ -651,7 +623,7 @@ function tickCalibration(t) {
   const handsHint = canHandsUpLaunch ? ' ou lève les 2 mains 🙌 pour lancer' : '';
   if (!calReady) {
     if (!checks.still) {
-      setStatus(`Reste immobile${handsHint}.`);
+      setStatus(`Reste immobile un instant${handsHint} : on prépare ton repère de mouvement.`);
       calReadySince = null;
       scheduleOverlayDraw();
       return;
@@ -661,7 +633,7 @@ function tickCalibration(t) {
     // MOD-01 : le délai de calibration ne court qu'une fois le cadrage valide
     // (l'installation devant la caméra ne consomme plus les 12 s).
     calStart = t;
-    setStatus(`Fais 3 fa’arapu amples${handsHint}.`);
+    setStatus(calibrationStartMessage(handsHint));
   }
   if (calReadySince === null) calReadySince = t;
   if (t - calReadySince < CAL.VALID_MS) {
@@ -673,7 +645,7 @@ function tickCalibration(t) {
     scheduleOverlayDraw();
     return;
   }
-  counter.push(t, signalA, signalB, visAvg, true);
+  counter.push(sampleTimestamp(res, t), signalA, signalB, visAvg, true);
 
   const n = counter.cycles.length;
   $('#cal-progress').textContent = `${Math.min(n, CAL.TARGET_CYCLES)}/${CAL.TARGET_CYCLES}`;
@@ -684,7 +656,7 @@ function tickCalibration(t) {
     const summary = summarizeCalibrationCycles(counter.cycles);
     if (!summary.ok) {
       calibrationPhase = 'failed';
-      setStatus('Mouvements trop irréguliers. Recommence plus lentement et plus amplement.', true);
+      setStatus(CAL_STATUS.irregular, true);
       const failTok = calSessionToken;
       setTimeout(() => {
         if (failTok === calSessionToken && router.current === 'calibration') enterCalibration(true);
@@ -696,7 +668,7 @@ function tickCalibration(t) {
     // §6.2 : calibration versionnée schemaVersion 2 (cameraKey + quality).
     saveCalibration(calibrationFromCounter(counter, getCameraState(), summary));
     session.calibrationOk = true;
-    setStatus('Calibration réussie ! Lancement…');
+    setStatus(CAL_STATUS.success);
     const okToken = calSessionToken;
     setTimeout(() => {
       if (okToken !== calSessionToken || router.current !== 'calibration') return; // session périmée
@@ -707,7 +679,7 @@ function tickCalibration(t) {
     // le délai et « Réessayer » reste visible pendant toute la nouvelle tentative.
     calibrationPhase = 'retrying';
     retryPinned = true;
-    setStatus('Aucun mouvement détecté. Répète les fa’arapu plus amples.', true);
+    setStatus(CAL_STATUS.noCycle, true);
     const reToken = calSessionToken;
     setTimeout(() => {
       if (reToken !== calSessionToken || router.current !== 'calibration' || calibrationPhase !== 'retrying') return;
@@ -715,7 +687,7 @@ function tickCalibration(t) {
       counter.reset();
       resetCalibrationTracking();
       calStart = performance.now(); // réarmé de nouveau quand le cadrage redevient valide
-      setStatus('Fais 3 fa’arapu naturels. On s’occupe du reste.');
+      setStatus(CAL_STATUS.wait);
       stopCalLoop();
       startCalLoop();
     }, CAL.NO_MOVE_RETRY_MS);
@@ -740,7 +712,7 @@ function startRunWatchdog() {
   startWatchdog({
     startAt: () => epochFromPerf(session.startAt),
     duration: () => session.duration,
-    isRunning: () => runRunning && session.heldAt === null,
+    isRunning: () => runRunning,
     onFinish: () => finishRun(),
     ref: watchdogRef
   });
@@ -752,10 +724,9 @@ function startRun() {
   const label = $('#run-label');
   if (label) label.textContent = "FA'ARAPU";
   calibrationPhase = null;
-  counter.reset();
-  counter.speed = session.speed;
   session.startAt = performance.now();
-  session.heldAt = null;
+  counter.reset(session.startAt);
+  counter.speed = session.speed;
   session.fpsWindow = [];
   partialBody.reset();
   renderPartialBody(false);
@@ -794,7 +765,7 @@ function setupMagicLive() {
 }
 
 function startRunLoop() {
-  coreStartRunLoop({ tick: tickRun, isRunning: () => runRunning && session.heldAt === null, handles: session });
+  coreStartRunLoop({ tick: tickRun, isRunning: () => runRunning, handles: session });
 }
 
 function stopRunLoop() {
@@ -815,8 +786,9 @@ function tickRun(t) {
     const sig = buildSignal(lm, res.worldLandmarks, currentVisibleView());
     visOk = Boolean(sig && sig.visMin >= RUN.MIN_VIS);
     // P1-06 : garde visibilité minimale en run sans interrompre le timer ni paintRec
-    if (visOk && !res.cached) {
-      const out = counter.push(t, sig.signalA, sig.signalB, sig.visAvg, false);
+    const sampleT = sampleTimestamp(res, t);
+    if (visOk && !res.cached && sampleT >= session.startAt && sampleT <= session.startAt + session.duration) {
+      const out = counter.push(sampleT, sig.signalA, sig.signalB, sig.visAvg, false);
       hit = out.hit;
       p2p = out.p2p;
     }
@@ -830,6 +802,7 @@ function tickRun(t) {
       magic.processLandmarks(lm);
     }
   }
+  if (!res?.cached && !visOk) counter.resetTracking();
   // MOD-11 : comptage suspendu (visibilité insuffisante) → indicateur visible.
   renderPartialBody(partialBody.update(nowPerf, visOk));
 
@@ -873,13 +846,13 @@ function finishRun({ interrupted = false } = {}) {
   if (runFinishing) return runFinishPromise;
   runFinishing = true;
   runRunning = false;
-  session.heldAt = null;
   resetLiveCombo();
   setVisibilityActive(false);
   stopRunLoop();
   partialBody.reset();
   renderPartialBody(false);
-  const m = counter.metrics(performance.now()); // P0-2 : même horloge que push() (rVFC)
+  const timing = sessionTiming(session.startAt, session.duration);
+  const m = counter.metrics(session.startAt + timing.elapsedDuration);
   const runKey = currentRunKey();
   // Record lu AVANT la sauvegarde (sinon le score se comparerait à lui-même).
   const recBefore = getRecord(MODE, runKey);
@@ -901,17 +874,19 @@ function finishRun({ interrupted = false } = {}) {
         mode: MODE,
         score,
         metric,
+        metricVersion: COUNTING_METRIC_VERSION,
         count: m.count,
         peak: m.peak,
         avg: m.avg,
         cadence: m.avg,
         reg: m.reg,
         duration: session.duration,
+        ...timing,
         date: new Date().toISOString(),
         tempo: session.tempo,
         speed: session.speed,
         metricKey: runKey,
-        recordBreak: score > 0 && score > recBefore,
+        recordBreak: timing.completed && score > 0 && score > recBefore,
         audioIncluded: false,
         blob
       };
@@ -927,11 +902,14 @@ function finishRun({ interrupted = false } = {}) {
       cadence: r.avg,
       regularity: r.reg,
       duration: r.duration,
+      elapsedDuration: r.elapsedDuration,
+      completed: r.completed,
       date: r.date,
       recordBreak: r.recordBreak,
       tempo: r.tempo,
       speed: r.speed,
       metric: r.metric,
+      metricVersion: r.metricVersion,
       metricKey: r.metricKey,
       audioIncluded: r.audioIncluded
     }),
@@ -977,6 +955,7 @@ function recoverFinish(r) {
 }
 
 function renderResult(r) {
+  renderChallengeOutcome(r);
   $('#result-score').textContent = '0';
   animateScore(r.score, r.metric === 'peak');
   renderArcadeRank(r);
@@ -988,7 +967,7 @@ function renderResult(r) {
   $('#result-cadence').textContent = `${r.avg.toFixed(1)} tours/s`;
   $('#result-regularite').textContent = `${Math.round(r.reg * 100)} %`;
   $('#result-mode').textContent = `Ori Challenge · ${tempos[r.tempo].label} · ${speedProfiles[r.speed]?.label ?? 'Standard'}`;
-  $('#result-tempo').textContent = `${Math.round(r.duration / 1000)}s`;
+  $('#result-tempo').textContent = formatSessionDuration(r);
   $('#result-audio').textContent = r.audioIncluded ? 'Inclus' : 'Vidéo seule';
 
   const wrap = $('#result-replay');

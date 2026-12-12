@@ -120,6 +120,7 @@ export function startCalLoop(tick, isActive, handles) {
   const use = typeof video.requestVideoFrameCallback==='function';
   const step = (t) => {
     if (handles.loopId !== loopId) return; // boucle remplacée ou arrêtée
+    if (isVisibilityPaused()) return; // reprise explicite relance la boucle
     tick(t);
     if (handles.loopId !== loopId) return; // relancée/arrêtée pendant le tick
     if (isActive()) {

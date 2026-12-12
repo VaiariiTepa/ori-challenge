@@ -7,6 +7,8 @@
    Étendu : tête, bassin, bras, mains, genoux, jambes (coude inclus).
    ============================================================ */
 
+import { hasTrackingGap } from './motion-sample.js';
+
 /* Joints suivis + seuils (unités normalisées/seconde, rapportées au torse).
    Un type est actif quand la SOMME des vélocités de ses joints dépasse le
    seuil. Les seuils sont calibrés pour laisser le bruit de pose (~0.1–0.2 u/s
@@ -32,7 +34,7 @@ export const MOVE_TYPES = {
 };
 
 function cloneLm(lm) {
-  return lm.map((p) => ({ x: p.x, y: p.y, visibility: p.visibility }));
+  return lm.map((p) => p ? ({ x: p.x, y: p.y, visibility: p.visibility }) : null);
 }
 
 /**
@@ -46,20 +48,25 @@ function cloneLm(lm) {
 export function detectMoveTypes(lm, torso, t, state) {
   const types = new Set();
   const speeds = new Map();
-  // Sentinelle null (pas 0) : un timestamp rVFC à 0 est légitime → ne pas
-  // retomber sur dt=1/240 au 2e tick (vitesse gonflée ~8×, faux type).
-  const dtMs = state.prevT !== null && state.prevT !== undefined ? (t - state.prevT) : 1;
-  const dt = Math.min(Math.max(dtMs / 1000, 1 / 240), 1 / 8); // borné 8–240 ms
+  if (!Array.isArray(lm) || !Number.isFinite(t) || !Number.isFinite(torso) || torso <= 0) {
+    state.prevLm = state.prevT = null;
+    return { types, speeds };
+  }
+  const previousT = state.prevT;
   state.prevT = t;
-  if (!state.prevLm || !torso) {
+  if (!state.prevLm || !Number.isFinite(previousT) || hasTrackingGap(previousT, t)) {
     state.prevLm = cloneLm(lm);
     return { types, speeds };
   }
+  // Une frame espacée de 200 ms représente 200 ms, jamais 125 ms. Les
+  // interruptions plus longues ont déjà réinitialisé la base ci-dessus.
+  const dt = Math.max((t - previousT) / 1000, 1 / 240);
 
   const vel = (i) => {
     const a = state.prevLm[i];
     const b = lm[i];
     if (!a || !b) return 0;
+    if (![a.x, a.y, b.x, b.y].every(Number.isFinite)) return 0;
     if ((a.visibility ?? 1) < 0.35 || (b.visibility ?? 1) < 0.35) return 0;
     const dist = Math.hypot(b.x - a.x, b.y - a.y) / torso;
     return dist / dt; // vitesse /s, indépendante du nombre de frames/s

@@ -20,8 +20,11 @@
 
 .config-title-wrap {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 /* Titre d'écran : balise <h2> (structure de titres) au rendu identique à
@@ -296,6 +299,7 @@
 }
 
 .cal-guide ol { margin: 6px 0 0 18px; padding: 0; color: var(--text-muted); }
+.cal-guide-note { margin: 6px 0 0; color: var(--text-muted); }
 .cal-guide li + li { margin-top: 2px; }
 
 /* --- COUNTDOWN --- */

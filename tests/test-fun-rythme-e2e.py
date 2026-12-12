@@ -29,6 +29,7 @@ import time
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 from playwright._impl._errors import TimeoutError as PWTimeout
 
@@ -167,7 +168,7 @@ def history_sessions(page):
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
+        browser = launch_chromium(p, args=FAKE_CAMERA)
         ctx = browser.new_context(viewport={'width': 390, 'height': 844})
         page = ctx.new_page()
         page.set_default_timeout(5000)
@@ -177,7 +178,7 @@ def run():
           localStorage.setItem('ori-onboarding', 'true');
           localStorage.setItem('ori-camera-intro-seen', '1');
           localStorage.setItem('faarapu-calibration',
-            JSON.stringify({ calAmp: 0.5, timestamp: Date.now() }));
+            JSON.stringify({ calAmp: 0.5, timestamp: Date.now(), signalVersion: 2 }));
           localStorage.setItem('faarapu-history', JSON.stringify([]));
           localStorage.setItem('ori-settings',
             JSON.stringify({ sound: true, haptics: true, loopVideo: false,

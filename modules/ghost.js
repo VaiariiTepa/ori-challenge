@@ -20,17 +20,22 @@ class GhostEngine {
   init(mode, metricKey, durationMs) {
     const s = getSettings();
     this.enabled = s.ghostMode !== false;
-    this.duration = durationMs || 15000;
+    this.duration = Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 15000;
     this.startAt = Date.now();
 
-    // P0-01 : la métrique peak est une cadence instantanée (tours/s), pas un cumul — ne pas diviser par la durée
+    // update() reçoit counter.count : les deux scores comparés doivent être
+    // des nombres de tours cumulés. Une cadence peak (avec ou sans :v2) et
+    // des points Fun n'ont pas cette unité : aucun fantôme pour ces clés.
     const effectiveKey = metricKey || defaultMetricKey(mode);
-    const rec = getRecord(mode, effectiveKey);
-    if (rec > 0) {
+    const isCount = (mode === 'challenge' || mode === 'rythme')
+      && typeof effectiveKey === 'string' && /:count(?::v[1-9]\d*)?$/.test(effectiveKey);
+    const rec = isCount ? getRecord(mode, effectiveKey) : 0;
+    if (Number.isFinite(rec) && rec > 0) {
       this.hasRecord = true;
       this.targetScore = rec;
-      const isPeak = effectiveKey?.endsWith(':peak');
-      this.targetCadence = isPeak ? Math.max(0.8, rec) : Math.max(0.8, rec / (this.duration / 1000));
+      // Aucun plancher visuel : 12 tours / 60 s donnent 0,2 tour/s, sinon
+      // le fantôme atteindrait artificiellement son record après 15 s.
+      this.targetCadence = rec / (this.duration / 1000);
     } else {
       // Première utilisation : pas encore de record → pas de fantôme (création du baseline)
       this.hasRecord = false;

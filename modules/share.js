@@ -10,6 +10,7 @@
 import { recording } from './video.js';
 import { getName } from './storage.js';
 import { exportFileName } from './stats.js';
+import { challengeFromResult, buildChallengeUrl, describeChallenge } from './vs-challenge.js';
 
 /* Palette Moana & Nacre (styles/design-system.css :root). Les canvas
    n'acceptent pas var() : valeurs recopiées, à garder synchronisées. */
@@ -151,10 +152,15 @@ function generateShareCard(result) {
 
   // 8. Cartes secondaires (Cadence, Régularité, Durée)
   const statsY = 1080;
-  const cards = [
+  const activeSeconds = Math.round((result.elapsedDuration ?? result.duration ?? 15000) / 100) / 10;
+  const cards = result.mode === 'fun' ? [
+    { label: 'DÉFIS RÉUSSIS', val: String(result.challengesWon ?? 0) },
+    { label: 'BOOST DU RUN', val: result.boostMultiplier == null ? '—' : `×${result.boostMultiplier}` },
+    { label: 'TEMPS ACTIF', val: `${activeSeconds}s` }
+  ] : [
     { label: 'CADENCE', val: `${(result.avg ?? 0).toFixed(1)} t/s` },
     { label: 'RÉGULARITÉ', val: `${Math.round((result.reg ?? 0) * 100)}%` },
-    { label: 'TEMPS', val: `${Math.round((result.duration ?? 15000) / 1000)}s` }
+    { label: 'TEMPS ACTIF', val: `${activeSeconds}s` }
   ];
 
   cards.forEach((c, idx) => {
@@ -177,11 +183,19 @@ function generateShareCard(result) {
   });
 
   // 9. Mention spéciale si record battu
-  if (result.recordBreak) {
+  if (result.completed === false) {
+    ctx.font = `800 36px ${FONT}`;
+    ctx.fillStyle = COLORS.warning;
+    ctx.fillText('SESSION ÉCOURTÉE', 540, 1340);
+  } else if (result.recordBreak) {
     ctx.font = `800 36px ${FONT}`;
     ctx.fillStyle = COLORS.accentText;
     ctx.fillText('🏆 NOUVEAU RECORD PERSONNEL !', 540, 1340);
   }
+
+  ctx.font = `500 28px ${FONT}`;
+  ctx.fillStyle = COLORS.muted;
+  ctx.fillText(`Mesure v${Number(result.metricVersion) || 1} · durée prévue ${Math.round((result.duration ?? 15000) / 1000)}s`, 540, 1420);
 
   // 10. Signature
   const name = Array.from(getName() || 'Danseur').slice(0, CARD_NAME_MAX).join('');
@@ -191,7 +205,7 @@ function generateShareCard(result) {
 
   ctx.font = `500 28px ${FONT}`;
   ctx.fillStyle = COLORS.muted;
-  ctx.fillText(`${fmtDate(result.date)} • Prêt pour le Heiva 🌴`, 540, 1705);
+  ctx.fillText(`${fmtDate(result.date)} • Mon repère de pratique`, 540, 1705);
 
   // Sticker bas de page
   ctx.fillStyle = 'rgba(209, 67, 34, 0.18)';
@@ -315,14 +329,13 @@ async function copyText(text) {
 
 /** Génère un lien de défi multijoueur asynchrone (URL VS) et le partage */
 async function shareVsChallenge(result) {
+  if (result.completed === false) return { ok: false, reason: 'incomplete-session' };
   const name = getName() || 'Un(e) danseur(se)';
-  const score = Math.round(result.score || 0);
-  const mode = result.mode || 'challenge';
-  const dur = Math.round((result.duration || 15000) / 1000);
-
+  const challenge = challengeFromResult(result, name);
+  if (!challenge) return { ok: false, reason: 'invalid-challenge' };
   const origin = window.location.origin + window.location.pathname;
-  const url = `${origin}?vs=${score}&mode=${mode}&name=${encodeURIComponent(name)}&dur=${dur}`;
-  const text = `🌺 ${name} te défie sur Fa'arapu ! Bats son record de ${score} fa'arapu en ${dur}s ! 🔥`;
+  const url = buildChallengeUrl(origin, challenge);
+  const text = `🌺 ${name} te propose un défi amical : ${describeChallenge(challenge)}. Score déclaré par l’expéditeur.`;
 
   if (navigator.share) {
     try {

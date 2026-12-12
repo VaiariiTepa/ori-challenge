@@ -2,6 +2,7 @@
 <html lang="fr" data-theme="dark" data-palette="hibiscus">
 <head>
   <meta charset="UTF-8">
+  <meta name="application-version" content="0.4.0">
   <!-- user-scalable=no supprimé : axe (meta-viewport, critical) + WCAG 1.4.4
        exigent le zoom 200 %. Le layout reste "viewport-fit=cover" (iPhone).
        interactive-widget=resizes-visual : le clavier virtuel ne réduit que le
@@ -89,6 +90,41 @@
   <link rel="stylesheet" href="styles/app.css">
 </head>
 <body>
+<svg class="af-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false" width="0" height="0">
+  <!-- Ahi Flow : icônes au trait 24×24 originales (D22). Couleur = currentColor. -->
+  <symbol id="af-i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="af-i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="af-i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l13-7.5L7 4.5Z" fill="currentColor"/></symbol>
+  <symbol id="af-i-fullscreen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="af-i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><circle cx="12" cy="13" r="4"/><path d="m8 6 1.5-2.5h5L16 6"/></symbol>
+  <symbol id="af-i-front" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><circle cx="12" cy="6" r="1" fill="currentColor"/><path d="M10 18h4"/></symbol>
+  <symbol id="af-i-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2 6 6 3-6 2-2 7-2-7-7-2 7-3 2-6Z"/></symbol>
+  <symbol id="af-i-versus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4l9 9M19 4l-9 9M7 15l-3 3 2 2 3-3M17 15l3 3-2 2-3-3"/></symbol>
+  <symbol id="af-i-share" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m-4.5 4.5L12 3l4.5 4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="af-i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></symbol>
+  <symbol id="af-i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+  <symbol id="af-i-install" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M12 7v7m-3-3 3 3 3-3"/></symbol>
+  <symbol id="af-i-trophy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0V4ZM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M10 17h4v4h-4z"/></symbol>
+  <symbol id="af-i-wave" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 11c2.5-3 4.5-3 7 0s4.5 3 7 0 4-3 6 0"/><path d="M2 17c2.5-3 4.5-3 7 0s4.5 3 7 0 4-3 6 0" opacity=".55"/></symbol>
+  <symbol id="af-i-mask" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v6a8 8 0 0 1-16 0V5Z"/><path d="M8 10h2M14 10h2M9 15c2 1.5 4 1.5 6 0"/></symbol>
+  <symbol id="af-i-pause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14" stroke-width="3"/></symbol>
+  <symbol id="af-i-person" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2"/><path d="M12 8v7m0 0-3 6m3-6 3 6M7 11h10"/></symbol>
+  <symbol id="af-i-angle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16M4 20 16 6M10.5 20a7 7 0 0 0-2.2-5"/></symbol>
+  <symbol id="af-i-frame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="af-i-light" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.4c.8.8 1 1.8 1 2.6h6c0-.8.2-1.8 1-2.6A6 6 0 0 0 12 3Z"/></symbol>
+  <symbol id="af-i-size" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5"/></symbol>
+  <symbol id="af-i-still" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M4 20c2.5-3 5.5-4 8-4s5.5 1 8 4M8 11l4 2 4-2M12 13v3"/></symbol>
+  <symbol id="af-i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3m0-14-3 3m-8 8-3 3"/></symbol>
+  <symbol id="af-i-flame" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c2 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-5 3-7 0 3 1 4 2 4 1-3 2-5 1-8Z"/></symbol>
+  <symbol id="af-i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V4m0 16h16M8 16v-5m4 5V7m4 9v-7m4 7V5"/></symbol>
+  <symbol id="af-i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="af-i-flip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9a8 8 0 0 1 14-3l3 3m0-5v5h-5M20 15a8 8 0 0 1-14 3l-3-3m0 5v-5h5"/></symbol>
+  <symbol id="af-i-palette" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 1-4 1 1 0 0 1 1-2h3c2 0 3-2 2-4a9 9 0 0 0-9-8Z"/><circle cx="7" cy="11" r=".8"/><circle cx="10" cy="7" r=".8"/><circle cx="15" cy="7" r=".8"/></symbol>
+  <symbol id="af-i-save" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v6h8V4M8 20v-6h8v6"/></symbol>
+  <symbol id="af-i-font" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M12 4v16M8 20h8"/></symbol>
+  <symbol id="af-i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+</svg>
+  <p class="camera-orientation-hint" role="status">Pour le cadrage caméra, place ton téléphone en portrait.</p>
 
   <!-- Affecte le filter de réfraction liquide (fond subtil, refonte iOS 26) -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -103,7 +139,7 @@
   </svg>
 
   <!-- ==================== SPLASH ==================== -->
-  <section id="screen-splash" class="screen active">
+  <section id="screen-splash" class="screen active" aria-hidden="false">
     <div class="splash-inner">
       <div class="splash-logo" aria-hidden="true">
         <svg viewBox="0 0 120 120" width="120" height="120">
@@ -124,11 +160,11 @@
       </div>
     </div>
     <!-- Fallback statique : main.js surcharge avec VERSION (source unique settings.js) -->
-    <div class="splash-version">v0.3.0</div>
+    <div class="splash-version">v0.4.0</div>
   </section>
 
   <!-- ==================== HOME ==================== -->
-  <section id="screen-home" class="screen">
+  <section id="screen-home" class="screen" hidden inert aria-hidden="true">
     <div class="home-refraction" aria-hidden="true"></div>
     <header class="home-header">
       <div class="home-brand">
@@ -140,7 +176,8 @@
           <span class="home-streak-icon" aria-hidden="true">🌺</span>
           <span class="home-streak-text" id="home-streak-count">0 j</span>
         </div>
-        <button class="btn-icon" data-action="settings" aria-label="Réglages">⚙️</button>
+        <button class="btn-icon" data-action="nav-magic" aria-label="Packs d'effets du Mode Magique"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-sparkle"/></svg></button>
+        <button class="btn-icon" data-action="settings" aria-label="Réglages"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-settings"/></svg></button>
       </div>
     </header>
 
@@ -149,7 +186,7 @@
       <div class="home-passport-card" id="home-passport">
         <div class="passport-avatar-wrap">
           <span class="passport-crown" id="passport-crown">🥉</span>
-          <span class="passport-rank-badge" id="passport-rank">Tāura (Initié)</span>
+          <span class="passport-rank-badge" id="passport-rank">Premiers pas</span>
         </div>
         <div class="passport-info">
           <div class="passport-level-row">
@@ -162,14 +199,16 @@
         </div>
       </div>
 
+      <p class="home-practice-note">XP et niveaux : des repères de pratique dans l’application, pas une évaluation de la technique du ’ori.</p>
+
       <!-- Bannière Défi VS reçu (si URL avec ?vs=...) -->
       <div class="home-vs-banner hidden" id="home-vs-banner">
-        <div class="vs-banner-icon">⚔️</div>
+        <div class="vs-banner-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-versus"/></svg></div>
         <div class="vs-banner-content">
           <span class="vs-banner-title" id="vs-banner-title">Défi reçu !</span>
           <span class="vs-banner-sub" id="vs-banner-sub">Bats son record</span>
         </div>
-        <button class="btn-primary vs-banner-btn" id="vs-banner-accept">Relever ⚔️</button>
+        <button class="btn-primary vs-banner-btn" id="vs-banner-accept"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-versus"/></svg><span>Relever</span></button>
       </div>
 
       <!-- Zone Hero : Défi du jour & Recommandation -->
@@ -177,11 +216,11 @@
         <button class="home-start" data-action="start" aria-label="Danser maintenant, ouvrir la configuration Fa'arapu">
           <span class="home-start-kicker">Ton moment de danse</span>
           <span class="home-start-title">Danser maintenant <span aria-hidden="true">→</span></span>
-          <span class="home-start-note">15 secondes pour commencer, à ton rythme.</span>
+          <span class="home-start-note">Un Sprint de 15 secondes pour commencer, à ton rythme.</span>
         </button>
         <button class="daily-challenge" data-action="daily">
           <div class="daily-header-row">
-            <span class="daily-label">🌺 Défi du jour</span>
+            <span class="daily-label"><span aria-hidden="true">🌺</span> Défi du jour</span>
             <span class="daily-badge" id="daily-badge">Sprint</span>
           </div>
           <span class="daily-title" id="daily-title">—</span>
@@ -205,32 +244,33 @@
 
     <nav class="home-footer glass-spectral-anim" aria-label="Navigation">
       <span class="glass-shimmer" aria-hidden="true"></span>
-      <button class="nav-item" data-action="nav-stats" aria-label="Stats">
-        <span class="nav-icon">📊</span>
-        <span>Stats</span>
+      <button class="nav-item is-current" data-action="nav-dance" aria-label="Danser" aria-current="page">
+        <span class="nav-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-flame"/></svg></span>
+        <span>Danser</span>
+      </button>
+      <button class="nav-item" data-action="nav-stats" aria-label="Progression">
+        <span class="nav-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-chart"/></svg></span>
+        <span>Progression</span>
       </button>
       <button class="nav-item" data-action="nav-history" aria-label="Historique">
-        <span class="nav-icon">🕘</span>
+        <span class="nav-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-clock"/></svg></span>
         <span>Historique</span>
-      </button>
-      <button class="nav-item" data-action="nav-magic" aria-label="Magique">
-        <span class="nav-icon">✨</span>
-        <span>Magique</span>
       </button>
     </nav>
   </section>
 
   <!-- ==================== CONFIG CHALLENGE ==================== -->
-  <section id="screen-config" class="screen">
+  <section id="screen-config" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="config-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="config-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
         <h2 class="config-title" id="config-mode-title">Défi Fa'arapu</h2>
-        <span class="config-record" id="config-record">—</span>
+        <span class="config-record" id="config-record" role="status" aria-live="polite">—</span>
       </div>
     </header>
 
     <div class="config-scroll">
+      <div class="config-note challenge-target" id="config-vs" hidden></div>
       <div class="config-section">
         <p class="config-label" id="config-tempo-label">Type de tempo</p>
         <div class="pill-group" id="config-tempo" role="group" aria-labelledby="config-tempo-label"></div>
@@ -253,6 +293,14 @@
         </div>
         <button class="toggle" id="config-magic" role="switch" aria-checked="false" aria-label="Mode Magique"></button>
       </div>
+
+      <div class="config-row">
+        <div class="config-row-text">
+          <span class="config-row-title">Packs d'effets</span>
+          <span class="config-row-sub">Style des particules du Mode Magique</span>
+        </div>
+        <button class="btn-secondary" data-pack-open aria-label="Choisir le pack d'effets">Choisir</button>
+      </div>
     </div>
 
     <div class="config-footer">
@@ -261,16 +309,17 @@
   </section>
 
   <!-- ==================== CONFIG RYTHMÉ ==================== -->
-  <section id="screen-rythme-config" class="screen">
+  <section id="screen-rythme-config" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="rythme-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="rythme-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
         <h2 class="config-title" id="rythme-mode-title">Rythmé</h2>
-        <span class="config-record" id="rythme-record">—</span>
+        <span class="config-record" id="rythme-record" role="status" aria-live="polite">—</span>
       </div>
     </header>
 
     <div class="config-scroll">
+      <div class="config-note challenge-target" id="rythme-vs" hidden></div>
       <div class="config-section">
         <p class="config-label" id="rythme-track-label">Piste</p>
         <div class="pill-group" id="rythme-track" role="group" aria-labelledby="rythme-track-label"></div>
@@ -304,25 +353,26 @@
   </section>
 
   <!-- ==================== CONFIG FUN ==================== -->
-  <section id="screen-fun-config" class="screen">
+  <section id="screen-fun-config" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="fun-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="fun-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
         <h2 class="config-title" id="fun-mode-title">Fun</h2>
-        <span class="config-record" id="fun-record">—</span>
+        <span class="config-record" id="fun-record" role="status" aria-live="polite">—</span>
       </div>
     </header>
 
     <div class="config-scroll">
+      <div class="config-note challenge-target" id="fun-vs" hidden></div>
       <div class="config-section">
         <p class="config-label" id="fun-duration-label">Durée</p>
         <div class="pill-group" id="fun-duration" role="group" aria-labelledby="fun-duration-label"></div>
       </div>
 
       <div class="config-note">
-        <p>🎭 <strong>Danse libre</strong> — pas de comptage de fa’arapu.</p>
-        <p>✨ Mode Magique <strong>toujours actif</strong> (effets ×2).</p>
-        <p>🏆 Accumule des <strong>points Fun</strong> : complexité × vitesse × variété.</p>
+        <p><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-mask"/></svg> <strong>Danse libre</strong> — pas de comptage de fa’arapu.</p>
+        <p><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-sparkle"/></svg> Mode Magique <strong>toujours actif</strong> (effets ×2).</p>
+        <p><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-trophy"/></svg> Accumule des <strong>points Fun</strong> : complexité × vitesse × variété.</p>
       </div>
     </div>
 
@@ -332,30 +382,31 @@
   </section>
 
   <!-- ==================== CALIBRATION ==================== -->
-  <section id="screen-calibration" class="screen">
+  <section id="screen-calibration" class="screen" hidden inert aria-hidden="true">
     <div class="portrait-camera-frame" id="cal-frame">
       <div class="cal-host" id="cal-video-host"></div>
       <div class="cal-topbar">
-        <button class="btn-icon" id="cal-back" aria-label="Retour">←</button>
+        <button class="btn-icon" id="cal-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
         <div class="cal-camera-control" role="group" aria-label="Caméra utilisée">
           <span class="cal-camera-state" id="cal-camera-state" aria-live="polite">Frontale</span>
-          <button class="btn-icon" id="cal-flip" aria-label="Changer de caméra">🔄</button>
+          <button class="btn-icon" id="cal-flip" aria-label="Changer de caméra"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-flip"/></svg></button>
         </div>
       </div>
       <div class="cal-hud">
-        <div class="cal-progress" id="cal-progress">0/3</div>
+        <div class="cal-progress" id="cal-progress">0/5</div>
         <div class="cal-checks">
-          <span class="cal-check" data-check="pose" role="img" aria-label="Posture détectée">🧍</span>
-          <span class="cal-check" data-check="angle" role="img" aria-label="Angle vérifié">📐</span>
-          <span class="cal-check" data-check="frame" role="img" aria-label="Cadrage vérifié">🖼️</span>
-          <span class="cal-check" data-check="light" role="img" aria-label="Lumière vérifiée">💡</span>
-          <span class="cal-check" data-check="size" role="img" aria-label="Taille du corps suffisante">📏</span>
-          <span class="cal-check" data-check="still" role="img" aria-label="Stabilité vérifiée">🧘</span>
+          <span class="cal-check" data-check="pose" role="img" aria-label="Posture détectée"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-person"/></svg></span>
+          <span class="cal-check" data-check="angle" role="img" aria-label="Angle vérifié"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-angle"/></svg></span>
+          <span class="cal-check" data-check="frame" role="img" aria-label="Cadrage vérifié"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-frame"/></svg></span>
+          <span class="cal-check" data-check="light" role="img" aria-label="Lumière vérifiée"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-light"/></svg></span>
+          <span class="cal-check" data-check="size" role="img" aria-label="Taille du corps suffisante"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-size"/></svg></span>
+          <span class="cal-check" data-check="still" role="img" aria-label="Stabilité vérifiée"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-still"/></svg></span>
         </div>
         <div class="cal-engine-status" id="cal-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
         <div class="cal-guide" id="cal-guide">
           <strong>Calibration en 4 repères</strong>
           <ol id="cal-guide-list"></ol>
+          <p class="cal-guide-note" id="cal-guide-note"></p>
         </div>
         <p class="cal-status" id="cal-status" role="status" aria-live="polite" aria-atomic="true">Préparation…</p>
         <p id="light-warning" class="cal-light-warning hidden" role="status" aria-live="polite">Lumière faible — rapproche-toi d'une source de lumière.</p>
@@ -368,12 +419,13 @@
   </section>
 
   <!-- ==================== COUNTDOWN ==================== -->
-  <section id="screen-countdown" class="screen">
-    <div class="countdown-num" id="countdown-num">3</div>
+  <section id="screen-countdown" class="screen" hidden inert aria-hidden="true">
+    <div class="countdown-num" id="countdown-num" role="timer" aria-live="assertive" aria-atomic="true">3</div>
+    <button class="btn-secondary countdown-cancel" id="countdown-cancel" data-action="nav-back">Annuler</button>
   </section>
 
   <!-- ==================== RUN ==================== -->
-  <section id="screen-run" class="screen">
+  <section id="screen-run" class="screen" hidden inert aria-hidden="true">
       <div class="run-stage" id="run-stage">
         <div class="cal-engine-status run-engine-status" id="run-engine-status" data-state="inactive" role="status" aria-live="polite">Analyse en préparation…</div>
         <div class="run-combo-banner hidden" id="run-combo-banner" role="status" aria-live="polite">
@@ -390,26 +442,26 @@
         <div class="run-timer" id="run-timer">15.0s</div>
         <div class="run-controls" role="group" aria-label="Commandes du live">
           <div class="run-controls-glass">
-            <button class="magic-live hidden run-ctl" id="magic-live" role="switch" aria-checked="false" aria-label="Mode Magique">✨</button>
-            <button class="btn-icon run-ctl" id="magic-packs" data-pack-open aria-label="Choisir le pack d'effets">🎨</button>
+            <button class="magic-live hidden run-ctl" id="magic-live" role="switch" aria-checked="false" aria-label="Mode Magique"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-sparkle"/></svg></button>
+            <button class="btn-icon run-ctl" id="magic-packs" data-pack-open aria-label="Choisir le pack d'effets"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-palette"/></svg></button>
             <span class="run-camera-state" id="run-camera-state" aria-live="polite">Frontale</span>
-            <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra">🔄</button>
+            <button class="btn-icon run-ctl" id="run-flip" aria-label="Changer de caméra"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-flip"/></svg></button>
             <span class="run-controls-divider" aria-hidden="true"></span>
-            <button class="btn-icon run-ctl run-stop" id="run-stop" aria-label="Arrêter">■</button>
+            <button class="btn-icon run-ctl run-stop" id="run-stop" aria-label="Arrêter"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-stop"/></svg></button>
           </div>
         </div>
       </div>
   </section>
 
   <!-- ==================== RÉSULTAT ==================== -->
-  <section id="screen-result" class="screen">
+  <section id="screen-result" class="screen" hidden inert aria-hidden="true">
     <div class="result-scroll">
       <div class="result-mode" id="result-mode">—</div>
       
       <!-- Onde de Danse (Courbe continue d'effort - Anti-slot) -->
       <div class="result-wave-wrap" id="result-wave-wrap">
         <div class="result-wave-header">
-          <span class="result-wave-title">🌊 L'Onde de ta Danse</span>
+          <span class="result-wave-title"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-wave"/></svg><span>L'Onde de ta Danse</span></span>
           <span class="result-wave-meta" id="result-wave-meta">Fluidité &amp; Rythme</span>
         </div>
         <canvas id="result-wave-canvas" class="result-wave-canvas" width="480" height="90" role="img" aria-label="Profil indicatif de l'effort au fil de la session"></canvas>
@@ -419,18 +471,21 @@
         <div class="result-score" id="result-score">0</div>
         <div class="result-label" id="result-label">fa'arapu</div>
       </div>
-      <div class="result-record hidden" id="result-record">🏆 Nouveau record !</div>
+      <div class="result-record hidden" id="result-record"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-trophy"/></svg><span>Nouveau record !</span></div>
+      <p class="config-note challenge-target" id="result-vs" role="status" aria-live="polite" hidden></p>
       <div class="result-coach" id="result-coach" role="status" aria-live="polite">
         <span class="result-coach-icon" id="result-coach-icon" aria-hidden="true">🌺</span>
         <div><strong id="result-coach-title">Bien dansé</strong><span class="result-coach-text" id="result-coach-text">Ton prochain pas apparaîtra ici.</span></div>
       </div>
 
       <div class="result-replay hidden" id="result-replay">
-        <video id="replay-video" playsinline muted loop></video>
-        <button class="replay-play" id="replay-play" aria-label="Lecture/pause">▶</button>
+        <div class="result-replay-frame">
+          <video id="replay-video" playsinline muted loop></video>
+          <button class="replay-play" id="replay-play" aria-label="Lecture/pause"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-play"/></svg></button>
+        </div>
         <div class="replay-speeds" id="replay-speeds" role="group" aria-label="Vitesse du ralenti">
           <button class="speed-pill is-active" data-speed="1" aria-pressed="true">1.0x</button>
-          <button class="speed-pill" data-speed="0.5" aria-pressed="false">0.5x Ralenti 🎬</button>
+          <button class="speed-pill" data-speed="0.5" aria-pressed="false">0.5x Ralenti</button>
           <button class="speed-pill" data-speed="0.25" aria-pressed="false">0.25x</button>
         </div>
       </div>
@@ -448,20 +503,21 @@
         <button class="btn-secondary" id="result-home">Accueil</button>
       </div>
 
+      <p class="config-hint" id="result-vs-availability" hidden>Termine la durée prévue pour proposer un défi comparable.</p>
       <div class="result-share">
-        <button class="btn-secondary" id="share-card">📸 Story 9:16</button>
-        <button class="btn-secondary" id="share-vs">⚔️ Défier un(e) ami(e)</button>
-        <button class="btn-secondary" id="share-video">📤 Partager vidéo</button>
+        <button class="btn-secondary" id="share-card"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-camera"/></svg><span>Story 9:16</span></button>
+        <button class="btn-secondary" id="share-vs"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-versus"/></svg><span>Défier un(e) ami(e)</span></button>
+        <button class="btn-secondary" id="share-video"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-share"/></svg><span>Partager vidéo</span></button>
       </div>
     </div>
   </section>
 
   <!-- ==================== STATS ==================== -->
-  <section id="screen-stats" class="screen">
+  <section id="screen-stats" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="stats-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="stats-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
-        <h2 class="config-title">Stats</h2>
+        <h2 class="config-title">Progression</h2>
         <span class="config-record">Ta progression</span>
       </div>
     </header>
@@ -482,27 +538,42 @@
 
       <div class="config-section">
         <p class="config-label" id="stats-progress-label">Progression</p>
+        <label class="config-label" for="stats-metric">Conditions comparées</label>
+        <select class="settings-input stats-metric" id="stats-metric" aria-describedby="stats-chart-summary"></select>
+        <p class="config-hint" id="stats-chart-summary" role="status" aria-live="polite"></p>
         <div class="stats-chart" id="stats-chart">
-          <canvas id="stats-canvas" role="img" aria-label="Graphique de l'évolution de tes scores sur la période choisie"></canvas>
+          <canvas id="stats-canvas" role="img" aria-describedby="stats-chart-summary" aria-label="Graphique de l'évolution de tes scores sur la période choisie"></canvas>
         </div>
-        <div class="pill-group" id="stats-range" role="group" aria-labelledby="stats-progress-label"></div>
+        <div class="pill-group" id="stats-range" role="group" aria-label="Période de progression"></div>
+        <details class="stats-data-details" id="stats-data-details">
+          <summary>Voir les données du graphique</summary>
+          <div class="stats-table-scroll">
+            <table id="stats-data-table">
+              <caption>Données de progression</caption>
+              <thead><tr><th scope="col">Date</th><th scope="col">Score moyen</th><th scope="col">Sessions</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
       </div>
 
       <div class="config-section">
         <p class="config-label" id="stats-ach-label">Succès · <span id="stats-ach-pct">0%</span></p>
+        <p class="config-hint">Choisis un succès pour connaître sa condition.</p>
         <div class="stats-achievements" id="stats-achievements"></div>
+        <p class="config-note" id="stats-ach-detail" role="status" aria-live="polite" hidden></p>
       </div>
 
       <div class="result-actions">
-        <button class="btn-secondary" id="stats-export">📥 Export CSV</button>
+        <button class="btn-secondary" id="stats-export"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-download"/></svg><span>Export CSV</span></button>
       </div>
     </div>
   </section>
 
   <!-- ==================== HISTORIQUE ==================== -->
-  <section id="screen-history" class="screen">
+  <section id="screen-history" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="history-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="history-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
         <h2 class="config-title">Historique</h2>
         <span class="config-record">Sessions passées</span>
@@ -516,14 +587,14 @@
   </section>
 
   <!-- ==================== DÉTAIL SESSION ==================== -->
-  <section id="screen-history-detail" class="screen">
+  <section id="screen-history-detail" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="detail-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="detail-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
         <h2 class="config-title" id="detail-mode">—</h2>
         <span class="config-record" id="detail-date">—</span>
       </div>
-      <button class="btn-icon" id="detail-fullscreen" aria-label="Plein écran">⛶</button>
+      <button class="btn-icon" id="detail-fullscreen" aria-label="Plein écran"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-fullscreen"/></svg></button>
     </header>
 
     <div class="history-detail-scroll">
@@ -536,14 +607,14 @@
         <div class="stat-row"><span>Régularité</span><span id="detail-regularite">—</span></div>
         <div class="stat-row"><span>Durée</span><span id="detail-duree">—</span></div>
       </div>
-      <button class="btn-secondary" id="detail-delete">🗑️ Supprimer cette session</button>
+      <button class="btn-secondary" id="detail-delete"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-trash"/></svg><span>Supprimer cette session</span></button>
     </div>
   </section>
 
   <!-- ==================== PARAMÈTRES ==================== -->
-  <section id="screen-settings" class="screen">
+  <section id="screen-settings" class="screen" hidden inert aria-hidden="true">
     <header class="config-header">
-      <button class="btn-icon" id="settings-back" aria-label="Retour">←</button>
+      <button class="btn-icon" id="settings-back" aria-label="Retour"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-back"/></svg></button>
       <div class="config-title-wrap">
         <h2 class="config-title">Réglages</h2>
         <span class="config-record" id="set-version">—</span>
@@ -617,7 +688,7 @@
           </span>
           <div class="pill-group" id="set-pose-model" role="radiogroup" aria-label="Qualité d’analyse">
             <button class="pill" type="button" role="radio" data-pose-model="lite" aria-checked="true">Équilibré</button>
-            <button class="pill" type="button" role="radio" data-pose-model="full" aria-checked="false">Précis</button>
+            <button class="pill" type="button" role="radio" data-pose-model="full" aria-checked="false" tabindex="-1">Précis</button>
           </div>
         </div>
       </div>
@@ -637,17 +708,21 @@
             <span class="swatch-dot" style="--dot:#D14322" aria-hidden="true"></span>
             <span class="palette-swatch-name">Nacre</span>
           </button>
-          <button type="button" class="palette-swatch" data-palette="moana" role="radio" aria-checked="false">
+          <button type="button" class="palette-swatch" data-palette="moana" role="radio" aria-checked="false" tabindex="-1">
             <span class="swatch-dot" style="--dot:#14B8A6" aria-hidden="true"></span>
             <span class="palette-swatch-name">Moana</span>
           </button>
-          <button type="button" class="palette-swatch" data-palette="afi" role="radio" aria-checked="false">
+          <button type="button" class="palette-swatch" data-palette="afi" role="radio" aria-checked="false" tabindex="-1">
             <span class="swatch-dot" style="--dot:#EA580C" aria-hidden="true"></span>
             <span class="palette-swatch-name">'Afi</span>
           </button>
-          <button type="button" class="palette-swatch" data-palette="fetia" role="radio" aria-checked="false">
+          <button type="button" class="palette-swatch" data-palette="fetia" role="radio" aria-checked="false" tabindex="-1">
             <span class="swatch-dot" style="--dot:#8B5CF6" aria-hidden="true"></span>
             <span class="palette-swatch-name">Fetia</span>
+          </button>
+          <button type="button" class="palette-swatch" data-palette="ahi" role="radio" aria-checked="false" tabindex="-1">
+            <span class="swatch-dot" style="--dot:#EA603D" aria-hidden="true"></span>
+            <span class="palette-swatch-name">Ahi Flow</span>
           </button>
         </div>
       </div>
@@ -693,7 +768,7 @@
       </div>
 
       <div class="config-section">
-        <p class="config-label" id="set-onboarding-label">Onboarding</p>
+        <p class="config-label" id="set-onboarding-label">Bien commencer</p>
         <button class="btn-secondary" id="set-onboarding">Revoir le tutoriel</button>
       </div>
 
@@ -701,40 +776,53 @@
 
       <div class="config-section">
         <p class="config-label" id="set-app-label">Application</p>
-        <button class="btn-secondary hidden" id="set-install">📲 Installer l’application</button>
+        <p id="set-offline-status" class="config-row-sub" role="status" aria-live="polite">Vérification de la disponibilité hors ligne…</p>
+        <button class="btn-secondary hidden" id="set-install"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-install"/></svg><span>Installer l’application</span></button>
         <p class="config-row-sub" id="set-install-help">Sur iPhone : Partager → Sur l’écran d’accueil.</p>
+        <details class="diagnostic" id="set-diagnostic">
+          <summary>Diagnostic technique</summary>
+          <p class="config-hint">Si l’analyse fonctionne mal, prépare un résumé technique (caméra, modèle, fréquence d’analyse) à copier ou enregistrer. Rien n’est envoyé. Il ne contient ni image, ni score, ni nom, ni historique.</p>
+          <button class="btn-secondary" id="set-diagnostic-prepare">Préparer le diagnostic</button>
+          <pre class="diagnostic-preview" id="set-diagnostic-preview" tabindex="0" aria-label="Aperçu du diagnostic (JSON)" hidden></pre>
+          <div class="settings-btns" id="set-diagnostic-actions" hidden>
+            <button class="btn-secondary" id="set-diagnostic-copy">Copier</button>
+            <button class="btn-secondary" id="set-diagnostic-download"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-save"/></svg><span>Enregistrer</span></button>
+          </div>
+          <p class="config-row-sub" id="set-diagnostic-status" role="status" aria-live="polite"></p>
+        </details>
       </div>
 
       <div class="config-section config-danger">
         <p class="config-label" id="set-data-label">Données</p>
+        <p class="config-hint">L’historique garde les 200 dernières sessions et jusqu’à 5 replays. Les cumuls de pratique restent conservés. La sauvegarde JSON contient scores, nom et réglages, sans les vidéos ; exporte les replays séparément.</p>
         <div class="storage-usage" id="set-storage-usage" role="status">Vidéos : calcul…</div>
         <div class="settings-btns">
-          <button class="btn-secondary" id="set-export-stats">📤 Exporter mes stats</button>
-          <button class="btn-secondary" id="set-import-stats">📥 Importer mes stats</button>
+          <button class="btn-secondary" id="set-export-stats"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-share"/></svg><span>Exporter mes stats</span></button>
+          <button class="btn-secondary" id="set-import-stats"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-download"/></svg><span>Importer mes stats</span></button>
           <input id="set-import-stats-file" type="file" accept="application/json,.json" hidden>
         </div>
-        <button class="btn-secondary" id="set-clear-videos">🗑️ Supprimer uniquement les vidéos</button>
-        <button class="btn-secondary danger" id="set-clear-history">🗑️ Vider l'historique</button>
-        <button class="btn-secondary danger" id="set-purge-all">🗑️ Vider mes données</button>
+        <button class="btn-secondary" id="set-clear-videos"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-trash"/></svg><span>Supprimer uniquement les vidéos</span></button>
+        <button class="btn-secondary danger" id="set-clear-history"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-trash"/></svg><span>Vider l'historique</span></button>
+        <button class="btn-secondary danger" id="set-purge-all"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-trash"/></svg><span>Vider mes données</span></button>
       </div>
 
       <div class="config-section">
         <p class="config-label" id="set-privacy-label">Vie privée</p>
         <div class="privacy-notice" id="set-privacy">
           <p class="privacy-item">
-            <span class="privacy-icon" aria-hidden="true">📷</span>
+            <span class="privacy-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-camera"/></svg></span>
             <span><strong>Caméra :</strong> le flux vidéo est analysé en temps réel sur ton appareil par MediaPipe. Aucune image ni vidéo n'est envoyée à un serveur externe.</span>
           </p>
           <p class="privacy-item">
-            <span class="privacy-icon" aria-hidden="true">💾</span>
+            <span class="privacy-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-save"/></svg></span>
             <span><strong>Données locales :</strong> tes sessions, replays vidéo, calibration et préférences sont stockés uniquement sur cet appareil (localStorage + IndexedDB). Tu peux tout supprimer via « Vider mes données ».</span>
           </p>
           <p class="privacy-item">
-            <span class="privacy-icon" aria-hidden="true">🔤</span>
+            <span class="privacy-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-font"/></svg></span>
             <span><strong>Polices :</strong> les polices Archivo et JetBrains Mono sont <strong>stockées dans l'application</strong> (aucun chargement depuis Google ou un autre serveur, aucune adresse IP transmise à un tiers pour l'affichage).</span>
           </p>
           <p class="privacy-item">
-            <span class="privacy-icon" aria-hidden="true">🌐</span>
+            <span class="privacy-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-globe"/></svg></span>
             <span><strong>Mesures techniques :</strong> le traitement de la pose reste sur ton appareil. Fa'arapu n'envoie aucune donnée à un serveur externe — ni image, ni score, ni métrique d'utilisation — et bloque les connexions de l'application vers d'autres sites, y compris celles que la bibliothèque MediaPipe pourrait tenter. Fa'arapu n'ajoute ni tracking, ni analytics, ni publicité.</span>
           </p>
         </div>
@@ -756,7 +844,7 @@
   <div class="sheet" id="launch-sheet" role="dialog" aria-modal="true" aria-labelledby="launch-sheet-title" aria-describedby="launch-sheet-note">
     <div class="sheet-handle"></div>
     <div class="sheet-content">
-      <h3 class="sheet-title" id="launch-sheet-title">Prêt à danser ? 🏆</h3>
+      <h3 class="sheet-title" id="launch-sheet-title">Prêt à danser ?</h3>
       <p class="sheet-note" id="launch-sheet-note">Ta calibration est enregistrée.</p>
       <button class="btn-primary sheet-btn" id="launch-direct">Départ direct</button>
       <button class="btn-secondary sheet-btn" id="launch-recal">Re-calibrer</button>
@@ -768,7 +856,7 @@
   <div class="sheet" id="pack-sheet" role="dialog" aria-modal="true" aria-labelledby="pack-sheet-title" aria-describedby="pack-sheet-note">
     <div class="sheet-handle"></div>
     <div class="sheet-content">
-      <h3 class="sheet-title" id="pack-sheet-title">Packs d'effets ✨</h3>
+      <h3 class="sheet-title" id="pack-sheet-title">Packs d'effets</h3>
       <p class="sheet-note" id="pack-sheet-note">Le style des particules du Mode Magique.</p>
       <div class="pack-grid" id="pack-grid"></div>
     </div>
@@ -779,7 +867,7 @@
        (camera-controller.js) et porteuse de aria-hidden. -->
   <div class="camera-intro-overlay hidden" id="camera-intro" role="dialog" aria-modal="true" aria-labelledby="camera-intro-title" aria-describedby="camera-intro-text" aria-hidden="true">
     <div class="camera-intro-card">
-      <div class="camera-intro-icon" aria-hidden="true">📷</div>
+      <div class="camera-intro-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-camera"/></svg></div>
       <h2 id="camera-intro-title">Prépare ta caméra</h2>
       <p id="camera-intro-text">La caméra reste sur ton appareil. Elle sert uniquement à analyser tes mouvements en direct. Un replay vidéo local peut être créé à la fin de la session et se désactive dans les réglages.</p>
       <div class="ready-checklist" role="group" aria-label="Préparation de la session">
@@ -792,15 +880,15 @@
         <legend>Caméra de départ</legend>
         <div class="camera-choice-options">
           <button class="camera-choice-option is-selected" type="button" data-camera-preference="auto" aria-pressed="true">
-            <span class="camera-choice-name">✨ Automatique</span>
+            <span class="camera-choice-name"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-sparkle"/></svg> Automatique</span>
             <span class="camera-choice-description">Privilégie la caméra frontale pour te voir à l’écran.</span>
           </button>
           <button class="camera-choice-option" type="button" data-camera-preference="user" aria-pressed="false">
-            <span class="camera-choice-name">🪞 Frontale</span>
+            <span class="camera-choice-name"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-front"/></svg> Frontale</span>
             <span class="camera-choice-description">Le choix le plus naturel pour danser face à l’écran.</span>
           </button>
           <button class="camera-choice-option" type="button" data-camera-preference="environment" aria-pressed="false">
-            <span class="camera-choice-name">📷 Arrière</span>
+            <span class="camera-choice-name"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-camera"/></svg> Arrière</span>
             <span class="camera-choice-description">Utile si quelqu’un te filme ou si tu filmes devant toi.</span>
           </button>
         </div>
@@ -820,7 +908,7 @@
 
   <div class="confirm-overlay hidden" id="visibility-pause" aria-hidden="true">
     <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="visibility-pause-title" aria-describedby="visibility-pause-text">
-      <div class="camera-intro-icon" aria-hidden="true">⏸️</div>
+      <div class="camera-intro-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-pause"/></svg></div>
       <h2 id="visibility-pause-title">Session en pause</h2>
       <p id="visibility-pause-text">L’analyse et la caméra sont en pause pendant que l’application était en arrière-plan.</p>
       <div class="confirm-actions">
@@ -832,7 +920,7 @@
 
   <div class="confirm-overlay hidden" id="camera-failure" aria-hidden="true">
     <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="camera-failure-title" aria-describedby="camera-failure-text">
-      <div class="camera-intro-icon" aria-hidden="true">📷</div>
+      <div class="camera-intro-icon" aria-hidden="true"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-camera"/></svg></div>
       <h2 id="camera-failure-title">Caméra interrompue</h2>
       <p id="camera-failure-text">La caméra s’est arrêtée. Réessaie quand tu es prêt ou abandonne la session.</p>
       <div class="confirm-actions">
@@ -864,7 +952,7 @@
       <div class="onb-icon" id="onb-icon">🧍</div>
       <div class="onb-count" id="onb-count">1/3</div>
       <h2 class="onb-title" id="onb-title">Bienvenue !</h2>
-      <p class="onb-text" id="onb-text">—</p>
+      <p class="onb-text" id="onb-text" aria-live="polite">—</p>
       <div class="onb-dots" id="onb-dots"></div>
       <button class="btn-primary onb-next" id="onb-next">Suivant</button>
       <button class="onb-skip" id="onb-skip">Passer</button>
@@ -883,12 +971,17 @@
   <link rel="modulepreload" href="./modules/camera-debug.js">
   <link rel="modulepreload" href="./modules/challenge.js">
   <link rel="modulepreload" href="./modules/confirm.js">
+  <link rel="modulepreload" href="./modules/diagnostic-collect.js">
+  <link rel="modulepreload" href="./modules/diagnostic.js">
   <link rel="modulepreload" href="./modules/fun.js">
   <link rel="modulepreload" href="./modules/ghost.js">
+  <link rel="modulepreload" href="./modules/haptics.js">
   <link rel="modulepreload" href="./modules/history.js">
   <link rel="modulepreload" href="./modules/magic.js">
+  <link rel="modulepreload" href="./modules/measurement-version.js">
   <link rel="modulepreload" href="./modules/modal.js">
   <link rel="modulepreload" href="./modules/modes.js">
+  <link rel="modulepreload" href="./modules/motion-sample.js">
   <link rel="modulepreload" href="./modules/move-types.js">
   <link rel="modulepreload" href="./modules/onboarding.js">
   <link rel="modulepreload" href="./modules/packs.js">
@@ -909,9 +1002,11 @@
   <link rel="modulepreload" href="./modules/storage.js">
   <link rel="modulepreload" href="./modules/toast.js">
   <link rel="modulepreload" href="./modules/transform.js">
+  <link rel="modulepreload" href="./modules/ui-controls.js">
   <link rel="modulepreload" href="./modules/video.js">
   <link rel="modulepreload" href="./modules/views.js">
   <link rel="modulepreload" href="./modules/visibility-pause.js">
+  <link rel="modulepreload" href="./modules/vs-challenge.js">
   <script type="module" src="modules/main.js"></script>
 </body>
 </html>

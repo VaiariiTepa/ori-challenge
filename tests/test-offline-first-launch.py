@@ -1,76 +1,63 @@
 #!/usr/bin/env python3
-"""Vérifie que le shell et le modèle MediaPipe sont utilisables après précache, hors réseau."""
-
-import os
+"""Boot and model readiness offline, at any configured deployment prefix."""
 import sys
+from _browser_support import launch_chromium
+from playwright.sync_api import sync_playwright
+from _browser_support import app_base, app_url
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
-from playwright.sync_api import sync_playwright  # noqa: E402
-
-# URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
-APP_URL = os.environ.get('ORI_BASE', 'http://localhost/ori-challenge/').rstrip('/') + '/index.html'
 
 
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p, headless=True)
         context = browser.new_context()
         page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
         page.add_init_script("localStorage.setItem('ori-onboarding','true')")
-        page.goto(APP_URL, wait_until='networkidle', timeout=30000)
-        page.wait_for_function("() => navigator.serviceWorker.controller !== null", timeout=20000)
-        page.evaluate("navigator.serviceWorker.ready")
-        cached = page.evaluate("""async () => {
-          const cacheNames = await caches.keys();
-          const cacheName = cacheNames.find((name) => name.startsWith('ori-challenge-v'));
-          if (!cacheName) throw new Error('Cache Ori Challenge introuvable');
-          const cache = await caches.open(cacheName);
-          const urls = await cache.keys();
-          const paths = urls.map((request) => new URL(request.url).pathname);
-          return {
-            shell: paths.includes('/ori-challenge/index.html'),
-            controller: Boolean(navigator.serviceWorker.controller),
-            model: paths.some((path) => path.endsWith('/pose_landmarker_lite.task')),
-            controllerModule: paths.some((path) => path.endsWith('/camera-controller.js'))
-          };
-        }""")
-        print('  précache shell/modèle/contrôleur :', cached)
+        page.goto(app_url('index.html'), wait_until='networkidle', timeout=60000)
+        page.wait_for_function('navigator.serviceWorker.controller !== null', timeout=60000)
+        page.evaluate('navigator.serviceWorker.ready')
+        cached = page.evaluate('''async base => {
+          const required = ['index.html', 'modules/main.js', 'modules/storage.js',
+            'modules/router.js', 'modules/camera-controller.js',
+            'vendor/mediapipe/1.0.1/pose_landmarker_lite.task'];
+          const result = {};
+          for (const rel of required) {
+            const hit = await caches.match(new URL(rel, base).href);
+            result[rel] = Boolean(hit?.ok);
+          }
+          return result;
+        }''', app_base())
+        print('Required cached assets:', cached)
         context.set_offline(True)
-        page.reload(wait_until='domcontentloaded', timeout=20000)
+        page.reload(wait_until='domcontentloaded', timeout=30000)
         page.wait_for_selector('#screen-home.active', timeout=15000)
-        requested = []
-        page.on('request', lambda request: requested.append(request.url) if ('wasm' in request.url or 'vision_wasm' in request.url) else None)
-        fetch_state = page.evaluate("""async () => {
-          const urls = [
-            '/ori-challenge/vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.js',
-            '/ori-challenge/vendor/mediapipe/1.0.1/wasm/vision_wasm_internal.wasm',
-            '/ori-challenge/vendor/mediapipe/1.0.1/wasm/vision_wasm_nosimd_internal.wasm'
-          ];
-          const results = {};
-          for (const url of urls) {
-            try { const response = await fetch(url); results[url] = [response.status, response.headers.get('content-type')]; }
-            catch (error) { results[url] = String(error); }
-          }
-          return results;
-        }""")
-        print('  ressources WASM hors ligne :', fetch_state)
-        model_ok = page.evaluate("""async () => {
+        wasm = page.evaluate('''async base => {
+          const files = ['vision_wasm_internal.js', 'vision_wasm_internal.wasm',
+            'vision_wasm_nosimd_internal.js', 'vision_wasm_nosimd_internal.wasm'];
+          return Promise.all(files.map(async file => {
+            const response = await fetch(new URL('vendor/mediapipe/1.0.1/wasm/' + file, base));
+            return response.ok;
+          }));
+        }''', app_base())
+        model = page.evaluate('''async base => {
+          const modes = await import(new URL('modules/modes.js', base).href);
           try {
-            const modes = await import('/ori-challenge/modules/modes.js');
             const model = await modes.loadModel();
-            return Boolean(model && typeof model.detectForVideo === 'function');
+            const worker = typeof model?.request === 'function';
+            const main = typeof model?.detectForVideo === 'function';
+            return { ready: worker || main, backend: worker ? 'worker' : main ? 'main' : 'unknown' };
           } catch (error) {
-            return String(error);
+            return { ready: false, error: String(error) };
           }
-        }""")
-        print('  lancement hors ligne : home OK · modèle =', model_ok)
-        print('  requêtes WASM modèle :', requested)
-        errors = page.evaluate("window.__offlineTestErrors || []")
+        }''', app_base())
+        print('Offline WASM:', wasm, 'Offline model:', model)
+        print('Unhandled browser errors:', errors)
+        ok = all(cached.values()) and all(wasm) and model['ready'] and not errors
         browser.close()
-        wasm_ok = all(isinstance(value, list) and value[0] == 200 for value in fetch_state.values())
-        ok = all(cached.values()) and wasm_ok and model_ok is True and not errors
-        print('  erreurs JS hors ligne :', errors or 'aucune')
-        print('\nRÉSULTAT :', 'OK' if ok else 'FAIL')
+        print('RESULT:', 'PASS' if ok else 'FAIL')
         return 0 if ok else 1
 
 

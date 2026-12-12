@@ -7,6 +7,7 @@
    calibration est marquée revalider (invalidations documentées).
    ============================================================ */
 import { getCalibration, saveCalibration, getSettings } from './storage.js';
+import { CALIBRATION_SIGNAL_VERSION } from './measurement-version.js';
 
 export const CAL_SCHEMA_VERSION = 2;
 export const VALIDITY_MS = null; // null = pas d'expiration temporelle (fixe)
@@ -160,7 +161,8 @@ export function normalizeCalibration(raw) {
     facingMode: raw.facingMode || null,
     videoWidth: raw.videoWidth || 0,
     videoHeight: raw.videoHeight || 0,
-    modelVersion: raw.modelVersion || null
+    modelVersion: raw.modelVersion || null,
+    signalVersion: Number.isInteger(raw.signalVersion) && raw.signalVersion > 0 ? raw.signalVersion : 1
   };
   return normalized;
 }
@@ -213,6 +215,7 @@ export function isCalibrationValidForCamera(cal, cam) {
  */
 export function needsRecalibration(cal, cam, modelVersion = activeModelVersion()) {
   if (!cal) return true; // jamais calibré → calibration obligatoire
+  if ((cal.signalVersion || 1) !== CALIBRATION_SIGNAL_VERSION) return true;
   if ((cal.modelVersion || DEFAULT_MODEL_VERSION) !== (modelVersion || DEFAULT_MODEL_VERSION)) return true;
   if (!cam || !cam.facing) return false; // caméra inconnue → on ne bloque pas
   // P1-05 : même quand videoWidth==0, un changement de périphérique physique doit invalider
@@ -243,7 +246,8 @@ export function calibrationFromCounter(counter, cam, summary = null) {
     videoWidth: cam.videoWidth,
     videoHeight: cam.videoHeight,
     // CAM-12 : modèle réellement chargé (publié par modes.js), plus de valeur en dur.
-    modelVersion: activeModelVersion()
+    modelVersion: activeModelVersion(),
+    signalVersion: CALIBRATION_SIGNAL_VERSION
   };
 }
 

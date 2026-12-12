@@ -12,6 +12,8 @@ import { confirmDialog } from './confirm.js';
 import { state } from './state.js';
 import { renderConfig } from './challenge.js';
 import { showToast } from './toast.js';
+import { renderChoicePills } from './ui-controls.js';
+import { formatScore, scoreUnit, clearActiveChallenge, formatSessionDuration } from './vs-challenge.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -23,15 +25,15 @@ let detailVideoUrl = null;
 function fmtDate(isoStr) {
   try {
     const d = new Date(isoStr);
-    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Pacific/Tahiti' });
   } catch {
     return isoStr || '';
   }
 }
 
 function fmtScore(s) {
-  if (s.mode === 'fun') return `${s.score ?? 0} pts`;
-  return `${s.score ?? 0}`;
+  const metric = s.mode === 'fun' ? 'fun' : s.metric || 'count';
+  return `${formatScore(s.score ?? 0, metric)} ${scoreUnit(metric)}`;
 }
 
 function modeIcon(mode) {
@@ -50,6 +52,7 @@ function emptyHistoryMarkup(filtered = false) {
 
 function bindEmptyHistoryAction() {
   $('#history-empty-start')?.addEventListener('click', () => {
+    clearActiveChallenge();
     state.selectMode('challenge');
     renderConfig();
     router.show('config', { transition: 'forward' });
@@ -110,7 +113,7 @@ async function renderHistory() {
     title.textContent = `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}`;
     const subtitle = document.createElement('span');
     subtitle.className = 'history-sub';
-    subtitle.textContent = `${fmtDate(s.date)} · ${Math.round((s.duration || 0) / 1000)}s`;
+    subtitle.textContent = `${fmtDate(s.date)} · ${formatSessionDuration(s)} · mesure v${Number(s.metricVersion) || 1}`;
     body.append(title, subtitle);
     main.append(thumb, body);
 
@@ -170,43 +173,50 @@ async function renderHistory() {
   });
 }
 
-async function onDelete(s) {
+/** Suppression individuelle : les agrégats restent conservés par le stockage. */
+async function confirmAndDeleteSession(s) {
   const ok = await confirmDialog({
     title: 'Supprimer cette session ?',
-    text: `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)} · ${fmtDate(s.date)}. Cette action est irréversible.`,
+    text: `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)} · ${fmtDate(s.date)}. Le détail et son replay associé seront supprimés. Tes cumuls, XP et records sont conservés. Cette action est irréversible.`,
     confirmLabel: 'Supprimer'
   });
-  if (!ok) {
-    await renderHistory();
-    return;
+  if (!ok) return false;
+  try {
+    // Ne pas effacer le replay tant que la suppression du détail n'est pas durable.
+    await deleteSession(s.id);
+  } catch (error) {
+    showToast(error?.message || 'Suppression non enregistrée : stockage indisponible.', 6000);
+    return false;
   }
-  // P0-1 : attend le miroir IDB (best-effort) avant de rafraîchir l'UI
-  await deleteSession(s.id);
-  // Supprimer la vidéo associée si elle existe (même id)
   if (currentVideos.some((v) => v.id === String(s.id) || v.id === s.id)) {
-    try { await deleteVideo(s.id); } catch { /* ignore */ }
+    try { await deleteVideo(s.id); }
+    catch {
+      showToast('Détail de session supprimé, mais le replay n’a pas pu être effacé. Tes cumuls et records sont conservés.', 6000);
+      return true;
+    }
+  }
+  showToast('Détail de session supprimé. Tes cumuls et records sont conservés.');
+  return true;
+}
+
+async function onDelete(s) {
+  if (!await confirmAndDeleteSession(s)) {
+    // Un swipe ne doit pas laisser la ligne masquée après annulation ou échec.
+    $('#history-list')?.querySelectorAll('.history-item').forEach((item) => {
+      if (String(item.dataset.id) !== String(s.id)) return;
+      item.classList.remove('swiping-out');
+      item.style.transform = '';
+    });
+    return;
   }
   await renderHistory();
 }
 
 function renderFilters() {
-  const wrap = $('#history-filters');
-  if (!wrap) return;
-  wrap.innerHTML = '';
-  for (const f of ['all', 'challenge', 'fun', 'rythme']) {
-    const selected = currentFilter === f;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'pill' + (selected ? ' selected' : '');
-    b.setAttribute('aria-pressed', String(selected)); // UI-08
-    b.textContent = f === 'all' ? 'Tous' : MODE_LABELS[f];
-    b.addEventListener('click', () => {
-      currentFilter = f;
-      renderFilters();
-      renderHistory();
-    });
-    wrap.appendChild(b);
-  }
+  renderChoicePills($('#history-filters'),
+    ['all', 'challenge', 'fun', 'rythme'].map((value) => ({ value, label: value === 'all' ? 'Tous' : MODE_LABELS[value] })),
+    (value) => currentFilter === value,
+    (value) => { currentFilter = value; renderFilters(); void renderHistory(); });
 }
 
 /* ---------- Détail + replay plein écran ---------- */
@@ -215,10 +225,10 @@ function openDetail(s) {
   releaseDetailVideo();
   detailSession = s;
   $('#detail-mode').textContent = `${MODE_LABELS[s.mode] || s.mode} · ${fmtScore(s)}`;
-  $('#detail-date').textContent = fmtDate(s.date);
+  $('#detail-date').textContent = `${fmtDate(s.date)} · heure de Tahiti · mesure v${Number(s.metricVersion) || 1}`;
   $('#detail-cadence').textContent = s.cadence ? `${s.cadence.toFixed(1)} tours/s` : '—';
   $('#detail-regularite').textContent = s.regularity ? `${Math.round(s.regularity * 100)}%` : '—';
-  $('#detail-duree').textContent = `${Math.round((s.duration || 0) / 1000)}s`;
+  $('#detail-duree').textContent = formatSessionDuration(s);
 
   // Replay vidéo depuis IndexedDB si dispo
   const wrap = $('#detail-video');
@@ -267,18 +277,8 @@ function initHistory() {
     else showToast('Le plein écran n’est pas disponible sur ce navigateur.');
   });
   $('#detail-delete')?.addEventListener('click', async () => {
-    if (!detailSession) return;
-    const ok = await confirmDialog({
-      title: 'Supprimer cette session ?',
-      text: `${MODE_LABELS[detailSession.mode] || detailSession.mode} · ${fmtScore(detailSession)} · ${fmtDate(detailSession.date)}. Cette action est irréversible.`,
-      confirmLabel: 'Supprimer'
-    });
-    if (!ok) return;
-    // P0-1 : attend le miroir IDB avant de quitter le détail
-    await deleteSession(detailSession.id);
-    if (currentVideos.some((v) => v.id === String(detailSession.id) || v.id === detailSession.id)) {
-      try { await deleteVideo(detailSession.id); } catch { /* ignore */ }
-    }
+    const session = detailSession;
+    if (!session || !await confirmAndDeleteSession(session)) return;
     releaseDetailVideo();
     detailSession = null;
     router.back(); // retour à l'historique (pop de 'history-detail')

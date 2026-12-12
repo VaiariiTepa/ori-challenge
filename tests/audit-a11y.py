@@ -95,9 +95,11 @@ step('A3 : @media (prefers-reduced-motion: reduce) présent', rm_ok)
 
 # --- A4 : boutons-icônes avec aria-label ---
 # Boutons dont le texte visible est vide ou un emoji pur → exigent aria-label.
-icon_buttons = re.findall(r'<button\b([^>]*)>([^<]*)</button>', HTML)
+icon_buttons = re.findall(r'<button\b([^>]*)>(.*?)</button>', HTML, re.S)
 missing_aria = []
-for attrs, text in icon_buttons:
+for attrs, inner in icon_buttons:
+    # Le texte visible ignore les balises (icônes SVG du sprite, spans).
+    text = re.sub(r'<[^>]+>', '', inner)
     visible = text.strip().strip('←→⚙️🔄✨🎨📤🌺')
     if not visible and 'aria-label' not in attrs and 'role=' not in attrs:
         missing_aria.append(text.strip()[:20] or '(vide)')
@@ -169,7 +171,7 @@ step('A5 : contrastes des tokens ≥ 4.5:1 (AA) dans les 2 thèmes',
 #       sinon le --bg de [data-theme="light"]) ;
 #     - --carve-text sur la borne SOMBRE de --carve-grad (worst case).
 palette_fail = []
-for pal in ['moana', 'afi', 'fetia']:
+for pal in ['moana', 'afi', 'fetia', 'ahi']:
     m = re.search(r'\[data-palette="' + pal + r'"\]\s*\{([^}]*)\}', all_css)
     if not m:
         palette_fail.append(f'{pal}: bloc [data-palette] introuvable')
@@ -185,8 +187,11 @@ for pal in ['moana', 'afi', 'fetia']:
 
     bg_dark = toks.get('--bg', BG_DARK)
     bg_light = toks_light.get('--bg', BG_LIGHT)
+    # Encre réelle du bouton : --primary-ink si la palette la définit
+    # (Ahi Flow : texte sombre sur corail), sinon blanc historique.
+    ink = toks.get('--primary-ink', 'FFFFFF')
     checks = [
-        ('FFFFFF', toks.get('--primary'), f'{pal}: blanc/--primary'),
+        (ink, toks.get('--primary'), f'{pal}: {ink}/--primary'),
         (toks.get('--accent-text'), bg_dark, f'{pal}: accent-text/--bg sombre {bg_dark}'),
         (toks_light.get('--accent-text'), bg_light, f'{pal}: accent-text clair/--bg clair {bg_light}'),
         (toks.get('--carve-text'), carve_dark_stop(m.group(1)), f'{pal}: carve-text/carve-sombre'),
@@ -198,7 +203,7 @@ for pal in ['moana', 'afi', 'fetia']:
         r = contrast(hex_to_rgb(fg), hex_to_rgb(bg))
         if r < 4.5:
             palette_fail.append(f'{label} = {r:.1f}:1')
-step('A5b : contrastes ≥ 4.5:1 (AA) pour les 4 palettes (sombre + clair)',
+step('A5b : contrastes ≥ 4.5:1 (AA) pour les 5 palettes (sombre + clair)',
      not palette_fail, '; '.join(palette_fail) if palette_fail else '')
 
 stat_ok = all(ok for _, ok in results)
@@ -212,6 +217,7 @@ if '--browser' not in sys.argv:
     sys.exit(0 if stat_ok else 1)
 
 print('\n=== B. Audit runtime (Playwright) ===')
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 # URL de l'application testée (QUA-09) : surchargeable via la variable ORI_BASE.
@@ -264,7 +270,7 @@ def click_robust(page, selector):
 
 
 with sync_playwright() as p:
-    browser = p.chromium.launch()
+    browser = launch_chromium(p)
     ctx = browser.new_context(viewport={'width': 390, 'height': 844})
     page = ctx.new_page()
     page.set_default_timeout(5000)

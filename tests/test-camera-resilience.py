@@ -9,6 +9,7 @@ flip et le fichier .task est volontairement interrompu pour le test d'erreur.
 import os
 import sys
 
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -101,7 +102,7 @@ def test_flip_failure_is_caught_without_uncaught_error(browser):
 
     open_challenge(page)
     assert wait_screen(page, 'calibration', 10000)
-    page.wait_for_function("() => (document.querySelector('#cal-status')?.textContent || '').includes('Fais 3')", timeout=20000)
+    page.wait_for_function("() => (document.querySelector('#cal-status')?.textContent || '').includes('Attends le signal')", timeout=20000)
     page.locator('#cal-flip').click()
     page.wait_for_timeout(800)
 
@@ -128,7 +129,7 @@ def test_running_flip_forces_recalibration(browser):
       localStorage.setItem('ori-onboarding', 'true');
       localStorage.setItem('ori-camera-intro-seen', '1');
       localStorage.setItem('faarapu-calibration', JSON.stringify({
-        calAmp: 0.5, timestamp: Date.now(), facingMode: 'user'
+        calAmp: 0.5, timestamp: Date.now(), signalVersion: 2, facingMode: 'user'
       }));
     })();""")
     errors = []
@@ -148,7 +149,7 @@ def test_running_flip_forces_recalibration(browser):
 
 def run():
     with sync_playwright() as p:
-        browser = p.chromium.launch(args=FAKE_CAMERA)
+        browser = launch_chromium(p, args=FAKE_CAMERA)
         results = []
         for name, test in [
             ('échec MediaPipe → caméra arrêtée + retry visible', test_model_failure_closes_camera_and_exposes_retry),

@@ -19,6 +19,7 @@ const {
   summarizeCalibrationCycles, calibrationFromCounter, needsRecalibration, normalizeCalibration,
   setActiveModelVersion, activeModelVersion, modelVersionForId, DEFAULT_MODEL_VERSION
 } = await import('../modules/calibration.js');
+const { CALIBRATION_SIGNAL_VERSION } = await import('../modules/measurement-version.js');
 
 let passed = 0, failed = 0;
 function assert(name, cond, detail = '') {
@@ -89,7 +90,7 @@ console.log('Lot C — calibration : version du modèle, résumé robuste');
 /* --- CAM-12 : needsRecalibration compare modelVersion --- */
 {
   const cam = { facing: 'environment', videoWidth: 720, videoHeight: 1280 };
-  const base = { schemaVersion: 2, calAmp: 0.08, cameraKey: 'environment:720x1280', facingMode: 'environment' };
+  const base = { signalVersion: CALIBRATION_SIGNAL_VERSION, schemaVersion: 2, calAmp: 0.08, cameraKey: 'environment:720x1280', facingMode: 'environment' };
   const legacy = normalizeCalibration(base); // sans modelVersion
   const lite = normalizeCalibration({ ...base, modelVersion: 'pose_landmarker_lite' });
   const full = normalizeCalibration({ ...base, modelVersion: 'pose_landmarker_full' });

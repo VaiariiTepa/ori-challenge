@@ -226,5 +226,26 @@ const tahitiDay = (() => {
   delete document.execCommand;
 }
 
+// Les cartes restent honnêtes pour les sessions écourtées et le mode Fun.
+{
+  setNavigator({});
+  await shareCard({ ...result, completed: false, elapsedDuration: 1500, metricVersion: 2 });
+  const texts = log.texts.map((item) => item.text);
+  assert('carte écourtée : temps actif et état explicites', texts.includes('1.5s') && texts.includes('SESSION ÉCOURTÉE'));
+  assert('carte écourtée : aucun record proclamé', !texts.some((text) => text.includes('NOUVEAU RECORD')));
+  await shareCard({ ...result, mode: 'fun', metric: 'fun', score: 450, challengesWon: 2, boostMultiplier: 1.5 });
+  const funTexts = log.texts.map((item) => item.text);
+  assert('carte Fun : boost et défis plutôt que cadence ou régularité inventées', funTexts.includes('BOOST DU RUN') && funTexts.includes('×1.5') && !funTexts.includes('RÉGULARITÉ'));
+}
+
+// Une tentative arrêtée avant la durée prévue ne devient pas un défi comparable.
+{
+  let calls = 0;
+  setNavigator({ share: async () => { calls++; } });
+  const response = await shareVsChallenge({ ...result, completed: false, elapsedDuration: 1000 });
+  assert('VS écourté : raison explicite', !response.ok && response.reason === 'incomplete-session');
+  assert('VS écourté : aucune feuille de partage ouverte', calls === 0);
+}
+
 console.log(`\nRÉSULTAT : ${passed} OK, ${failed} FAIL`);
 if (failed) process.exit(1);

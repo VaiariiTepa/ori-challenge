@@ -3,6 +3,7 @@
 
 import os
 import sys
+from _browser_support import launch_chromium
 from playwright.sync_api import sync_playwright
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -18,9 +19,23 @@ def main():
         print(('  OK   ' if value else '  FAIL '), label)
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = launch_chromium(p, headless=True)
         context = browser.new_context(viewport={'width': 390, 'height': 844})
         page = context.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+
+        def loop_matches(expected):
+            # Les valeurs par défaut sont omises du JSON compact. Vérifier
+            # le réglage effectif, son état accessible et les deux replays.
+            return page.evaluate("""async expected => {
+              const {getSettings} = await import('./modules/storage.js');
+              const videos = ['replay-video', 'detail-video-el'].map(id => document.getElementById(id));
+              return getSettings().loopVideo === expected
+                && document.querySelector('#set-loop').getAttribute('aria-checked') === String(expected)
+                && videos.every(video => video && video.loop === expected);
+            }""", expected)
+
         page.add_init_script("""
           // Seed une seule fois : le init script rejoue à CHAQUE rechargement —
           // sans ce garde, il écraserait les réglages et rendrait la
@@ -43,18 +58,20 @@ def main():
         check('option replay vidéo visible', page.locator('#set-record-replay').count() == 1)
         check('sons désactivés persistés', page.locator('#set-sound').get_attribute('aria-checked') == 'false')
         check('vibrations désactivées persistées', page.locator('#set-haptics').get_attribute('aria-checked') == 'false')
+        check('boucle replay désactivée appliquée aux deux vidéos', loop_matches(False))
         page.click('#settings-advanced-toggle')
         check('réglages avancés dépliables', page.locator('#settings-advanced').is_visible())
         page.click('#set-motion')
         check('réduction animations appliquée', page.evaluate("document.documentElement.dataset.motion === 'reduced'"))
         page.click('#set-loop')
-        check('boucle replay modifiable', page.evaluate("JSON.parse(localStorage.getItem('ori-settings')).loopVideo === true"))
+        check('boucle replay activable et appliquée aux deux vidéos', loop_matches(True))
         page.click('#set-record-replay')
         check('enregistrement replay désactivable', page.evaluate("JSON.parse(localStorage.getItem('ori-settings')).recordReplay === false"))
 
         # --- Palettes (2026-08-16) : sélecteur visible hors panneau avancé ---
-        check('sélecteur de palette présent (4 pastilles)',
-              page.locator('.palette-swatch').count() == 4)
+        check('sélecteur de palette présent (5 pastilles, dont Ahi Flow)',
+              page.locator('.palette-swatch').count() == 5
+              and page.locator('.palette-swatch[data-palette="ahi"]').count() == 1)
         check('hibiscus actif par défaut',
               page.locator('.palette-swatch[data-palette="hibiscus"]').get_attribute('aria-checked') == 'true')
         page.click('.palette-swatch[data-palette="fetia"]')
@@ -75,6 +92,11 @@ def main():
         except Exception:
             persisted = False
         check('palette persistée après rechargement', persisted)
+        page.click('[data-action="settings"]')
+        page.wait_for_selector('#screen-settings.active')
+        check('boucle replay active après rechargement', loop_matches(True))
+        page.click('#set-loop')
+        check('boucle replay désactivable et appliquée aux deux vidéos', loop_matches(False))
         # Palette inconnue dans le storage → repli propre sur hibiscus
         # (l'assainissement se fait à la LECTURE dans getSettings : le storage
         # brut garde sa valeur, seul l'état appliqué/UI est corrigé)
@@ -86,7 +108,8 @@ def main():
         check('palette invalide → repli hibiscus',
               page.evaluate("document.documentElement.dataset.palette === 'hibiscus'")
               and page.locator('.palette-swatch[data-palette="hibiscus"]').get_attribute('aria-checked') == 'true')
-        check('aucune erreur runtime', True)
+        check('boucle replay désactivée après rechargement', loop_matches(False))
+        check('aucune erreur runtime', not errors)
         browser.close()
 
     print(f'\nRÉSULTAT : {sum(checks)}/{len(checks)} OK')

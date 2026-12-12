@@ -14,6 +14,7 @@ globalThis.localStorage = {
 };
 
 const { CAL_SCHEMA_VERSION, cameraKey, normalizeCalibration, isCalibrationValidForCamera, needsRecalibration, calibrationFromCounter, calTimeoutElapsed, summarizeCalibrationCycles } = await import('../modules/calibration.js');
+const { CALIBRATION_SIGNAL_VERSION } = await import('../modules/measurement-version.js');
 
 let passed = 0, failed = 0;
 function assert(name, cond, detail = '') {
@@ -83,8 +84,7 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
 
 /* --- 7. P0-3 : needsRecalibration branché sur les points d'entrée --- */
 {
-  const calEnv = normalizeCalibration({ schemaVersion: 2, calAmp: 0.08, cameraKey: 'environment:720x1280', facingMode: 'environment' });
-  const calUser = normalizeCalibration({ schemaVersion: 2, calAmp: 0.08, cameraKey: 'user:720x1280', facingMode: 'user' });
+  const calEnv = normalizeCalibration({ signalVersion: CALIBRATION_SIGNAL_VERSION, schemaVersion: 2, calAmp: 0.08, cameraKey: 'environment:720x1280', facingMode: 'environment' });
   // getCameraState() expose `facing` (le helper l'adapte en facingMode)
   const camEnv = { facing: 'environment', videoWidth: 720, videoHeight: 1280 };
   const camUser = { facing: 'user', videoWidth: 720, videoHeight: 1280 };
@@ -94,9 +94,10 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
   // Caméra jamais ouverte (videoWidth 0) : on compare au moins le facing
   assert('facing différent + dims 0 → recalibration', needsRecalibration(calEnv, { facing: 'user', videoWidth: 0 }) === true);
   assert('facing identique + dims 0 → OK', needsRecalibration(calEnv, { facing: 'environment', videoWidth: 0 }) === false);
-  // Ancienne calib sans facingMode : admise (migration, pas de blocage à froid)
+  // Une amplitude obtenue avec l'ancien filtrage n'est plus interchangeable.
   const legacy = normalizeCalibration({ calAmp: 0.08 });
-  assert('calib legacy → admise', needsRecalibration(legacy, camUser) === false);
+  assert('calib legacy → signalVersion 1 conservée', legacy.signalVersion === 1);
+  assert('calib legacy → recalibration requise', needsRecalibration(legacy, camUser) === true);
   // Caméra inconnue (pas de facing) → on ne bloque pas
   assert('caméra inconnue → admise', needsRecalibration(calEnv, { videoWidth: 720 }) === false);
 }
@@ -107,6 +108,7 @@ console.log('Test calibration versionnée — migration, cameraKey, revalidation
   const cam = { facing: 'environment', videoWidth: 720, videoHeight: 1280 };
   const cal = calibrationFromCounter(counterStub, cam);
   assert('schemaVersion = 2', cal.schemaVersion === CAL_SCHEMA_VERSION);
+  assert('signalVersion = version courante', cal.signalVersion === CALIBRATION_SIGNAL_VERSION);
   assert('calAmp préservé', cal.calAmp === 0.08);
   assert('quality = moyenne des conf', Math.abs(cal.quality - 0.8) < 1e-9, `q=${cal.quality}`);
   assert('cameraKey construit bucketisé', cal.cameraKey.startsWith('environment:portrait'), `cal.cameraKey=${cal.cameraKey}`);

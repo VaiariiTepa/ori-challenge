@@ -24,6 +24,7 @@ import { PoseState } from './pose-state.js';
 import { PoseWorkerClient, installNetworkGuard } from './pose-worker-client.js';
 import { setEngineStatus } from './camera-controller.js';
 import { setActiveModelVersion, modelVersionForId } from './calibration.js';
+import { hasTrackingGap } from './motion-sample.js';
 
 // Base absolue dérivée d'import.meta.url : insensible au chemin de déploiement
 // (résolue contre modules/modes.js, pas contre la page — un chemin relatif
@@ -48,7 +49,7 @@ export const POSE_OPTIONS = {
   minTrackingConfidence: 0.45
 };
 
-/* ---------- Profils de vitesse (validés terrain) ---------- */
+/* ---------- Profils de vitesse (validation appareil/danse à maintenir) ---------- */
 
 export const speedProfiles = {
   standard: { label: 'Standard',  minInterval: 110, slowAt: 360, ampFactor: 0.52, thresholdFactor: 0.22 }, // 1–3 tours/s
@@ -90,30 +91,38 @@ export class OneEuro {
    caméra, pas de MediaPipe) et sert de banc de test sur signal synthétique
    (tests/test-counter-synth.js). Ne pas la faire dépendre de l'environnement. */
 const NEVER_HIT_T = -1e9; // sentinelle « aucun passage compté » pour Counter.last
+// Préserver la bande de mouvements 1–6 Hz. La coupure historique à 1 Hz
+// rendait une calibration lente incompatible avec une accélération, même à
+// amplitude corporelle constante. Seuils d'amplitude et hystérésis restent
+// actifs ; les tests couvrent aussi immobilité, bruit et dérive lente.
+const COUNTER_CUTOFF_HZ = 8;
 export class Counter {
   constructor() {
     this.calAmp = 0.05;
     this.speed = 'standard';
     this.reset();
   }
-  reset() {
-    this.a = new OneEuro(1, 0.007);
-    this.b = new OneEuro(1, 0.007);
+  reset(startAt = null) {
+    this.resetTracking();
+    this.last = NEVER_HIT_T;
+    this.cycles = [];
+    this.marks = [];
+    this.t0 = Number.isFinite(startAt) ? startAt : null;
+    // Rejets mesurables : amplitude insuffisante / période réfractaire.
+    this.rejected = { amplitude: 0, interval: 0 };
+  }
+  /** Conserve le score et son horloge, oublie le trajet non observé. */
+  resetTracking() {
+    this.a = new OneEuro(COUNTER_CUTOFF_HZ, 0.007);
+    this.b = new OneEuro(COUNTER_CUTOFF_HZ, 0.007);
     this.mean = [];
     this.buf = [];
     this.lp = null;
     this.lpT = null;
     this.armed = false;
-    this.last = NEVER_HIT_T;
-    this.cycles = [];
-    this.marks = [];
-    this.t0 = null;
+    this.sampleT = null;
+    this.continuityBroken = true;
     this.vis = []; // P2-01 : fenêtre temporelle 2000 ms (purgée sur t)
-    // P1-2 : comptage des rejets. Sans mesure, un écart de comptage (« il
-    // compte moins que la réalité ») reste une opinion : ces compteurs disent
-    // POURQUOI un passage a été ignoré (amplitude insuffisante vs intervalle
-    // réfractaire). Exposés via metrics() et l'overlay ?debug=camera.
-    this.rejected = { amplitude: 0, interval: 0 };
   }
   setCalibration(amp) {
     this.calAmp = Math.max(0.025, Math.min(0.16, amp));
@@ -131,6 +140,7 @@ export class Counter {
     if (!Number.isFinite(delta) || delta === 0) return;
     if (this.t0 !== null) this.t0 += delta;
     if (this.lpT !== null) this.lpT += delta;
+    if (this.sampleT !== null) this.sampleT += delta;
     if (this.last > NEVER_HIT_T) this.last += delta;
     for (const filter of [this.a, this.b]) {
       if (filter && filter.t !== null) filter.t += delta;
@@ -141,6 +151,11 @@ export class Counter {
     this.marks = this.marks.map((t) => t + delta);
   }
   push(t, sa, sb, vis, learning = false) {
+    if (![t, sa, sb, vis].every(Number.isFinite) || (this.sampleT !== null && t <= this.sampleT)) {
+      return { v: this.lp ?? 0, thr: 0, hit: false, p2p: 0 };
+    }
+    if (hasTrackingGap(this.sampleT, t)) this.resetTracking();
+    this.sampleT = t;
     // P1-02 : t0 ancré sur la même horloge que t (performance.now via rVFC), jamais Date.now
     if (this.t0 === null) this.t0 = t;
     const raw = 0.72 * this.a.filter(sa, t) + 0.28 * this.b.filter(sb, t);
@@ -149,7 +164,7 @@ export class Counter {
     const avg = this.mean.reduce((s, p) => s + p.raw, 0) / this.mean.length;
     const d = raw - avg;
 
-    // Détrend (lowpass 2Hz → band-pass 2-12Hz)
+    // La moyenne glissante retire la dérive ; ce lissage coupe à 12 Hz.
     if (this.lp === null) {
       this.lp = d; this.lpT = t;
     } else {
@@ -192,10 +207,10 @@ export class Counter {
         // amplitude insuffisante → on ne touche pas à last, le prochain pic reste détectable
         this.rejected.amplitude++;
       } else if (t - this.last >= profile.minInterval) {
-        const iv = this.cycles.length ? t - this.last : null;
+        const iv = this.cycles.length && !this.continuityBroken ? t - this.last : null;
         const prev = this.cycles.slice(-3).map((c) => c.iv).filter(Boolean);
         let reg = 1;
-        if (prev.length) {
+        if (prev.length && iv !== null) {
           const pm = prev.reduce((s, x) => s + x, 0) / prev.length;
           reg = Math.max(0, 1 - Math.abs(iv - pm) / pm);
         }
@@ -207,6 +222,7 @@ export class Counter {
         this.marks.push(t);
         hit = true;
         this.last = t;
+        this.continuityBroken = false;
       } else {
         // P1-2 : p2p suffisant mais intervalle réfractaire — rejet mesuré.
         this.rejected.interval++;
@@ -222,7 +238,9 @@ export class Counter {
     let peak = 0;
     for (let i = 0; i < c.length; i++) {
       let n = 0;
-      for (let j = i; j >= 0 && c[i].t - c[j].t <= 3000; j--) n++;
+      // Fenêtre (t - 3 s, t] : compter les deux bornes ajoutait 1/3 tour/s
+      // aux cadences parfaitement constantes (2 Hz devenait 2,333 Hz).
+      for (let j = i; j >= 0 && c[i].t - c[j].t < 3000 - 1e-6; j--) n++;
       peak = Math.max(peak, n / 3);
     }
     const iv = c.map((x) => x.iv).filter(Boolean);
@@ -288,6 +306,44 @@ let consecutiveEmptyResults = 0;
 
 const clockNow = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
 
+/** Contrat commun Worker/principal : une pose conservée pour l'affichage
+ * n'est jamais un nouvel échantillon de mesure. Deux pertes consécutives
+ * invalident l'affichage ; le timestamp reste celui de la frame analysée. */
+function acceptPoseResult(landmarks, worldLandmarks, timestamp) {
+  if (!Array.isArray(landmarks) || !landmarks.length) {
+    consecutiveEmptyResults++;
+    if (consecutiveEmptyResults >= 2) {
+      poseState.clear();
+      lastLandmarks = lastWLandmarks = null;
+    }
+    return;
+  }
+  consecutiveEmptyResults = 0;
+  poseState.update({ landmarks, worldLandmarks: worldLandmarks || null }, timestamp);
+}
+
+function consumePose(now) {
+  const peeked = poseState.peek(now);
+  if (!peeked) {
+    lastLandmarks = lastWLandmarks = null;
+    return null;
+  }
+  lastLandmarks = peeked.result.landmarks;
+  lastWLandmarks = peeked.result.worldLandmarks;
+  setEngineStatus('ready');
+  return {
+    ...peeked.result,
+    cached: peeked.cached,
+    timestamp: poseState.lastTimestamp,
+    ageMs: poseState.age(now)
+  };
+}
+
+/** Diagnostic local uniquement ; lire l'âge ne consomme jamais la pose. */
+export function poseAgeMs(now = clockNow()) {
+  return poseState.age(now);
+}
+
 /**
  * Détection via worker : envoi throttlé + lecture de l'état découplé.
  * @returns {{landmarks: any, worldLandmarks: any, cached: boolean}|null}
@@ -316,17 +372,11 @@ function detectWithWorker(timestamp) {
       scheduler.endInference(now);
     }
   }
-  const peeked = poseState.peek(now);
-  if (peeked) {
-    lastLandmarks = peeked.result.landmarks;
-    lastWLandmarks = peeked.result.worldLandmarks || null;
-    setEngineStatus('ready');
-  }
   // cached est déterminé par le compteur de version de PoseState.peek : un
   // résultat n'est « cached » que s'il a déjà été consommé (pose ré-émise
   // sans nouvelle inférence), et non parce qu'il est plus ancien que le tick
   // courant — ce qui en mode worker est structurellement toujours le cas.
-  return peeked ? { ...peeked.result, cached: peeked.cached } : null;
+  return consumePose(now);
 }
 
 /** Oublie la pose courante et libère le verrou d'inférence (pose périmée). */
@@ -379,6 +429,11 @@ export function currentModelId() {
     const wanted = getSettings().poseModel;
     return MODELS[wanted] ? wanted : 'lite';
   } catch { return 'lite'; }
+}
+
+/** L8 : modèle réellement chargé ('lite' | 'full'), null si aucun. */
+export function loadedModel() {
+  return loadedModelId;
 }
 
 /** Modèle effectivement utilisé, d'après le réglage « Qualité d'analyse ». */
@@ -478,22 +533,7 @@ function loadModel(onProgress) {
               // Une absence isolée de landmarks (clignotement/off-frame) ne doit
               // pas effacer immédiatement la pose précédente. On invalide seulement
               // après 2 échecs consécutifs, sinon on garde l'ancienne pose.
-              const hasLandmarks = Array.isArray(data.landmarks) && data.landmarks.length > 0;
-              if (!hasLandmarks) {
-                consecutiveEmptyResults++;
-                if (consecutiveEmptyResults >= 2) {
-                  poseState.clear();
-                  lastLandmarks = null;
-                  lastWLandmarks = null;
-                }
-                // 1er miss : on ne met pas à jour PoseState/lastLandmarks,
-                // la pose précédente reste visible jusqu'à expiration 400 ms.
-                return;
-              }
-              consecutiveEmptyResults = 0;
-              poseState.update({ landmarks: data.landmarks, worldLandmarks: data.worldLandmarks }, data.timestamp);
-              lastLandmarks = data.landmarks || null;
-              lastWLandmarks = data.worldLandmarks || null;
+              acceptPoseResult(data.landmarks, data.worldLandmarks, data.timestamp);
             },
             onError: (error, token) => {
               if (workerClient !== client) return;
@@ -626,7 +666,7 @@ function detect(timestamp) {
   const now = timestamp ?? clockNow();
   if (!scheduler.canInfer(now)) {
     if (scheduler.inferenceInFlight) return null; // inférence en cours → pas de résultat ce tick
-    return lastLandmarks ? { landmarks: lastLandmarks, worldLandmarks: lastWLandmarks, cached: true } : null;
+    return consumePose(now);
   }
   const inferStart = clockNow();
   let res;
@@ -642,11 +682,8 @@ function detect(timestamp) {
     scheduler.endInference(clockNow());
     scheduler.recordDuration(now, clockNow() - inferStart);
   }
-  lastLandmarks = res?.landmarks?.[0] || null;
-  lastWLandmarks = res?.worldLandmarks?.[0] || null;
-  const result = { landmarks: lastLandmarks, worldLandmarks: lastWLandmarks };
-  poseState.update(result, now);
-  const fresh = poseState.get(now);
+  acceptPoseResult(res?.landmarks?.[0], res?.worldLandmarks?.[0], now);
+  const fresh = consumePose(now);
   setEngineStatus(fresh ? 'ready' : 'inactive');
   return fresh;
 }

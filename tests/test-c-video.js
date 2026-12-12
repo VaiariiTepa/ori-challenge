@@ -90,6 +90,10 @@ function wantedFacing(constraints) {
   const v = constraints?.video;
   return v?.facingMode?.ideal || 'user';
 }
+// Node 20 peut ne pas fournir navigator ; conserver celui des autres runtimes.
+if (!globalThis.navigator) {
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} });
+}
 Object.defineProperty(globalThis.navigator, 'mediaDevices', {
   configurable: true,
   value: {

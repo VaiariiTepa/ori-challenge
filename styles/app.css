@@ -488,31 +488,27 @@ textarea {
   -webkit-user-select: text;
 }
 
-/* Portrait uniquement (PLAN-REFONTE §6.7) — jamais de mode paysage.
-   Le verrouillage JS/PWA est prioritaire. Ce garde-fou couvre les navigateurs
-   mobiles qui refusent screen.orientation.lock() dans un onglet classique.
-   Conditions cumulées (UI-12) :
-   - max-height: 500px → un vrai téléphone couché (≤ 430 px de haut) ; une
-     tablette ou une fenêtre desktop ne sont pas concernées ;
-   - min-aspect-ratio: 4/3 → exclut le faux positif « clavier ouvert » :
-     un téléphone portrait dont le clavier réduit la hauteur visible reste
-     sous 4/3 (et le viewport interactive-widget=resizes-visual ne réduit
-     de toute façon plus la zone de mise en page) ;
-   - pointer: coarse OU hover: none → appareil tactile (couvre les téléphones
-     dont pointer: coarse est mal exposé), jamais une fenêtre de test souris. */
+/* Les écrans de lecture restent utilisables dans toutes les orientations.
+   La caméra conserve son cadrage portrait ; le message reste non bloquant. */
+.camera-orientation-hint { display: none; }
 @media (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (pointer: coarse),
        (orientation: landscape) and (max-height: 500px) and (min-aspect-ratio: 4/3) and (hover: none) {
-  body::after {
-    content: "Tourne ton téléphone 🔄";
+  body[data-screen="calibration"] .camera-orientation-hint,
+  body[data-screen="countdown"] .camera-orientation-hint,
+  body[data-screen="run"] .camera-orientation-hint {
+    display: block;
     position: fixed;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    background: var(--bg);
+    top: calc(var(--safe-top) + 4px);
+    left: 10%;
+    right: 10%;
+    z-index: 40;
+    padding: 8px 12px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
     color: var(--text);
-    font-size: 1.1rem;
-    font-weight: 600;
-    z-index: 9999;
+    font-size: 12px;
+    text-align: center;
+    pointer-events: none;
   }
 }
 
@@ -552,6 +548,10 @@ a {
 
 .screen.active {
   display: flex;
+}
+
+.screen[hidden] {
+  display: none !important;
 }
 
 /* ============================================================
@@ -727,6 +727,9 @@ html[data-motion="reduced"] .result-record {
 .btn-icon {
   width: 48px;
   height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  flex-shrink: 0;
   border-radius: 13px;
   background: var(--carve-grad);
   color: var(--carve-text);
@@ -1317,6 +1320,9 @@ html[data-motion="reduced"] .result-record {
   .palette-group { grid-template-columns: repeat(2, 1fr); }
 }
 
+.btn-secondary:disabled,
+.pill:disabled { cursor: not-allowed; opacity: 0.65; }
+
 /* ===== screens.css (source) ===== */
 
 /* ============================================================
@@ -1401,7 +1407,6 @@ html[data-motion="reduced"] .result-record {
 #screen-home {
   background: var(--bg-grad);
   min-height: 100dvh;
-  display: flex;
   flex-direction: column;
   overflow: hidden;
 }
@@ -2167,8 +2172,8 @@ html[data-motion="reduced"] .result-record {
 }
 
 @keyframes scoreBloom {
-  0% { transform: scale(0.92); opacity: 0.5; filter: blur(4px); }
-  100% { transform: scale(1); opacity: 1; filter: blur(0); }
+  0% { transform: scale(0.92); opacity: 0.5; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 /* --- Bouton Rejouer Héroïque ---
@@ -2395,6 +2400,10 @@ html[data-motion="reduced"] .result-record {
     opacity: 0;
   }
 }
+.home-practice-note { margin: 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.challenge-target { border: 1px solid var(--secondary); }
+.challenge-target p { margin: 0 0 12px; }
+.challenge-target[hidden] { display: none; }
 
 /* ===== animations.css (source) ===== */
 
@@ -2528,12 +2537,10 @@ html[data-motion="reduced"] .result-record {
   0% {
     transform: translate3d(0, 0, 0) scale(0.3) rotate(0deg);
     opacity: 0;
-    filter: blur(2px);
   }
   15% {
     opacity: 1;
     transform: translate3d(calc(var(--drift-x) * 0.2), calc(var(--target-y) * 0.15), 0) scale(1.3) rotate(15deg);
-    filter: blur(0px);
   }
   60% {
     opacity: 0.9;
@@ -2542,7 +2549,6 @@ html[data-motion="reduced"] .result-record {
   100% {
     opacity: 0;
     transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.5) rotate(90deg);
-    filter: blur(5px);
   }
 }
 
@@ -2550,7 +2556,7 @@ html[data-motion="reduced"] .result-record {
   0% { transform: translate3d(0, 0, 0) scale(0.2) rotate(0deg); opacity: 0; }
   10% { opacity: 1; transform: translate3d(calc(var(--drift-x) * 0.3), calc(var(--target-y) * 0.2), 0) scale(1.6) rotate(-20deg); }
   50% { opacity: 1; transform: translate3d(calc(var(--drift-x) * 0.8), calc(var(--target-y) * 0.6), 0) scale(1.2) rotate(30deg); }
-  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.3) rotate(90deg); filter: blur(6px); }
+  100% { opacity: 0; transform: translate3d(var(--drift-x), var(--target-y), 0) scale(0.3) rotate(90deg); }
 }
 
 @keyframes emojiFlyOcean {
@@ -2597,14 +2603,14 @@ html[data-motion="reduced"] .result-record {
 .screen-morph-enter {
   animation: screenMorphIn 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   z-index: 50 !important;
-  will-change: clip-path, transform, filter;
+  will-change: clip-path, transform;
   pointer-events: auto;
 }
 
 .screen-morph-exit {
   animation: screenMorphOut 360ms cubic-bezier(0.32, 0, 0.2, 1) forwards;
   z-index: 50 !important;
-  will-change: clip-path, transform, filter;
+  will-change: clip-path, transform;
   pointer-events: none;
 }
 
@@ -2646,17 +2652,14 @@ html[data-motion="reduced"] .result-record {
     clip-path: circle(24px at var(--morph-x, 50%) var(--morph-y, 50%));
     transform: scale(0.95);
     opacity: 0.3;
-    filter: blur(4px);
   }
   45% {
     opacity: 1;
-    filter: blur(0px);
   }
   100% {
     clip-path: circle(150vmax at var(--morph-x, 50%) var(--morph-y, 50%));
     transform: scale(1);
     opacity: 1;
-    filter: blur(0px);
   }
 }
 
@@ -2665,7 +2668,6 @@ html[data-motion="reduced"] .result-record {
     clip-path: circle(150vmax at var(--morph-x, 50%) var(--morph-y, 50%));
     transform: scale(1);
     opacity: 1;
-    filter: blur(0px);
   }
   55% {
     opacity: 0.8;
@@ -2674,7 +2676,6 @@ html[data-motion="reduced"] .result-record {
     clip-path: circle(20px at var(--morph-x, 50%) var(--morph-y, 50%));
     transform: scale(0.94);
     opacity: 0;
-    filter: blur(6px);
   }
 }
 
@@ -2792,8 +2793,11 @@ html[data-motion="reduced"] .result-record {
 
 .config-title-wrap {
   display: flex;
+  flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 /* Titre d'écran : balise <h2> (structure de titres) au rendu identique à
@@ -3068,6 +3072,7 @@ html[data-motion="reduced"] .result-record {
 }
 
 .cal-guide ol { margin: 6px 0 0 18px; padding: 0; color: var(--text-muted); }
+.cal-guide-note { margin: 6px 0 0; color: var(--text-muted); }
 .cal-guide li + li { margin-top: 2px; }
 
 /* --- COUNTDOWN --- */
@@ -3779,11 +3784,13 @@ html[data-motion="reduced"] .result-record {
 /* Succès */
 .stats-achievements {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(52px, 1fr));
   gap: var(--space-xs);
 }
 
 .ach {
+  min-height: 48px;
+  min-width: 48px;
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -3967,6 +3974,17 @@ html[data-motion="reduced"] .result-record {
 .history-detail-scroll .btn-secondary {
   width: 100%;
 }
+
+/* Données équivalentes au dessin, utilisables au clavier et au lecteur d'écran. */
+.stats-metric { width: 100%; max-width: 100%; margin-block: 8px; }
+.stats-data-details { margin-top: var(--space-md); }
+.stats-data-details summary { cursor: pointer; padding: 12px 0; font-weight: 600; }
+.stats-table-scroll { overflow-x: auto; max-width: 100%; }
+#stats-data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#stats-data-table caption { text-align: left; color: var(--text-muted); padding: 8px 0; }
+#stats-data-table th, #stats-data-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+#stats-data-table th { font-weight: 600; }
+#stats-data-table th:first-child { white-space: nowrap; }
 
 /* ===== feature6.css (source) ===== */
 
@@ -4380,6 +4398,9 @@ html[data-motion="reduced"] .result-record {
   padding: var(--space-xl) var(--space-lg);
   text-align: center;
   max-width: 340px;
+  width: calc(100vw - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   animation: modeIn var(--dur-slow) var(--ease-spring-standard) both;
 }
 
@@ -4607,4 +4628,698 @@ html[data-motion="reduced"] .result-record {
   :focus-visible {
     outline: 3px solid Highlight;
   }
+}
+
+/* ===== ahi-flow.css (source) ===== */
+
+/* ============================================================
+   ORI-CHALLENGE — AHI FLOW (couche de direction UI/UX)
+   Sources : docs/AHI-FLOW-UI-UX.md (cible) et docs/AHI-FLOW-SKILLS-REVIEW.md
+   (arbitrages des cinq Skills). Chargée APRÈS les feuilles historiques : elle
+   n'enlève aucune fonctionnalité ni aucun contrat de mesure.
+   - Formes, surfaces, mouvement : s'appliquent à toutes les palettes.
+   - Couleurs : palette ADDITIVE [data-palette="ahi"] ; les quatre palettes
+     existantes (hibiscus, moana, afi, fetia) et le mode clair sont conservés.
+   ============================================================ */
+
+:root {
+  /* --- Échelle d'espacement complémentaire (4/8/12/16/24/32) --- */
+  --space-12: 12px;
+
+  /* --- Rayons Ahi Flow : formes arrondies inspirées d'iOS --- */
+  --af-radius-sm: 14px;
+  --af-radius-md: 18px;
+  --af-radius-lg: 24px;
+  --af-radius-xl: 28px;
+  --af-radius-sheet: 32px;
+  --af-radius-pill: 999px;
+
+  /* --- Encre sur la couleur d'action (contraste vérifié par audit-a11y) --- */
+  --primary-ink: #fff;
+
+  /* --- Anneau de focus : couleur du texte, jamais celle du remplissage --- */
+  --af-focus-ring: var(--text);
+
+  /* --- Matériau commun : surfaces pleines, aucun blur (coût GPU mobile) --- */
+  --glass-blur: none;
+  --glass-blur-heavy: none;
+  --glass-blur-soft: none;
+
+  /* --- Élévation : surfaces pleines, ombres courtes --- */
+  --af-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --af-shadow-2: 0 10px 28px rgba(0, 0, 0, 0.32);
+
+  /* --- Mouvement : courbes fortes, durées courtes (revue Emil) --- */
+  --af-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --af-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --af-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --af-dur-press: 140ms;
+  --af-dur-fast: 180ms;
+  --af-dur-sheet: 280ms;
+}
+
+/* ============================================================
+   PALETTE AHI FLOW — additive (aucun identifiant existant renommé)
+   ============================================================ */
+
+[data-palette="ahi"] {
+  --bg: #171717;
+  --bg-grad: linear-gradient(180deg, #171717 0%, #1B1B1B 100%);
+  --surface: #272727;
+  --surface-solid: #272727;
+  --surface-elevated: #343434;
+  --primary: #EA603D;
+  --primary-grad: linear-gradient(135deg, #D9522F 0%, #EA603D 100%);
+  --primary-ink: #171717; /* 5.3:1 sur #EA603D */
+  --secondary: #F5BE4B;
+  --accent-text: #FF8A6B;
+  --accent-on-dark: #FF8A6B;
+  --accent-gold: #F5BE4B;
+  --text: #F2EEE5;
+  --text-muted: #B9B2A6;
+  --border: rgba(242, 238, 229, 0.12);
+  --toast-bg: #2B2B2B;
+  --toast-border: rgba(242, 238, 229, 0.16);
+  --shadow-glow: none;
+
+  /* Surfaces pleines : aucun blur, aucun reflet spectral (perf + calme) */
+  --glass-bg: #272727;
+  --glass-bg-elevated: #343434;
+  --glass-bg-strong: #3C3C3C;
+  --glass-blur: none;
+  --glass-blur-heavy: none;
+  --glass-blur-soft: none;
+  --glass-border: 1px solid rgba(242, 238, 229, 0.10);
+  --glass-border-strong: 1px solid rgba(242, 238, 229, 0.20);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --glass-inner-glow: none;
+  --glass-spectral: none;
+
+  /* Gravure neutralisée : plus de relief sculpté */
+  --carve-grad: linear-gradient(180deg, #2E2E2E 0%, #262626 100%);
+  --carve-edge: #1A1A1A;
+  --carve-text: #F2EEE5;
+  --carve-glow: none;
+}
+
+[data-theme="light"][data-palette="ahi"] {
+  --bg: #F7F4EE;
+  --bg-grad: linear-gradient(180deg, #F7F4EE 0%, #EFEAE0 100%);
+  --surface: #FFFFFF;
+  --surface-solid: #FFFFFF;
+  --surface-elevated: #FFFFFF;
+  --primary: #EA603D;
+  --primary-grad: linear-gradient(135deg, #D9522F 0%, #EA603D 100%);
+  --primary-ink: #171717;
+  --secondary: #8A5A00;
+  --accent-text: #A63A1E;
+  --accent-on-dark: #FF8A6B;
+  --accent-gold: #8A5A00;
+  --text: #171717;
+  --text-muted: #5A554C;
+  --border: rgba(23, 23, 23, 0.12);
+  --toast-bg: #FFFFFF;
+  --toast-border: rgba(23, 23, 23, 0.14);
+  --glass-bg: #FFFFFF;
+  --glass-bg-elevated: #FFFFFF;
+  --glass-bg-strong: #FFFFFF;
+  --glass-border: 1px solid rgba(23, 23, 23, 0.10);
+  --glass-border-strong: 1px solid rgba(23, 23, 23, 0.18);
+  --glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  --glass-inner-glow: none;
+  --glass-spectral: none;
+  --carve-grad: linear-gradient(180deg, #FFFFFF 0%, #F1EDE4 100%);
+  --carve-edge: #D9D3C7;
+  --carve-text: #171717;
+  --carve-glow: none;
+}
+
+/* Aucun reflet animé en permanence : la rotation spectrale et le frémissement
+   de la barre de navigation sont désactivés pour toutes les palettes
+   (revues Emil et Taste : coût compositeur permanent sur l'écran le plus vu). */
+.glass-spectral-anim,
+.glass-shimmer {
+  animation: none;
+}
+
+/* Filtre SVG de réfraction de l'accueil : coût de peinture permanent, sans
+   objet sur des surfaces pleines. */
+.home-refraction {
+  display: none;
+}
+
+/* ============================================================
+   COMPOSANTS — capsules, surfaces pleines, retour de pression
+   ============================================================ */
+
+.btn-primary {
+  min-height: 52px;
+  padding: 14px 28px;
+  border-radius: var(--af-radius-pill);
+  background: var(--primary-grad);
+  color: var(--primary-ink, #fff);
+  box-shadow: var(--af-shadow-1);
+  transition: transform var(--af-dur-press) var(--af-ease-out),
+    opacity var(--af-dur-press) linear;
+}
+
+.btn-primary::before { content: none; }
+
+.btn-primary:hover {
+  transform: none;
+  box-shadow: var(--af-shadow-1);
+}
+
+.btn-primary:active {
+  transform: scale(0.97);
+  box-shadow: var(--af-shadow-1);
+}
+
+.btn-secondary {
+  min-height: 48px;
+  padding: 12px 22px;
+  border-radius: var(--af-radius-md);
+  background: var(--surface-solid);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  transition: transform var(--af-dur-press) var(--af-ease-out);
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+  box-shadow: none;
+}
+
+.btn-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--af-radius-md);
+  background: var(--surface-solid);
+  color: var(--text);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  transition: transform var(--af-dur-press) var(--af-ease-out);
+}
+
+.btn-icon:active {
+  transform: scale(0.95);
+  box-shadow: none;
+}
+
+/* Cartes de mode : surfaces pleines, rayon généreux, pas d'ombre portée */
+.mode-card {
+  border-radius: var(--af-radius-lg);
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  color: var(--text);
+  min-height: 76px;
+  transition: transform var(--af-dur-press) var(--af-ease-out);
+}
+
+.mode-card:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.mode-card:active {
+  transform: scale(0.985);
+  box-shadow: none;
+}
+
+.mode-strip .mode-card[data-mode="challenge"],
+.mode-strip .mode-card[data-mode="fun"],
+.mode-strip .mode-card[data-mode="rythme"] {
+  background: var(--surface-solid);
+  border-color: var(--border);
+}
+
+/* Segments et pastilles : capsule, cible tactile 44 px */
+.pill,
+.speed-pill {
+  min-height: 44px;
+  min-width: 56px;
+  padding: 10px 16px;
+  border-radius: var(--af-radius-pill);
+}
+
+.speed-pill:active {
+  transform: scale(0.97);
+}
+
+/* Feuilles basses et dialogues : rayon iOS, surface pleine */
+.sheet {
+  border-radius: var(--af-radius-sheet) var(--af-radius-sheet) 0 0;
+  background: var(--surface-elevated);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.confirm-card,
+.camera-intro-card,
+.onboarding-card {
+  border-radius: var(--af-radius-xl);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--af-shadow-2);
+}
+
+.toast {
+  border-radius: var(--af-radius-pill);
+  transition: transform 220ms var(--af-ease-out), opacity 180ms linear;
+}
+
+/* Replay : le cadre 9/16 ne masque plus les vitesses de lecture (revue Taste,
+   AF-01). Le cadre porte la vidéo ; les vitesses passent dessous. */
+.result-replay {
+  width: min(100%, 260px);
+  aspect-ratio: auto;
+  overflow: visible;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.result-replay-frame {
+  position: relative;
+  aspect-ratio: 9 / 16;
+  border-radius: var(--af-radius-lg);
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--border);
+}
+
+.result-replay video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.replay-speeds {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-top: var(--space-sm);
+}
+
+/* Historique : titre et date sur deux lignes (AF-02). */
+.history-title,
+.history-sub {
+  display: block;
+}
+
+/* Focus : anneau de la couleur du texte, jamais celle du remplissage (AF-03). */
+:focus-visible {
+  outline-color: var(--af-focus-ring);
+}
+
+/* Cible tactile du changement de caméra en calibration (AF-04). */
+#cal-flip {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+}
+
+/* État du moteur pendant le direct : sous le score, jamais tronqué (AF-07). */
+#run-engine-status {
+  top: calc(var(--safe-top) + 64px);
+}
+
+/* ============================================================
+   ÉCRANS
+   ============================================================ */
+
+/* Accueil : l'action dominante d'abord, le reste ensuite */
+.home-scroll {
+  display: flex;
+  flex-direction: column;
+}
+
+.home-hero { order: 1; }
+.home-section-head { order: 2; }
+.mode-strip { order: 3; }
+
+.home-start {
+  border-radius: var(--af-radius-xl);
+}
+
+.daily-challenge {
+  border-radius: var(--af-radius-lg);
+}
+
+/* Navigation basse : barre stable, surface pleine, cibles 56 px */
+.home-footer {
+  background: var(--surface-solid);
+  border-top: 1px solid var(--border);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.nav-item {
+  min-height: 56px;
+  border-radius: var(--af-radius-md);
+  transition: transform var(--af-dur-press) var(--af-ease-out);
+}
+
+.nav-item:active {
+  transform: scale(0.96);
+  background: var(--surface-elevated);
+  box-shadow: none;
+}
+
+/* Destination courante : forme + poids, jamais la couleur seule */
+.nav-item.is-current {
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-weight: 700;
+}
+
+/* Calibration : une consigne dominante, le guide détaillé après */
+.cal-hud { display: flex; flex-direction: column; }
+.cal-status { order: 1; font-size: 18px; color: var(--text); }
+.cal-light-warning { order: 2; }
+.cal-progress { order: 3; }
+.cal-checks { order: 4; }
+.cal-engine-status { order: 5; }
+.cal-guide { order: 6; }
+.cal-actions { order: 7; }
+
+/* Compte à rebours : chiffre tabulaire et sortie explicite */
+.countdown-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.countdown-cancel {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + var(--space-lg));
+  transform: translateX(-50%);
+  min-height: 48px;
+}
+
+/* Direct : HUD lisible à distance, sans blur */
+.run-score,
+.run-timer,
+.result-score {
+  font-variant-numeric: tabular-nums;
+}
+
+.run-engine-status {
+  max-width: calc(100% - 32px);
+  white-space: normal;
+}
+
+/* Voile opaque sous les libellés du HUD : lisibilité à plusieurs mètres,
+   même sur une image claire (contraste non dépendant du flux vidéo). */
+.run-label,
+.run-bpm,
+.run-combo-badge,
+.run-camera-state {
+  background: var(--hud-scrim);
+  border-radius: var(--af-radius-pill);
+  padding: 4px 10px;
+}
+
+.run-timer {
+  background: var(--hud-glass-strong);
+}
+
+.run-controls-glass {
+  background: var(--hud-glass-strong);
+}
+
+.run-controls-glass,
+.run-timer {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.run-camera-state {
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Résultat : grille régulière pour les trois sorties */
+.result-share {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-sm);
+}
+
+@media (max-width: 380px) {
+  .result-share { grid-template-columns: 1fr; }
+}
+
+/* Progression : le titre porte le sens, l'accroche redondante disparaît */
+.stats-progress-eyebrow { display: none; }
+
+/* ============================================================
+   SURFACES DU NAVIGATEUR — sélection, curseur, défilement, soulignement
+   (revue Impeccable : ces éléments livrent les valeurs par défaut du
+   navigateur, qui n'appartiennent à aucun système de design)
+   ============================================================ */
+
+::selection {
+  background: color-mix(in srgb, var(--primary) 35%, transparent);
+  color: var(--text);
+}
+
+input,
+textarea,
+select {
+  caret-color: var(--primary);
+}
+
+a {
+  text-underline-offset: 0.18em;
+}
+
+* {
+  scrollbar-color: var(--surface-elevated) transparent;
+  scrollbar-width: thin;
+}
+
+/* Accroche au-dessus du titre du hero : interdite par le référentiel de
+   qualité (le titre porte seul son sens). Le nom accessible du bouton vient de
+   son aria-label, inchangé. */
+.home-start-kicker {
+  display: none;
+}
+
+/* ============================================================
+   MOUVEMENT — tactile, réduction des animations
+   ============================================================ */
+
+/* Le tactile déclenche :hover au toucher : on neutralise les transformations. */
+@media (hover: none) {
+  .btn-primary:hover,
+  .btn-secondary:hover,
+  .btn-icon:hover,
+  .mode-card:hover,
+  .home-start:hover,
+  .daily-challenge:hover {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .btn-secondary,
+  .btn-icon,
+  .mode-card,
+  .nav-item,
+  .sheet {
+    transition-duration: 1ms;
+  }
+}
+
+html[data-motion="reduced"] .btn-primary,
+html[data-motion="reduced"] .btn-secondary,
+html[data-motion="reduced"] .btn-icon,
+html[data-motion="reduced"] .mode-card,
+html[data-motion="reduced"] .nav-item,
+html[data-motion="reduced"] .sheet {
+  transition-duration: 1ms;
+}
+
+/* AHF finishing: D05 / D21 / D22 (first pass) */
+.af-icon {
+  display: inline-block;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: middle;
+  flex-shrink: 0;
+}
+.btn-icon .af-icon { width: 24px; height: 24px; }
+
+/* D21: reserve saturated coral for the primary action. The flat token
+   keeps dark ink at 5.33:1, unlike the previous darker gradient endpoint. */
+[data-palette="ahi"],
+[data-theme="light"][data-palette="ahi"] {
+  --primary-grad: var(--primary);
+}
+[data-palette="ahi"] .home-start {
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  color: var(--text);
+  box-shadow: none;
+  gap: 12px;
+}
+[data-palette="ahi"] .home-start-title {
+  align-self: flex-start;
+  background: var(--primary);
+  color: var(--primary-ink);
+  border-radius: var(--af-radius-pill);
+  padding: 10px 16px;
+  font-size: clamp(18px, 5vw, 25px);
+  position: relative;
+  z-index: 1;
+}
+[data-palette="ahi"] .home-start-note {
+  color: var(--text-muted);
+  opacity: 1;
+  position: relative;
+  z-index: 1;
+}
+.home-start::after {
+  content: '';
+  width: 112px;
+  height: 112px;
+  bottom: -44px;
+  right: -20px;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 12px transparent, 0 0 0 14px currentColor;
+  opacity: .10;
+  transform: none;
+  pointer-events: none;
+}
+[data-palette="ahi"] .daily-challenge {
+  background: var(--surface-solid);
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: none;
+}
+[data-palette="ahi"] .daily-challenge::before,
+[data-palette="ahi"] .daily-challenge::after { content: none; }
+[data-palette="ahi"] .daily-badge:not(.daily-done) {
+  background: var(--surface-elevated);
+  color: var(--text);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+[data-palette="ahi"] .for-you .for-you-icon {
+  background: var(--surface-elevated);
+  color: var(--text);
+}
+[data-palette="ahi"] .pill.selected,
+[data-palette="ahi"] .speed-pill.is-active,
+[data-palette="ahi"] .result-record,
+[data-palette="ahi"] .stats-card.highlight .stats-card-label,
+[data-palette="ahi"] .stats-card.highlight .stats-card-value,
+[data-palette="ahi"] .stats-card.highlight .stats-card-unit {
+  color: var(--primary-ink);
+}
+
+/* D05: shorter explicit transitions; no decorative perpetual pulsing.
+   Keep the existing animation names and run/timer feedback unchanged. */
+.screen-enter-forward, .screen-enter-back, .screen-fade {
+  animation-duration: var(--af-dur-fast);
+  animation-timing-function: var(--af-ease-out);
+}
+.screen-exit-forward, .screen-exit-back {
+  animation-duration: var(--af-dur-press);
+  animation-timing-function: var(--af-ease-in-out);
+}
+.home-start, .daily-challenge, .home-streak-pill {
+  transition: transform var(--af-dur-press) var(--af-ease-out);
+}
+.speed-pill, .cal-check {
+  transition: opacity var(--af-dur-press) linear,
+    transform var(--af-dur-press) var(--af-ease-out);
+}
+.history-item.swiping-out {
+  transition: transform var(--af-dur-fast) var(--af-ease-out), opacity var(--af-dur-fast) linear;
+}
+.home-vs-banner, .btn-heroic, .btn-heroic::after { animation: none; }
+.btn-heroic, .home-vs-banner { box-shadow: none; }
+.btn-heroic::after { content: none; }
+@media (prefers-reduced-motion: reduce) {
+  .home-start, .daily-challenge, .home-streak-pill, .speed-pill, .cal-check,
+  .history-item.swiping-out { transition-duration: 1ms; }
+  .screen-enter-forward, .screen-enter-back, .screen-fade,
+  .screen-exit-forward, .screen-exit-back { animation-duration: 1ms; }
+}
+html[data-motion="reduced"] :is(.home-start, .daily-challenge, .home-streak-pill,
+  .speed-pill, .cal-check, .history-item.swiping-out) { transition-duration: 1ms; }
+html[data-motion="reduced"] :is(.screen-enter-forward, .screen-enter-back,
+  .screen-fade, .screen-exit-forward, .screen-exit-back) { animation-duration: 1ms; }
+@media (forced-colors: active) {
+  [data-palette="ahi"] .home-start-title { border: 2px solid ButtonText; }
+  [data-palette="ahi"] .home-start, [data-palette="ahi"] .daily-challenge {
+    border: 1px solid ButtonText;
+  }
+}
+
+/* AHF finishing: D22 suite — sprite SVG interne, emoji d'interface retirés
+   des noms accessibles. Les emoji de contenu dynamique (packs, combos,
+   coach, onboarding) restent un choix éditorial distinct. */
+.af-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+:is(.btn-secondary, .btn-primary, .btn-ghost) > .af-icon,
+.result-record > .af-icon,
+.result-wave-title > .af-icon {
+  margin-inline-end: 0.45em;
+}
+.result-record,
+.result-wave-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.cal-check .af-icon { width: 20px; height: 20px; }
+.camera-intro-icon .af-icon { width: 1em; height: 1em; stroke-width: 1.5; }
+.vs-banner-icon .af-icon { width: 1em; height: 1em; }
+.camera-choice-name .af-icon,
+.config-note p > .af-icon {
+  width: 1.1em;
+  height: 1.1em;
+  margin-inline-end: 0.2em;
+}
+.replay-play .af-icon { width: 56px; height: 56px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
+.run-stop .af-icon { width: 22px; height: 22px; }
+@media (forced-colors: active) {
+  .af-icon { color: CanvasText; }
+  button .af-icon { color: ButtonText; }
+}
+
+/* L8 : diagnostic technique replié dans Réglages > Application. */
+.diagnostic {
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--af-radius-md);
+  background: var(--surface-solid, var(--surface));
+}
+.diagnostic summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
+.diagnostic > * + * { margin-top: var(--space-sm); }
+.diagnostic-preview {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-sm);
+  border-radius: var(--af-radius-sm);
+  background: var(--surface-elevated, var(--surface-raised, var(--surface)));
+  color: var(--text);
+  font: 12px/1.45 var(--font-mono);
+  white-space: pre;
 }

@@ -41,6 +41,14 @@ class Router {
     this._cleanups = new Map(); // id écran -> [fn, ...] (nettoyage au back)
     this._morphOrigins = new Map(); // id écran -> { x, y } (point d'origine du morphing)
     this._confirmingAbandon = false;
+    this._transitionTimer = null;
+    this._navigationId = 0;
+    this._standalone = Boolean(window.matchMedia?.('(display-mode: standalone)').matches
+      || (typeof navigator !== 'undefined' && navigator.standalone));
+    document.querySelectorAll('.screen').forEach((el) => {
+      const visible = el.classList.contains('active');
+      this._setScreenState(el, visible, visible);
+    });
     // MOD-13 : nombre d'entrées d'historique navigateur au-dessus de l'entrée
     // absorbante. Invariant visé : sur l'accueil, exactement 1 (accueil posé
     // au-dessus de l'entrée absorbante). Un retour UI vers l'accueil rembobine
@@ -77,10 +85,15 @@ class Router {
         this._pushState(this._current);
         return;
       }
-      // 2) Entrée « absorbante » en bas de la pile (aucun écran dans la pile
-      //    interne) : on reste dans l'app — le back à la racine ne quitte pas
-      //    la page (PWA) ni ne navigue derrière l'onboarding du 1er lancement.
+      // 2) Racine : une PWA installée conserve l'accueil. Dans un onglet
+      //    classique, le retour retrouve la page visitée avant l'application.
       if (e.state?.absorb && this._history.length === 0) {
+        if (!this._standalone) {
+          // Deux entrées internes séparent encore cette garde de la page
+          // précédente. Dans un onglet, Retour doit pouvoir quitter l’app.
+          try { history.go(-2); } catch { /* historique précédent absent */ }
+          return;
+        }
         try { history.pushState({ screen: null, absorb: true }, ''); } catch { /* ignore */ }
         this._depth = 1;
         return;
@@ -159,11 +172,6 @@ class Router {
       }
     }
 
-    // Retirer active des autres écrans (sauf en cas de morphing pour superposition pendant l'anim)
-    document.querySelectorAll('.screen.active').forEach((el) => {
-      if (el !== target && !isMorphing) el.classList.remove('active');
-    });
-
     const goingBack = transition === 'back' || transition === 'morph-back';
     if (!replace && !goingBack && this._current) {
       this._history.push(this._current);
@@ -177,48 +185,45 @@ class Router {
       this._replaceState(id);
     }
     // L'accueil est toujours posé AU-DESSUS de l'entrée absorbante : un back
-    // matériel sur l'accueil retombe sur elle et reste dans l'app.
+    // matériel sur l'accueil y arrive avant le traitement PWA/onglet.
     if (id === 'home' && this._depth === 0) this._pushState(id);
 
     this._current = id;
     state.set({ currentScreen: id });
 
-    // Nettoyer les classes de transitions précédentes
+    // Une seule surface reste interactive, même quand deux écrans sont
+    // dessinés pendant un morph. Une navigation rapide annule l'ancien timer.
+    const navigationId = ++this._navigationId;
+    clearTimeout(this._transitionTimer);
     document.querySelectorAll('.screen').forEach((el) => {
-      if (el !== target && !isMorphing) el.classList.remove('active');
       el.classList.remove(
-        'screen-enter-forward', 'screen-enter-back', 'screen-fade',
-        'screen-exit-forward', 'screen-exit-back',
-        'screen-morph-enter', 'screen-morph-exit'
+        'active', 'screen-enter-forward', 'screen-enter-back', 'screen-fade',
+        'screen-exit-forward', 'screen-exit-back', 'screen-morph-enter', 'screen-morph-exit'
       );
+      const visible = el === target || (isMorphing && el === prevEl);
+      this._setScreenState(el, visible, el === target);
     });
+    this._setScreenState(target, true, true);
+    target.classList.add('active');
+    if (document.body?.dataset) document.body.dataset.screen = id;
 
-    if (prevEl && prevEl !== target) {
-      if (transition === 'morph') {
-        prevEl.classList.add('active');
-        target.classList.add('active', 'screen-morph-enter');
-        setTimeout(() => {
-          if (this._current === id) {
-            prevEl.classList.remove('active');
-          }
-        }, 420);
-      } else if (transition === 'morph-back') {
-        target.classList.add('active');
-        prevEl.classList.add('active', 'screen-morph-exit');
-        setTimeout(() => {
-          prevEl.classList.remove('active', 'screen-morph-exit');
-        }, 400);
-      } else {
-        prevEl.classList.remove('active');
-        const enterCls =
-          transition === 'back' ? 'screen-enter-back'
-          : transition === 'fade' ? 'screen-fade'
-          : 'screen-enter-forward';
-        void target.offsetWidth;
-        target.classList.add('active', enterCls);
-      }
-    } else {
-      target.classList.add('active');
+    if (prevEl && prevEl !== target && isMorphing) {
+      this._setScreenState(prevEl, true, false);
+      prevEl.classList.add('active');
+      if (transition === 'morph') target.classList.add('screen-morph-enter');
+      else prevEl.classList.add('screen-morph-exit');
+      this._transitionTimer = setTimeout(() => {
+        if (this._navigationId !== navigationId || prevEl === this._el(this._current)) return;
+        prevEl.classList.remove('active', 'screen-morph-exit');
+        this._setScreenState(prevEl, false, false);
+      }, transition === 'morph' ? 420 : 400);
+    } else if (prevEl && prevEl !== target) {
+      prevEl.classList.remove('active');
+      this._setScreenState(prevEl, false, false);
+      const enterCls = transition === 'back' ? 'screen-enter-back'
+        : transition === 'fade' ? 'screen-fade' : 'screen-enter-forward';
+      void target.offsetWidth;
+      target.classList.add(enterCls);
     }
 
     // P3d : le focus suit la navigation (sinon il reste sur un bouton d'un
@@ -230,6 +235,13 @@ class Router {
     this._announce(id);
 
     document.dispatchEvent(new CustomEvent('ori-route-changed', { detail: { screen: id } }));
+  }
+
+  _setScreenState(el, visible, interactive) {
+    if (!el) return;
+    el.hidden = !visible;
+    el.inert = !interactive;
+    el.setAttribute('aria-hidden', String(!interactive));
   }
 
   /** Déplace le focus vers l'écran cible (conteneur focusable, pas de scroll). */

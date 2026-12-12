@@ -5,10 +5,13 @@ Original prompt: Implémenter le plan complet de corrections et améliorations O
 > Il décrit l'état du projet **à la date indiquée ci-dessous**, pas l'état actuel.
 > Plusieurs points ont évolué depuis ; **ne pas s'en servir pour décider d'un
 > travail à faire**. Références à jour :
-> - `docs/AUDIT-CAMERA-POSE.md` — audit caméra / pose, correctifs appliqués
+> - [STATUS.md](STATUS.md) — état et preuves actuels
+> - [PROJECT-MEMORY.md](PROJECT-MEMORY.md) — mémoire commune
+> - [ROADMAP.md](ROADMAP.md) et [LOCAL-AGENT-HANDOFF.md](LOCAL-AGENT-HANDOFF.md) — plan actif et reprise
+> - `docs/AUDIT-CAMERA-POSE.md` — audit historique caméra / pose
 > - `vendor/README.md` — version MediaPipe courante et procédure de mise à jour
 > - `docs/OFFLINE-STATUS.md` — statut offline réel
-> - `.workbuddy-ai/memory/MEMORY.md` — point d'entrée pour les agents
+> - [AGENTS.md](../AGENTS.md) — point d'entrée commun (remplace l'ancienne référence WorkBuddy non présente dans l'arbre Git)
 >
 > En particulier : MediaPipe est passé en **1.0.1** le 2026-08-28 (cet archive
 > peut encore mentionner 0.10.14), et le cache du service worker est calculé

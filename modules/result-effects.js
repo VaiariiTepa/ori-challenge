@@ -9,17 +9,9 @@
    - Haptique subtile (navigator.vibrate)
    ============================================================ */
 
+import { triggerHaptic } from './haptics.js';
+
 const $ = (s) => document.querySelector(s);
-
-/* ---------- 1. Haptique subtile ---------- */
-
-function triggerHaptic(pattern = 15) {
-  try {
-    if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
-      navigator.vibrate(pattern);
-    }
-  } catch { /* vibrations non supportées */ }
-}
 
 /* ---------- 2. Score organique (bloom doux, zéro roulette) ---------- */
 
@@ -39,6 +31,11 @@ function animateScore(target, isDecimal = false) {
 function triggerTiareCelebration() {
   const host = $('#screen-result');
   if (!host) return;
+
+  // Réduction des animations : aucune pétale (le score reste affiché).
+  const reduce = document.documentElement.dataset.motion === 'reduced'
+    || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (reduce) return;
 
   const container = document.createElement('div');
   container.className = 'tiare-celebration';
