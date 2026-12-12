@@ -150,6 +150,11 @@ export class PoseScheduler {
     return (a.length - 1) * 1000 / (a.at(-1).t - a[0].t);
   }
 
+  /** L8 : nombre d'analyses récentes (fenêtre de 2 s) ; 0 = pas de mesure. */
+  sampleCount() {
+    return this._last.length;
+  }
+
   durationPercentiles() {
     const a = this._last;
     if (a.length === 0) return { p50: 0, p95: 0 };

@@ -27,15 +27,9 @@ let deferredApplyTimer = null;
 let offlineModel = 'lite';
 let offlineStatusRequest = 0;
 
-/** Demande au SW ses caches réels, sans déduire l'offline du réglage mémorisé. */
-async function refreshOfflineStatus(model = offlineModel) {
-  offlineModel = model === 'full' ? 'full' : 'lite';
-  const request = ++offlineStatusRequest;
-  const element = document.querySelector('#set-offline-status');
-  if (!element) return null;
-  element.dataset.ready = 'false';
-  element.textContent = 'Vérification de la disponibilité hors ligne…';
-  const worker = navigator.serviceWorker?.controller || registration?.active;
+/** Demande au SW ses caches réels, sans déduire l'offline du réglage mémorisé.
+ * Partagé avec le diagnostic L8 ; null si le SW ne répond pas. */
+async function queryOfflineStatus(worker = navigator.serviceWorker?.controller || registration?.active) {
   let status = null;
   if (worker?.postMessage && typeof MessageChannel !== 'undefined') {
     status = await new Promise((resolve) => {
@@ -52,6 +46,18 @@ async function refreshOfflineStatus(model = offlineModel) {
       catch { finish(null); }
     });
   }
+  return status;
+}
+
+async function refreshOfflineStatus(model = offlineModel) {
+  offlineModel = model === 'full' ? 'full' : 'lite';
+  const request = ++offlineStatusRequest;
+  const element = document.querySelector('#set-offline-status');
+  if (!element) return null;
+  element.dataset.ready = 'false';
+  element.textContent = 'Vérification de la disponibilité hors ligne…';
+  const worker = navigator.serviceWorker?.controller || registration?.active;
+  const status = await queryOfflineStatus(worker);
   if (request !== offlineStatusRequest) return status;
   element.dataset.ready = String(Boolean(status?.shellReady && (offlineModel !== 'full' || status.fullReady)));
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') {
@@ -205,4 +211,4 @@ async function promptInstall() {
   return promptEvent.userChoice;
 }
 
-export { registerSW, listenInstallPrompt, canInstall, promptInstall, setPwaSessionActive, refreshOfflineStatus };
+export { registerSW, listenInstallPrompt, canInstall, promptInstall, setPwaSessionActive, refreshOfflineStatus, queryOfflineStatus };

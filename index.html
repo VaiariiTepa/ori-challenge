@@ -779,6 +779,17 @@
         <p id="set-offline-status" class="config-row-sub" role="status" aria-live="polite">Vérification de la disponibilité hors ligne…</p>
         <button class="btn-secondary hidden" id="set-install"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-install"/></svg><span>Installer l’application</span></button>
         <p class="config-row-sub" id="set-install-help">Sur iPhone : Partager → Sur l’écran d’accueil.</p>
+        <details class="diagnostic" id="set-diagnostic">
+          <summary>Diagnostic technique</summary>
+          <p class="config-hint">Si l’analyse fonctionne mal, prépare un résumé technique (caméra, modèle, fréquence d’analyse) à copier ou enregistrer. Rien n’est envoyé. Il ne contient ni image, ni score, ni nom, ni historique.</p>
+          <button class="btn-secondary" id="set-diagnostic-prepare">Préparer le diagnostic</button>
+          <pre class="diagnostic-preview" id="set-diagnostic-preview" tabindex="0" aria-label="Aperçu du diagnostic" hidden></pre>
+          <div class="settings-btns" id="set-diagnostic-actions" hidden>
+            <button class="btn-secondary" id="set-diagnostic-copy">Copier</button>
+            <button class="btn-secondary" id="set-diagnostic-download"><svg class="af-icon" aria-hidden="true" focusable="false"><use href="#af-i-save"/></svg><span>Enregistrer (.json)</span></button>
+          </div>
+          <p class="config-row-sub" id="set-diagnostic-status" role="status" aria-live="polite"></p>
+        </details>
       </div>
 
       <div class="config-section config-danger">
@@ -960,6 +971,8 @@
   <link rel="modulepreload" href="./modules/camera-debug.js">
   <link rel="modulepreload" href="./modules/challenge.js">
   <link rel="modulepreload" href="./modules/confirm.js">
+  <link rel="modulepreload" href="./modules/diagnostic-collect.js">
+  <link rel="modulepreload" href="./modules/diagnostic.js">
   <link rel="modulepreload" href="./modules/fun.js">
   <link rel="modulepreload" href="./modules/ghost.js">
   <link rel="modulepreload" href="./modules/haptics.js">

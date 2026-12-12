@@ -26,6 +26,7 @@ import { canInstall, promptInstall, refreshOfflineStatus } from './pwa.js';
 import { confirmDialog, chooseImportMode } from './confirm.js';
 import { renderConfig } from './challenge.js';
 import { CALIBRATION_SIGNAL_VERSION } from './measurement-version.js';
+import { prepareDiagnostic } from './diagnostic-collect.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -176,6 +177,51 @@ async function downloadStats() {
   a.download = exportFileName('stats', 'json');
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_REVOKE_MS);
+}
+
+/* ---------- L8 : diagnostic technique, local et à la demande ---------- */
+
+let diagnosticText = '';
+
+function setDiagnosticStatus(text) {
+  const status = $('#set-diagnostic-status');
+  if (status) status.textContent = text;
+}
+
+async function onPrepareDiagnostic() {
+  const button = $('#set-diagnostic-prepare');
+  if (button) button.disabled = true;
+  try {
+    const { text } = await prepareDiagnostic();
+    diagnosticText = text;
+    const preview = $('#set-diagnostic-preview');
+    if (preview) { preview.textContent = text; preview.hidden = false; }
+    const actions = $('#set-diagnostic-actions');
+    if (actions) actions.hidden = false;
+    setDiagnosticStatus('Diagnostic prêt. Vérifie son contenu avant de le transmettre.');
+  } catch {
+    setDiagnosticStatus('Diagnostic indisponible pour le moment. Réessaie.');
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+async function onCopyDiagnostic() {
+  if (!diagnosticText) return;
+  const result = await copyText(diagnosticText);
+  setDiagnosticStatus(result.ok ? 'Diagnostic copié.' : 'Copie impossible : sélectionne le texte de l’aperçu pour le copier.');
+}
+
+function onDownloadDiagnostic() {
+  if (!diagnosticText) return;
+  const blob = new Blob([diagnosticText], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = exportFileName('diagnostic', 'json');
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_REVOKE_MS);
+  setDiagnosticStatus('Fichier de diagnostic enregistré sur cet appareil.');
 }
 
 function bindToggle(id, apply) {
@@ -396,6 +442,9 @@ function initSettings() {
   });
 
   $('#set-export-stats')?.addEventListener('click', downloadStats);
+  $('#set-diagnostic-prepare')?.addEventListener('click', onPrepareDiagnostic);
+  $('#set-diagnostic-copy')?.addEventListener('click', onCopyDiagnostic);
+  $('#set-diagnostic-download')?.addEventListener('click', onDownloadDiagnostic);
   $('#set-import-stats')?.addEventListener('click', () => $('#set-import-stats-file')?.click());
   $('#set-import-stats-file')?.addEventListener('change', async (event) => {
     const file = event.target.files?.[0];

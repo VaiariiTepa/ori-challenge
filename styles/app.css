@@ -5302,3 +5302,24 @@ html[data-motion="reduced"] :is(.screen-enter-forward, .screen-enter-back,
   .af-icon { color: CanvasText; }
   button .af-icon { color: ButtonText; }
 }
+
+/* L8 : diagnostic technique replié dans Réglages > Application. */
+.diagnostic {
+  margin-top: var(--space-md);
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--af-radius-md);
+  background: var(--surface-solid, var(--surface));
+}
+.diagnostic summary { cursor: pointer; font-weight: 800; min-height: 44px; display: flex; align-items: center; }
+.diagnostic > * + * { margin-top: var(--space-sm); }
+.diagnostic-preview {
+  max-height: 240px;
+  overflow: auto;
+  padding: var(--space-sm);
+  border-radius: var(--af-radius-sm);
+  background: var(--surface-elevated, var(--surface-raised, var(--surface)));
+  color: var(--text);
+  font: 12px/1.45 var(--font-mono);
+  white-space: pre;
+}

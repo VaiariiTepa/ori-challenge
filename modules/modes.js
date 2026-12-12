@@ -431,6 +431,11 @@ export function currentModelId() {
   } catch { return 'lite'; }
 }
 
+/** L8 : modèle réellement chargé ('lite' | 'full'), null si aucun. */
+export function loadedModel() {
+  return loadedModelId;
+}
+
 /** Modèle effectivement utilisé, d'après le réglage « Qualité d'analyse ». */
 export function currentModelUrl() {
   return MODELS[currentModelId()] || MODELS.lite;
