@@ -31,8 +31,8 @@ La PR n'est pas fusionnée. Aucune certification de précision sur danse réelle
 | L5 / P0 | Clone correct, ressources réelles, baseline Node/Python/Chromium, CI | Accès local | Commandes et codes de sortie, SHA testé, blocages classés | Validé localement le 9 déc. 2026 sur `eaa37e7` (Windows, Playwright 1.62) ; réserve : 2 cas symlink SKIP sous Windows non élevé |
 | L6 / P1 | Pédagogie intégrée aux trois modes et tutoriel | L5 ; [spécification](CALIBRATION-PEDAGOGY.md) | Guide 4 repères, 5 cycles cible / 3 minimum, messages/action, tests UI et build | Validé localement (commit `1f0d097`) ; relecture culturelle ouverte |
 | L7 / P1 | Paquet réel, intégrité, 6 scénarios navigateur | L5, commit propre ; [livraison](RELEASE-CHECKLIST.md) | Paquet vérifié, résultats distincts Chromium/Firefox/WebKit × 2 chemins, refus skip | Validé localement (paquet `edfe02f`, matrice 6/6) ; WebKit headless ≠ Safari réel |
-| L8 / P2 | Diagnostic technique exportable sans données superflues | L5, contrat privacy | Export opt-in local, liste blanche, tests données privées et réseau | À concevoir/implémenter |
-| L9 / P1/P2 | Concurrence multi-onglets (reproduction avant correctif) | L5, isolation des modifications storage | Matrice partagée, suppression/purge/import/écriture cohérents, défauts confirmés corrigés | À investiguer |
+| L8 / P2 | Diagnostic technique exportable sans données superflues | L5, contrat privacy | Export opt-in local, liste blanche, tests données privées et réseau | Implémenté et testé le 11 déc. (`367bdba`, [DIAGNOSTIC.md](DIAGNOSTIC.md)) ; reste : essai sur téléphone réel |
+| L9 / P1/P2 | Concurrence multi-onglets (reproduction avant correctif) | L5, isolation des modifications storage | Matrice partagée, suppression/purge/import/écriture cohérents, défauts confirmés corrigés | Défaut reproduit et corrigé le 11 déc. (`05d8ae0`) ; Chromium seulement ; upgrade IDB, quota, SW à deux onglets, Firefox/WebKit restent à couvrir |
 | L10 / P2 | Profilage adaptatif et optimisation démontrée | L5, idéalement L8 | Mesures comparables, régressions moteur/score absentes ; pas de seuil baissé sans preuve | À mesurer |
 | L11 / barrière de diffusion | Appareils, corpus, culture, sécurité et hébergement | L5–L10 selon impact, décisions propriétaire | Preuves terrain, paquet de préproduction vérifié, autorisations/licences et CI | Ouvert ; humain + agent |
 
@@ -54,9 +54,9 @@ Ne pas confondre direction retenue et réalisation effective.
 |---|---|---|
 | AHF-0 | Baseline des parcours et confrontation indépendante des cinq Skills locaux ; arbitrage documenté | Implémenté : baseline 8 profils sur `81e2f26`, quatre revues reçues sur cinq, matrice dans [AHI-FLOW-SKILLS-REVIEW.md](AHI-FLOW-SKILLS-REVIEW.md) ; revue Impeccable en cours |
 | AHF-1 | Tokens, composants arrondis, navigation, thèmes et mouvement accessible | Implémenté, validé localement (build, 58 suites / 1 537 assertions, 8 scénarios navigateur) |
-| AHF-2 | Accueil, trois modes, caméra, calibration, direct et récupération | Implémenté partiellement : accueil, configurations, calibration (affichage), compte à rebours, direct ; D05/D21 reportés |
-| AHF-3 | Résultats, progression, historique, réglages, fenêtres et partage | Implémenté partiellement : résultat, progression, historique, réglages, packs ; sprite SVG non fait |
-| AHF-4 | Revues croisées finales, tests, mesures de friction et paquet vérifié | En cours : garde-fou des captures v2 intégré ; exécution navigateur, D05/D21/D22 (correctif exécutable préparé, application et recette à faire), revues finales, terrain et paquet à faire |
+| AHF-2 | Accueil, trois modes, caméra, calibration, direct et récupération | Implémenté : accueil, configurations, calibration (affichage), compte à rebours, direct ; D05/D21 appliqués le 11 déc. (`d36e733`) |
+| AHF-3 | Résultats, progression, historique, réglages, fenêtres et partage | Implémenté : résultat, progression, historique, réglages, packs ; sprite SVG fait le 11 déc. (D22) |
+| AHF-4 | Revues croisées finales, tests, mesures de friction et paquet vérifié | En cours : D05/D21/D22 appliqués et recettés (Chromium, captures v2) le 11 déc. ; restent revue finale des cinq Skills sur le poste, mesure de friction, paquet + matrice cross-browser, terrain |
 
 Coordonner ces lots avec L8/L9/L10 ; préserver les preuves L5/L6/L7 et
 les contrats techniques. L11 demeure nécessaire pour la validation humaine

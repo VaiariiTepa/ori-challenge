@@ -74,7 +74,7 @@ Les améliorations pédagogiques sont rédigées mais pas intégrées au runtime
 | Pauses | Interruption caméra, visibilité et dialogue peuvent se superposer ; temps actif et médias suspendus sans double reprise ni double comptage. |
 | Résultat | duration configurée, elapsedDuration active, completed ; tentative incomplète visible et XP/pratique selon contrat, pas record/défi quotidien/VS éligible. |
 | Mesures | Challenge, Rythmé et Fun v2 ; v1 conservée sans recalcul ; séparation durée/profil/tempo/unité/version. |
-| Données | IndexedDB ori-challenge-db v3 (history, videos, state), réconciliation localStorage, journal de suppressions ; 200 sessions, 5 replays ; cumuls distincts, durée historique minimale si perdue. |
+| Données | IndexedDB ori-challenge-db v3 (history, videos, state), réconciliation localStorage, journal de suppressions comparé à la révision de naissance (L9) ; 200 sessions, 5 replays ; cumuls distincts, durée historique minimale si perdue. |
 | Import | v1/v2/v3 vers export v3, validation, annulation sans mutation, fusion/restauration distinctes ; pas de calibration étrangère supposée valide ; export sans vidéos. |
 | Hors ligne | Premier accès en ligne nécessaire ; installation shell atomique et complète, ancien cache si mise à jour échoue ; modèle full compatible conservé séparément. |
 | Navigation | Une seule surface interactive même pendant morph ; écran inactif inert/hidden/aria-hidden, focus et modales cohérents. |
@@ -158,6 +158,16 @@ autonome). Voir STATUS.md pour les commandes et les limites. Ne pas traiter
 les anciens rapports v1, qui pouvaient masquer des erreurs, comme une
 nouvelle recette complète. Exécution du producteur, D05/D21/D22 et autres
 critères de sortie restent ouverts.
+
+**11 décembre 2026 (Claude, banc cloud Chromium)** : AHF-4 D05/D21/D22
+appliqués (`d36e733`, sprite SVG de 31 icônes), L9 défaut reproduit et
+corrigé (`05d8ae0` : une modification concurrente ne fait plus revivre une
+session supprimée ou un historique vidé ; révision de naissance
+`_createdRevision`, interne, hors export), L8 diagnostic local livré
+(`367bdba`, [DIAGNOSTIC.md](DIAGNOSTIC.md)). Preuves et limites dans
+STATUS.md. Restent : revue finale des cinq Skills sur le poste, matrice
+Firefox/WebKit et paquet, L9 (upgrade IDB, quota, SW), L10, L11, CI
+distante (aucun accès GitHub depuis ce banc).
 
 ## Comment maintenir cette mémoire
 

@@ -458,3 +458,67 @@ Ahi clair/sombre et autres palettes, navigation/clavier, reduced motion,
 forced colors, mesure de surface corail, puis matrice complète. Vérifier
 les règles d'animation et les tests existants avant de modifier les délais.
 Ne pas confondre une revue du code avec une recette sur appareil.
+
+## AHF-4 finition, L9 et L8 — 11 décembre 2026 (Claude, banc cloud)
+
+Commits sur `fix/fiabilisation-audit-2026-12`, depuis `f89728a` :
+`d36e733` (Ahi Flow D05/D21/D22), `05d8ae0` (L9, correctif stockage),
+`367bdba` (L8, diagnostic). Environnement : conteneur Linux, clone issu
+d'un bundle du dépôt local, Node 22.23.5, Python 3.13.18, Playwright
+1.62.0, Chrome for Testing 158.0.8127.88 headless
+(`ORI_CHROMIUM_EXECUTABLE`). Firefox/WebKit de Playwright non
+téléchargeables ici : la matrice cross-browser L7 n'a pas été rejouée.
+
+**AHF-4.** `tools/prepare_ahi_flow_finish.py --apply` exécuté sur un arbre
+propre (garde-fous d'empreintes respectés, build + build:check OK). En plus :
+plus aucun `filter: blur` animé (D05) ; sprite SVG interne de 31 icônes au
+trait originales et emoji retirés des boutons, titres, contrôles de
+calibration, choix caméra et noms accessibles (D22) ; `audit-a11y.py` A4
+contrôle désormais aussi les boutons qui contiennent des balises. Emoji de
+contenu dynamique (packs, combos, coach, onboarding, couronne) conservés :
+choix éditorial à confirmer. Les cinq Skills locaux n'ont **pas** été
+exécutés (installés sur le poste du propriétaire, pas dans ce banc) : la
+revue croisée finale AHF-4 reste à faire, tout comme la mesure de friction.
+
+**L9.** Nouveau scénario `tests/test-multi-tab-storage.py` : deux pages du
+même contexte, barrière BroadcastChannel, rechargement puis relecture LS +
+IndexedDB. Défaut **reproduit** (3 tours sur 10, sous-chemin, sous charge) :
+une session supprimée dans l'onglet B revenait si l'onglet A la marquait
+« partagée » avec une copie en retard ; même défaut contre « vider
+l'historique ». Régression déterministe `tests/test-multitab-delete-update.js`
+en échec avant correctif (2 FAIL), verte après. Correctif : une modification
+garde la révision de naissance (`_createdRevision`) ; journal et purge
+comparent la naissance. Réenregistrement ou import postérieur restent
+visibles. Champ exclu de l'export ; aucun changement de schéma IDB ni de
+format d'export. Politique : un geste destructif l'emporte sur une
+modification concurrente d'une version antérieure ; une suppression de
+session conserve XP et pratique cumulées (contrat existant).
+Non couvert : double ouverture/upgrade IDB, stockage plein, quota, mise à
+jour du service worker avec deux onglets, Firefox/WebKit.
+
+**L8.** Réglages › Application › Diagnostic technique : aperçu, copie,
+fichier `.json` local ; schéma par liste blanche documenté dans
+[DIAGNOSTIC.md](DIAGNOSTIC.md). Rien n'est envoyé ni stocké, aucun timer,
+caméra jamais demandée.
+
+Résultats sur `367bdba` :
+
+| Commande | Résultat |
+|---|---|
+| `npm run test:ci` | 0 — build:check OK, 45 modules, 60 fichiers / 1 566 assertions, 7 scripts statiques |
+| `python tests/_run_browser_ci.py --all` | 1 — 24 PASS / 1 FAIL : `test-worker-cap.py` (0 rejet du cap : la caméra factice livrait 20 i/s sous charge, sous la cible 24 Hz) ; vert seul (11/11) au passage précédent. Instable d'environnement, seuil non modifié |
+| `python tests/_run_browser_ci.py --prefix /ori-challenge/` | 0 — 8/8 |
+| `test-multi-tab-storage.py`, 10 tours, sous-chemin | 0 — 216/216 (avant correctif : 210/216) |
+| `test-diagnostic-export.py` | 16/16 |
+| `capture_ahi_flow.py --tag after` puis `verify_ahi_flow_capture.py --expected-commit 367bdba… --require-clean` | 0 — 10 profils, 140 captures, 0 erreur ; PASS du vérificateur (intégrité et états observés seulement) |
+
+Relecture visuelle avant/après (Ahi sombre et clair, Hibiscus) : corail
+limité à l'action principale, icônes cohérentes, aucun écran cassé. Un
+défaut trouvé et corrigé ensuite : icône de lecture du replay trop petite
+(commit suivant, recontrôlé sur le profil Ahi sombre, test:ci et 5 scénarios
+navigateur verts). Captures non committées (output/ ignoré).
+
+Prochaines actions : revue finale des cinq Skills et mesure de friction sur
+le poste du propriétaire, paquet + matrice Firefox/WebKit, L9 restant
+(upgrade IDB, quota, SW à deux onglets), L10, lecture des annotations CI
+après push (accès GitHub requis).
