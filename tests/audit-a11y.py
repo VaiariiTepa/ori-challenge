@@ -95,9 +95,11 @@ step('A3 : @media (prefers-reduced-motion: reduce) présent', rm_ok)
 
 # --- A4 : boutons-icônes avec aria-label ---
 # Boutons dont le texte visible est vide ou un emoji pur → exigent aria-label.
-icon_buttons = re.findall(r'<button\b([^>]*)>([^<]*)</button>', HTML)
+icon_buttons = re.findall(r'<button\b([^>]*)>(.*?)</button>', HTML, re.S)
 missing_aria = []
-for attrs, text in icon_buttons:
+for attrs, inner in icon_buttons:
+    # Le texte visible ignore les balises (icônes SVG du sprite, spans).
+    text = re.sub(r'<[^>]+>', '', inner)
     visible = text.strip().strip('←→⚙️🔄✨🎨📤🌺')
     if not visible and 'aria-label' not in attrs and 'role=' not in attrs:
         missing_aria.append(text.strip()[:20] or '(vide)')

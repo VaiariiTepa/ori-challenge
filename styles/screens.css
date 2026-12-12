@@ -845,8 +845,8 @@
 }
 
 @keyframes scoreBloom {
-  0% { transform: scale(0.92); opacity: 0.5; filter: blur(4px); }
-  100% { transform: scale(1); opacity: 1; filter: blur(0); }
+  0% { transform: scale(0.92); opacity: 0.5; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 /* --- Bouton Rejouer Héroïque ---
