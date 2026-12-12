@@ -662,7 +662,7 @@ html[data-motion="reduced"] :is(.screen-enter-forward, .screen-enter-back,
   height: 1.1em;
   margin-inline-end: 0.2em;
 }
-.replay-play .af-icon,
+.replay-play .af-icon { width: 56px; height: 56px; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.45)); }
 .run-stop .af-icon { width: 22px; height: 22px; }
 @media (forced-colors: active) {
   .af-icon { color: CanvasText; }
