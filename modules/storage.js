@@ -236,6 +236,16 @@ function _validRevision(value) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
 }
 function _revision(s) { return _validRevision(s?._revision); }
+// L9 : révision de « naissance » d'une session (enregistrement ou import).
+// Une modification garde la naissance de la version modifiée : un onglet en
+// retard qui marque une session partagée ne peut pas la faire revivre après
+// une suppression ou un « vider l'historique » faits dans un autre onglet.
+// Absente (sessions existantes, imports) : la révision courante sert.
+function _birthRevision(s) {
+  const born = _validRevision(s?._createdRevision);
+  const rev = _revision(s);
+  return born > 0 && born <= rev ? born : rev;
+}
 function _emptyJournal() { return { id: HISTORY_STATE_ID, clearBefore: 0, deleted: Object.create(null), progress: null }; }
 function _sanitizeJournal(raw) {
   const j = _emptyJournal();
@@ -281,7 +291,7 @@ function _nextRevision(journal = _localJournal()) {
   return next;
 }
 function _isLive(s, journal) {
-  const rev = _revision(s);
+  const rev = _birthRevision(s);
   return (!journal.clearBefore || rev > journal.clearBefore)
     && (!journal.deleted[String(s.id)] || rev > journal.deleted[String(s.id)]);
 }
@@ -637,7 +647,8 @@ async function updateSession(id, patch) {
   if (!current) return { ok: false, reason: 'missing' };
   const journal = _localJournal();
   journal.progress = _loadProgress();
-  const updated = { ...current, ...patch, id: current.id, _revision: _nextRevision(journal) };
+  const updated = { ...current, ...patch, id: current.id,
+    _createdRevision: _birthRevision(current), _revision: _nextRevision(journal) };
   updated.metricKey = metricKeyOf(updated);
   const merged = _mergeHistory(journal, list, [updated]);
   const local = _writeLSHistory(merged);
@@ -983,7 +994,7 @@ async function exportStatsPayload() {
     format: EXPORT_FORMAT,
     version: EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
-    history: getHistory().map(({ _revision, ...session }) => session),
+    history: getHistory().map(({ _revision, _createdRevision, ...session }) => session),
     settings: _settingsDiff(getSettings()),
     calibration: getCalibration(),
     calibrations,
